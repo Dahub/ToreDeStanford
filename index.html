@@ -804,6 +804,7 @@ function buildWarFleet(){
 
 // ---------- interior (phase 2) ----------
 const interior=buildInterior({station,FLOOR,R,rnd,canvasTex,addFill,ANISO,fillU});
+interior.hullLining.forEach(m=>m.visible=false); // the scene opens outside the ring: see setEnv
 {let n=0;const el=$('tload');interior.loadTextures(()=>{n++;el.textContent='Textures de l\u2019anneau : '+n+' / 29';})
   .then(()=>{el.textContent='Textures prêtes';setTimeout(()=>el.style.opacity=0,1500);})
   .catch(e=>{el.textContent='Textures indisponibles : '+e.message;});}
@@ -1076,7 +1077,7 @@ function setEnv(kind){
   envKind=kind;const ring=kind==='ring',hb=kind==='hub';
   scene.fog=ring?fog:null;
   scene.environment=ring?envIn:hb?envHub:envOut;
-  hemi.visible=ring;collarGlow.visible=ring;
+  hemi.visible=ring;collarGlow.visible=ring;interior.hullLining.forEach(m=>m.visible=ring); // just under the hull: from outside it would show through it
   // the ships stay visible from inside too (through the windows of the ring and the hub)
   glassMat.opacity=ring?0.16:0.34;
   fillU.value=ring?0.015:0.4;

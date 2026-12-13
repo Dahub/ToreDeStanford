@@ -81,6 +81,7 @@ export function buildInterior(ctx){
     for(const kind of['city','farm']){const F=flights.filter(f=>f.kind===kind);if(!F.length)continue;const [stone,metal]=mats[kind];
       for(const [key,mat] of[['treads',stone],['side',stone],['rails',metal],['posts',metal]]){const L=F.flatMap(f=>f[key]);const im=new THREE.InstancedMesh(box,mat,L.length);
         L.forEach((m,i)=>im.setMatrixAt(i,m));im.castShadow=true;im.receiveShadow=true;im.computeBoundingSphere();root.add(im);}}}
+  const hullLining=[]; // surfaces lying just under the hull, drawn only from inside the ring (see the garden bands below)
   const hullArc=(a0,a1,side)=>{const pts=[],hr=TUBE-0.4;for(let a=a0;a>=a1;a-=3){const ar=a*Math.PI/180;pts.push([R+hr*Math.cos(ar),side*hr*Math.sin(ar)]);}return pts;};
 
   // ---------- city: residential terraces on the walls ----------
@@ -173,10 +174,13 @@ export function buildInterior(ctx){
     gT.repeat.set(300,5);
     const gm=new THREE.MeshStandardMaterial({map:gT,roughness:0.92,side:THREE.DoubleSide});addFill(gm);
     const glow=new THREE.MeshBasicMaterial({color:new THREE.Color(2.6,2.3,1.9)});
+    // these bands lie less than a metre under the hull: seen from kilometres outside, the depth buffer can no longer
+    // tell them from it and the green shows through in patches, so they are only drawn from inside the ring (hullLining)
     const g0=Math.acos((OFF-3.5*NAT)/TUBE)*180/Math.PI-5,gr=TUBE-0.9,gl=TUBE-1.1;
     for(const side of[1,-1]){const pts=[];for(let a=g0;a<=108.5;a+=1.5){const ar=a*Math.PI/180;pts.push([R+gr*Math.cos(ar),side*gr*Math.sin(ar)]);}
-      root.add(new THREE.Mesh(lathe(pts,960),gm));const ar=108.8*Math.PI/180;
-      root.add(new THREE.Mesh(lathe([[R+gl*Math.cos(ar),side*gl*Math.sin(ar)],[R+gl*Math.cos(ar+0.006),side*gl*Math.sin(ar+0.006)]],960),glow));}
+      const band=new THREE.Mesh(lathe(pts,960),gm);root.add(band);const ar=108.8*Math.PI/180;
+      const strip=new THREE.Mesh(lathe([[R+gl*Math.cos(ar),side*gl*Math.sin(ar)],[R+gl*Math.cos(ar+0.006),side*gl*Math.sin(ar+0.006)]],960),glow);root.add(strip);
+      hullLining.push(band,strip);}
   }
 
   // ---------- city ----------
@@ -387,5 +391,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {root,world,update,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {root,world,update,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { register as lodRegister, thinCards } from './lod.js';
-import {FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW} from './zones.js';
+import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW} from './zones.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -196,12 +196,23 @@ export function createFlora({ANISO,addCirc}){
     const B=new THREE.Matrix4(),M=new THREE.Matrix4(),t=V(0,0,0),u=V(0,0,0),a=V(0,-1,0),sv=V(0,0,0);
     const frame=(s,y,h,sc,rot)=>{const phi=s/FLOOR,c=Math.cos(phi),sn=Math.sin(phi);t.set(-sn,0,c);u.set(-c,0,-sn);B.makeBasis(t,u,a);B.setPosition(c*(FLOOR-h),y,sn*(FLOOR-h));M.makeRotationY(rot);M.scale(sv.set(sc,sc,sc));return M.premultiply(B);};
     const col=new THREE.Color();let tris=0;
+    // trees on the wall terraces: a crown must stay inside the hull (otherwise it shows through, green, from outside);
+    // too big → scaled down to fit, or left out if it would get too small
+    // (the distant version of a crown, thinned with enlarged cards, is a little wider: its radius counts too)
+    const farOf=(name,def)=>{if(!('far' in def))def.far=!LOW.has(name)&&def.crown.index&&def.crown.index.count%6===0&&def.crown.index.count>=60?thinCards(def.crown,5):null;return def.far;};
+    {const HULL=TUBE-2.5,cp=V(0,0,0);
+      const fits=(it,bs)=>{cp.copy(bs.center).applyMatrix4(frame(it.s,it.y,it.h,it.sc,it.rot));return Math.hypot(Math.hypot(cp.x,cp.z)-R,cp.y)+bs.radius*it.sc<=HULL;};
+      for(let i=items.length-1;i>=0;i--){const it=items[i],def=TYPES[it.type];if(!def)continue;
+        if(!def.crown.boundingSphere)def.crown.computeBoundingSphere();const fg=farOf(it.type,def),sc0=it.sc;
+        const bs={center:def.crown.boundingSphere.center,radius:Math.max(def.crown.boundingSphere.radius,fg?fg.boundingSphere.radius:0)};
+        for(let k=0;k<8&&!fits(it,bs);k++)it.sc*=0.88;
+        if(!fits(it,bs)||it.sc<0.45*sc0)items.splice(i,1);}}
     for(const [name,def] of Object.entries(TYPES)){
       // small plants are cut into short stretches and only drawn near the viewer
       const low=LOW.has(name),nch=low?NCH_LOW:NCH,ch=C/nch;
       const groups=Array.from({length:nch},()=>[]);for(const it of items)if(it.type===name)groups[Math.floor(it.s/ch)%nch].push(it);
       // distant trees: a thinned crown without trunk
-      const farG=!low&&def.crown.index&&def.crown.index.count%6===0&&def.crown.index.count>=60?thinCards(def.crown,5):null;
+      const farG=farOf(name,def);
       for(let gi=0;gi<nch;gi++){const g=groups[gi];if(!g.length)continue;
         const crown=new THREE.InstancedMesh(def.crown,leafMats[def.leaf],g.length);crown.castShadow=!NOSHADOW.has(name);crown.receiveShadow=true;
         const trunk=def.trunk?new THREE.InstancedMesh(def.trunk,barkMats[def.bark],g.length):null;if(trunk){trunk.castShadow=trunk.receiveShadow=true;}
