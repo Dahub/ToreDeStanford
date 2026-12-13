@@ -1,0 +1,1407 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tore de Stanford</title>
+<meta name="claude:search" content="Scène 3D temps réel d'une station spatiale en forme de tore, inspirée du tore de Stanford, en orbite synchrone au-dessus d'une planète rocheuse hostile, reliée au sol par un ascenseur spatial. On accoste au moyeu, on flotte en apesanteur, on descend par l'ascenseur d'un rayon puis on explore à pied l'anneau habité avec une gravité courbe : une ville au bord d'un canal, une zone agricole en terrasses avec champs et serres, une zone naturelle avec collines, forêts, rivière et lac, de jour comme de nuit ; on peut aussi descendre en cabine le long du câble de 4 000 km jusque dans l'atmosphère. Rendu réaliste façon jeu d'exploration spatiale.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#e8eef4;--mute:#9fb0bf;--acc:#6fe3ff;--panel:#0a1119}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;font:15px/1.5 Sora,system-ui,sans-serif}
+canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#000;z-index:20;transition:opacity 1s}
+#load p{margin:0;color:var(--mute);font-weight:300;letter-spacing:.02em}
+#fade{position:fixed;inset:0;background:#000;z-index:6;pointer-events:none;transition:opacity 3s ease}
+.lb{position:fixed;left:0;right:0;height:9vh;background:#000;z-index:3;transition:transform 1.4s cubic-bezier(.6,0,.2,1)}
+#lbt{top:0}#lbb{bottom:0}
+body.free #lbt{transform:translateY(-100%)}body.free #lbb{transform:translateY(100%)}
+#cap{position:fixed;left:16px;right:16px;bottom:calc(9vh + 28px);text-align:center;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+#cap h2{margin:0;font-weight:300;font-size:clamp(26px,3.6vw,48px);line-height:1.05;letter-spacing:.01em}
+#cap p{margin:.5em 0 0;color:#b9c6d2;font-size:clamp(14px,1.25vw,17px);font-weight:300}
+button{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid #24394a;border-radius:999px;padding:0 18px;min-height:44px;cursor:pointer;transition:border-color .2s,background .2s}
+button:hover{border-color:var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#skip{position:fixed;right:20px;bottom:calc(9vh + 20px);z-index:5;transition:opacity .6s}
+body.free #skip{opacity:0;pointer-events:none}
+#hud{opacity:0;pointer-events:none;transition:opacity 1.2s .6s}
+body.free #hud{opacity:1}
+body.free #hud>*{pointer-events:auto}
+#title,.tl{position:fixed;left:20px;top:18px;z-index:5;text-shadow:0 1px 8px rgba(0,0,0,.55)}
+#title h1,.tl h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.01em}
+#title p,.tl p{margin:2px 0 0;color:#c3ced8;font-size:13px}
+#hint,#ihint{position:fixed;left:20px;bottom:18px;z-index:5;color:#c3ced8;font-size:13px;max-width:56vw;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+#hint{max-width:calc(100vw - 720px)}@media(max-width:1100px){#hint{display:none}}
+#acts,#iacts{position:fixed;right:20px;bottom:18px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.pri{background:#0d3442;border-color:var(--acc)}
+#ihud{opacity:0;pointer-events:none;transition:opacity .8s}
+#ihud .tl,#read,#ihint{background:rgba(6,12,18,.62);border-radius:12px;padding:8px 12px;text-shadow:none}
+#ihud .tl{max-width:min(520px,60vw)}
+body.inside #ihud{opacity:1}
+body.inside #ihud>.tl,body.inside #ihud>#iacts{pointer-events:auto}
+body.inside #hud,body.inside .lb,body.inside #skip{display:none}
+body:not(.m-ring) #bFly{display:none}
+body:not(.m-ride) #bSkipRide{display:none}
+body.m-ride #bOut{display:none}
+#bAct[hidden]{display:none}
+#tload{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:8;font-size:12px;color:#c3ced8;background:rgba(6,12,18,.6);border-radius:999px;padding:4px 12px;transition:opacity 1s;pointer-events:none}
+#tload:empty{display:none}
+body:not(.m-ring) #bNight{display:none}
+body:not(.m-descent) #bDescFast,body:not(.m-descent) #bDescSkip,body:not(.m-descent) #bDescQuit{display:none}
+body.m-descent #bOut,body.m-descent #prompt{display:none}
+body.inside.m-descent #bSnd{top:118px}body.inside #cap{bottom:110px}
+#bDescFast[aria-pressed="true"]{background:#0d3442;border-color:var(--acc)}
+@media(max-width:700px){body.m-descent #iS{display:none}body.m-descent #iacts{left:12px;right:12px;bottom:12px;justify-content:center}body.m-descent #iacts button{min-height:40px;padding:0 10px;font-size:12px}body.m-descent #read{top:auto;bottom:118px;right:12px}body.m-descent #cap{bottom:250px}body.m-descent #bSnd{top:88px}}
+#bSnd{position:fixed;right:20px;top:18px;z-index:7}
+/* the Lieux menu (nav.js) replaces these */
+#fleet,#bViews,#bEnter,#bDesc,#bDock,body.sf-on .sfui .sf-view{display:none!important}
+body.inside #bSnd{top:88px}
+#read{position:fixed;right:20px;top:18px;z-index:5;text-align:right;font-size:13px;color:#c3ced8;font-variant-numeric:tabular-nums;text-shadow:0 1px 8px rgba(0,0,0,.6);line-height:1.6}
+#read b{color:var(--ink);font-weight:600;font-size:15px}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.35);display:none;z-index:5;pointer-events:none}
+body.inside.locked #cross{display:block}
+#prompt{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;background:var(--panel);border:1px solid #24394a;border-radius:999px;padding:10px 20px;font-size:14px;transition:opacity .4s}
+body.locked #prompt{opacity:0}
+#info{position:fixed;right:20px;bottom:76px;z-index:5;width:min(340px,calc(100vw - 40px));background:var(--panel);border:1px solid #24394a;border-radius:14px;padding:16px 18px;display:none}
+#info.on{display:block}
+#info h3{margin:0 0 8px;font-size:15px;font-weight:600}
+#info dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+#info dt{color:var(--mute)}#info dd{margin:0;text-align:right}
+#info p{margin:10px 0 0;font-size:12px;color:var(--mute)}
+#fleet{position:fixed;right:20px;top:74px;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 40px)}
+#fleet>span{color:#c3ced8;font-size:12px;margin-right:2px;background:rgba(6,12,18,.62);border-radius:999px;padding:3px 10px}
+#fleet button{min-height:40px;padding:0 14px;font-size:13px}
+#fleet button[aria-pressed="true"]{background:#0d3442;border-color:var(--acc)}
+#fleet select{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid #24394a;border-radius:999px;padding:0 12px;min-height:40px;cursor:pointer;max-width:240px}
+#fleet select:hover{border-color:var(--acc)}#fleet select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#fleet select.on{background:#0d3442;border-color:var(--acc)}#fleet select:disabled{opacity:.55;cursor:progress}
+#fleet kbd{font:inherit;font-size:11px;color:var(--mute);margin-left:7px}
+@media(max-width:700px){#fleet{top:74px;right:12px;left:12px;max-width:none}#fleet>span,#fleet kbd{display:none}#fleet button{min-height:44px;padding:0 12px;flex:1}#fleet select{min-height:44px;flex:1 1 100%;max-width:none}}
+@media(max-width:700px){#hint,#ihint{display:none}#title h1{font-size:17px}#skip{bottom:auto;top:calc(9vh + 14px)}#acts button{padding:0 12px;font-size:13px}}
+</style>
+</head>
+<body>
+<div id="load"><p id="loadMsg">Chargement de la scène…</p></div>
+<canvas id="c" tabindex="0"></canvas>
+<div id="fade"></div>
+<div id="tload" aria-live="polite"></div>
+<button id="bSnd" type="button" aria-pressed="false">Son : coupé</button>
+<div class="lb" id="lbt"></div><div class="lb" id="lbb"></div>
+<div id="cap"><h2 id="capT"></h2><p id="capS"></p></div>
+<button id="skip" type="button">Passer l'arrivée</button>
+<div id="hud">
+  <div id="title"><h1>Tore de Stanford</h1><p>Orbite synchrone d'Ashar IV · un tour en 99 secondes</p></div>
+  <div id="hint">Glisser pour tourner · molette pour zoomer · clic droit pour décaler</div>
+  <div id="fleet" role="group" aria-label="Centrer la vue sur" title="Ou double-cliquer sur un vaisseau">
+    <span>Centrer sur</span>
+    <button type="button" data-k="-1" aria-pressed="true">Station<kbd>0</kbd></button>
+    <button type="button" data-k="0" aria-pressed="false">Astrée<kbd>1</kbd></button>
+    <button type="button" data-k="1" aria-pressed="false">Pèlerin<kbd>2</kbd></button>
+    <button type="button" data-k="2" aria-pressed="false">Martinet<kbd>3</kbd></button>
+    <select id="war" aria-label="Flotte de guerre : centrer sur un bâtiment (touche 4 : vaisseau amiral)" disabled><option value="">Flotte de guerre (chargement…)</option></select>
+  </div>
+  <div id="acts">
+    <button id="bDock" class="pri" type="button">Accoster au moyeu</button>
+    <button id="bEnter" type="button">Aller dans l'anneau</button>
+    <button id="bPilot" type="button">Piloter un chasseur (P)</button>
+    <button id="bDesc" type="button">Descendre sur Ashar IV (D)</button>
+    <button id="bInfo" type="button" aria-expanded="false">Fiche technique</button>
+    <button id="bRot" type="button">Rotation : 0,61 tour/min</button>
+    <button id="bViews" type="button">Vues (V)</button>
+    <button id="bReplay" type="button">Revoir l'arrivée</button>
+  </div>
+  <div id="info" role="region" aria-label="Fiche technique">
+    <h3>La station</h3>
+    <dl>
+      <dt>Diamètre</dt><dd>5 km</dd>
+      <dt>Diamètre du tube</dt><dd>400 m</dd>
+      <dt>Largeur du sol</dt><dd>320 m</dd>
+      <dt>Rotation</dt><dd>1 tour en 99 s</dd>
+      <dt>Gravité au sol</dt><dd>≈ 1 g</dd>
+      <dt>Rayons d'accès</dt><dd>6 : Ville, Village, Champs, Vignes, Forêt, Lac</dd>
+      <dt>Population</dt><dd>≈ 100 000</dd>
+    </dl>
+    <h3 style="margin-top:14px">Le système</h3>
+    <dl>
+      <dt>Étoile</dt><dd>Ashar, naine orangée</dd>
+      <dt>Planète</dt><dd>Ashar IV, rocheuse et hostile : air ténu (0,3 bar, gaz carbonique et azote, sans oxygène), −40 °C en moyenne, tempêtes de poussière, fort rayonnement</dd>
+      <dt>Rayon, pesanteur</dt><dd>4 000 km · 0,63 g</dd>
+      <dt>Jour</dt><dd>4 h</dd>
+      <dt>Orbite</dt><dd>synchrone, à 4 032 km d'altitude : la planète reste immobile dans le ciel (60° de large)</dd>
+      <dt>Ressources</dt><dd>platine, iridium et terres rares d'un ancien impact d'astéroïde métallique ; hélium‑3 du régolithe</dd>
+    </dl>
+    <h3 style="margin-top:14px">L'ascenseur spatial</h3>
+    <dl>
+      <dt>Câble</dt><dd>4 032 km, de la gare du moyeu à la colonie, sur l'équateur : 4 rubans de nanotubes de 5 m en carré de 20 m, entretoises tous les 50 m ; ≈ 200 kg/m en tout, tension maximale ≈ 13 GPa</dd>
+      <dt>Patte d'oie</dt><dd>au terminal de transbordement, 1,4 km sous le moyeu, les 4 rubans s'écartent et remontent jusqu'aux tambours de tension de la gare : l'axe reste libre pour l'accostage</dd>
+      <dt>Contrepoids</dt><dd>astéroïde capturé d'environ 1 km (≈ 7·10¹¹ kg, densité 1,3), 5 km au-dessus du moyeu, avec sa station de lest et 1,4 km d'ailes de radiateurs. Sa traction (≈ 2·10⁹ N) équilibre le poids du câble et des grimpeurs. Un contrepoids plus lointain serait plus léger, mais hors de vue : il a été rapproché pour être visible</dd>
+      <dt>Grimpeurs</dt><dd>fret : 140 m, 12 conteneurs de minerai, ≈ 250 km/h ; passagers : 40 m, anneau vitré</dd>
+      <dt>Cabines</dt><dd>≈ 900 km/h en croisière · 4 h 39 de la gare à 20 km d'altitude</dd>
+    </dl>
+    <h3 style="margin-top:14px">Les vaisseaux au mouillage</h3>
+    <dl>
+      <dt>Astrée</dt><dd>remorqueur à fusion · 1 km</dd>
+      <dt>Pèlerin</dt><dd>transport lourd à impulsions · 2 km</dd>
+      <dt>Martinet</dt><dd>prospecteur ionique · 500 m</dd>
+    </dl>
+    <h3 style="margin-top:14px">Flotte de la Marine Confédérale d'Ashar</h3>
+    <dl>
+      <dt>Inébranlable</dt><dd>porte-vaisseaux, vaisseau amiral · 3 km</dd>
+      <dt>Hallebarde, Pertuisane</dt><dd>croiseurs lourds · 900 m</dd>
+      <dt>Rapière, Estoc, Dague, Fleuret</dt><dd>destroyers d'escorte · 375 m</dd>
+      <dt>Abondance</dt><dd>ravitailleur · 640 m</dd>
+      <dt>Taons</dt><dd>24 chasseurs d'interception · 23 m</dd>
+    </dl>
+    <p>Système, planète et noms imaginaires. Station inspirée de l'étude de Stanford (1975), agrandie.</p>
+  </div>
+</div>
+
+<div id="ihud">
+  <div class="tl"><h1 id="iT">Anneau habité</h1><p id="iS"></p></div>
+  <div id="read"><b id="rG">1,00 g</b><br><span id="rA">Au sol</span></div>
+  <div id="ihint"></div>
+  <div id="iacts"><button id="bAct" class="pri" type="button" hidden></button><button id="bHome" type="button">Revenir à la station (R)</button><button id="bView" type="button">Vue cockpit (V)</button><button id="bNewt" type="button">Pilotage newtonien (N)</button><button id="bNight" type="button">Nuit (N)</button><button id="bFly" type="button">Voler (F)</button><button id="bSkipRide" type="button">Passer le trajet</button><button id="bDescFast" type="button" aria-pressed="false">Accélérer ×4</button><button id="bDescSkip" type="button">Passer (Espace)</button><button id="bDescQuit" type="button">Revenir à la station (Échap)</button><button id="bOut" type="button">Retour à l'extérieur</button></div>
+  <div id="prompt">Clic pour regarder autour</div>
+  <div id="cross"></div>
+</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script>
+window.addEventListener('error',e=>{const m=document.getElementById('loadMsg');if(m){m.textContent='Erreur : '+(e.message||e);document.getElementById('load').style.opacity=1}});
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildInterior } from './interior.js';
+import { createWalker } from './walker.js';
+import { buildHub, HUB_PROFILE } from './hub.js';
+import { buildShip } from './vaisseau/ship.js';
+import { buildShip as buildPelerin } from './vaisseau/pelerin.js';
+import { buildShip as buildMartinet } from './vaisseau/martinet.js';
+import { createFocus } from './vaisseau/focus.js';
+import { buildFlotte } from './vaisseau/flotte.js';
+import { createNav } from './nav.js';
+import { LIEUX_COLONIE } from './surface/lieux.js';
+import { buildLife } from './life.js';
+import { createAudio } from './audio.js';
+import { createFlight } from './vol.js';
+import { buildElevator, ELEV } from './ascenseur.js';
+import { createDescent } from './descente.js';
+import { riverY, lakeE, WATER, R as ZR, TUBE as ZTUBE, FLOOR as ZFLOOR, SECTORS, sectorAt, spokeS } from './zones.js';
+const KS = ZR/1200;      // growth since the 2.4 km version (exterior distances)
+const SPR = 11;          // spoke tube radius (m)
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+// ambient occlusion that ignores cut-out foliage, grass, water and glass
+class AOPass extends GTAOPass{
+  overrideVisibility(){const c=this._visibilityCache;this.scene.traverse(o=>{c.set(o,o.visible);const m=o.material;
+    if(o.isPoints||o.isLine||o.isSprite||o.userData.noAO||(m&&!Array.isArray(m)&&(m.transparent||m.alphaTest>0)))o.visible=false;});}
+  setSize(w,h){super.setSize(Math.max(1,Math.round(w*0.6)),Math.max(1,Math.round(h*0.6)));}
+}
+
+{
+const $ = id => document.getElementById(id);
+const V3 = (x,y,z) => new THREE.Vector3(x,y,z);
+const deg = THREE.MathUtils.degToRad;
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const rnd = mulberry32(20261212);
+const smooth=(a,b,x)=>{let t=(x-a)/(b-a);t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+
+// ---------- constants ----------
+const R = ZR;           // major radius (m)
+const r = ZTUBE;        // tube radius (m)
+const FLOOR = ZFLOOR;   // habitat floor radius (m)
+const OMEGA = Math.sqrt(9.81/FLOOR); // 1 g on the floor
+const RPM = OMEGA*60/(Math.PI*2);
+// ---------- Ashar IV and the synchronous orbit ----------
+// rocky planet, 4 000 km radius, Earth-like density: GM ≈ 98 656 km³/s², g ≈ 6,17 m/s² (0,63 g); one day = 4 h.
+// Synchronous radius r = (GM/ω²)^⅓ ≈ 8 032 km, i.e. 4 032 km above the ground: the planet stands still in the station's sky
+// (≈ 60° across) and the space elevator hangs straight down the station's axis to the equator.
+const P_RAD = 4000, P_DAY = 4*3600;                              // km, s
+const P_MU = 6.674e-11*5514*4/3*Math.PI*Math.pow(P_RAD*1000,3);  // m³/s²
+const P_DIST = Math.cbrt(P_MU/Math.pow(2*Math.PI/P_DAY,2))/1000; // km, from the planet's centre
+const P_ALT = P_DIST-P_RAD, P_ANG = THREE.MathUtils.radToDeg(Math.asin(P_RAD/P_DIST)); // angular radius ≈ 29,9°
+const planetDir = V3(0,-1,0);   // straight down the station's axis: the elevator leaves the hub along it
+// the star sits a little above the planet's limb (same bearing as before the synchronous orbit): the planet shows a crescent,
+// the colony at the foot of the cable is on the night side. The planet's spin axis lies in the ring plane, square to the star's bearing.
+const SUN_AZ = V3(0.336,0,0.942).normalize();
+const SUN_H0 = P_ANG+14;        // degrees between the planet's centre and the star
+const sunDir = planetDir.clone().multiplyScalar(Math.cos(deg(SUN_H0))).addScaledVector(SUN_AZ,Math.sin(deg(SUN_H0))).normalize();
+const SUN0 = sunDir.clone();    // sunDir itself turns during the elevator descent (time passes), then comes back
+const SPIN = V3().crossVectors(planetDir,SUN_AZ).normalize();
+const sunCol = new THREE.Color(1.0,0.83,0.64);
+
+// ---------- renderer ----------
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
+const dpr = Math.min(window.devicePixelRatio||1, 1.5);
+renderer.setPixelRatio(dpr);
+renderer.setSize(innerWidth, innerHeight, false);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const ANISO = renderer.capabilities.getMaxAnisotropy();
+
+const scene = new THREE.Scene();       // meters, station frame
+const farScene = new THREE.Scene();    // km, origin = the station; farCam = view camera position / 1000
+const sky = new THREE.Group(); farScene.add(sky); // stars, star, moon, giant: they turn around the planet's axis while time passes (descent)
+const cam = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 0.5, 60000);
+const farCam = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, 5, 400000); // follows the view camera (km); near 5 km for the elevator descent
+
+// ---------- GLSL noise ----------
+const NOISE = `
+vec3 mod289(vec3 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 mod289(vec4 x){return x-floor(x*(1.0/289.0))*289.0;}
+vec4 permute(vec4 x){return mod289(((x*34.0)+1.0)*x);}
+vec4 taylorInvSqrt(vec4 r){return 1.79284291400159-0.85373472095314*r;}
+float snoise(vec3 v){
+  const vec2 C=vec2(1.0/6.0,1.0/3.0);const vec4 D=vec4(0.0,0.5,1.0,2.0);
+  vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);
+  vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.0-g;vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);
+  vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;
+  i=mod289(i);
+  vec4 p=permute(permute(permute(i.z+vec4(0.0,i1.z,i2.z,1.0))+i.y+vec4(0.0,i1.y,i2.y,1.0))+i.x+vec4(0.0,i1.x,i2.x,1.0));
+  float n_=0.142857142857;vec3 ns=n_*D.wyz-D.xzx;
+  vec4 j=p-49.0*floor(p*ns.z*ns.z);vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.0*x_);
+  vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;vec4 h=1.0-abs(x)-abs(y);
+  vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);
+  vec4 s0=floor(b0)*2.0+1.0;vec4 s1=floor(b1)*2.0+1.0;vec4 sh=-step(h,vec4(0.0));
+  vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;
+  vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);
+  vec4 norm=taylorInvSqrt(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));
+  p0*=norm.x;p1*=norm.y;p2*=norm.z;p3*=norm.w;
+  vec4 m=max(0.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.0);m=m*m;
+  return 42.0*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));
+}
+vec3 hash33(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
+float fbm(vec3 p){float a=0.5,s=0.0;for(int i=0;i<6;i++){s+=a*snoise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
+float fbm4(vec3 p){float a=0.5,s=0.0;for(int i=0;i<4;i++){s+=a*snoise(p);p=p*2.03+vec3(1.7,9.2,3.1);a*=0.5;}return s;}
+float craters(vec3 p){
+  vec3 i=floor(p),f=fract(p);float h=0.0;
+  for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++)for(int z=-1;z<=1;z++){
+    vec3 g=vec3(float(x),float(y),float(z));vec3 o=hash33(i+g);
+    if(fract(o.x*7.13+o.y*3.7+o.z*1.3)<0.5)continue;
+    float rad=0.16+0.3*o.x*o.x;
+    float k=length(g+o-f)/rad;
+    if(k>1.7)continue;
+    float bowl=k<1.0?(k*k-1.0):0.0;
+    float rim=exp(-pow((k-1.0)*3.2,2.0));
+    h+=(bowl*0.8+rim*0.35)*rad;
+  }
+  return h;
+}`;
+
+// ---------- far scene: sky ----------
+const gN = V3(0.32,0.78,-0.54).normalize();
+const gCore = V3(-0.6,0.2,-0.77).normalize();
+gCore.sub(gN.clone().multiplyScalar(gCore.dot(gN))).normalize();
+const skyMat = new THREE.ShaderMaterial({
+  side:THREE.BackSide, depthWrite:false,
+  uniforms:{gN:{value:gN},gCore:{value:gCore},uInt:{value:0.06}},
+  vertexShader:`varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`uniform vec3 gN,gCore;uniform float uInt;varying vec3 vD;${NOISE}
+  void main(){
+    vec3 d=normalize(vD);float lat=dot(d,gN);
+    float core=pow(max(dot(d,gCore),0.0),3.0);
+    float width=0.02+0.06*core;
+    float band=exp(-lat*lat/width);
+    float n=fbm(d*2.2)*0.5+0.5,n2=fbm(d*7.0+3.0)*0.5+0.5,n3=fbm(d*19.0+9.0)*0.5+0.5;
+    float clumps=smoothstep(0.32,0.92,n2*0.62+n3*0.5);
+    vec3 warm=vec3(1.0,0.8,0.58),cool=vec3(0.52,0.62,1.0);
+    vec3 col=mix(cool,warm,clamp(core*1.5+n*0.35,0.0,1.0))*band*(0.2+1.2*clumps);
+    float lanes=smoothstep(0.44,0.74,fbm(d*6.0+11.0)*0.5+0.5)*exp(-lat*lat/(width*0.3));
+    col*=1.0-0.92*lanes;
+    col*=1.0+6.0*core*band;
+    float hii=smoothstep(0.74,0.95,fbm(d*5.0+31.0)*0.5+0.5)*band;
+    col+=vec3(0.95,0.22,0.38)*hii*0.6;
+    float neb=pow(smoothstep(0.55,0.95,fbm(d*1.6+21.0)*0.5+0.5),2.0);
+    float neb2=pow(smoothstep(0.6,0.95,fbm(d*2.1+47.0)*0.5+0.5),2.0);
+    float fil=smoothstep(0.5,0.8,fbm(d*8.0+5.0)*0.5+0.5);
+    col+=vec3(0.55,0.15,0.3)*neb*(0.25+0.4*fil)+vec3(0.1,0.26,0.52)*neb2*(0.2+0.35*fil);
+    col+=vec3(0.9,0.92,1.0)*pow(n3,6.0)*0.18*band;
+    gl_FragColor=vec4(col*uInt,1.0);
+  }`
+});
+{ // bake the milky way once into a cube map
+  const skyScene=new THREE.Scene();skyScene.add(new THREE.Mesh(new THREE.SphereGeometry(1000,64,32),skyMat));
+  const cubeRT=new THREE.WebGLCubeRenderTarget(1024,{type:THREE.HalfFloatType});
+  new THREE.CubeCamera(1,5000,cubeRT).update(renderer,skyScene);
+  farScene.background=cubeRT.texture;skyMat.dispose();
+}
+
+// stars: temperature colours, a few bright ones with a soft halo
+let starsU=null;
+{
+  const N=30000, pos=new Float32Array(N*3), col=new Float32Array(N*3), siz=new Float32Array(N);
+  const pal=[[0.6,0.72,1.0],[0.75,0.83,1.0],[0.92,0.94,1.0],[1,1,0.97],[1,0.94,0.82],[1,0.84,0.62],[1,0.7,0.48]];
+  const wts=[0.05,0.12,0.2,0.24,0.2,0.12,0.07];
+  const v=new THREE.Vector3();
+  for(let i=0;i<N;i++){
+    v.set(rnd()*2-1,rnd()*2-1,rnd()*2-1); if(v.lengthSq()<1e-4||v.lengthSq()>1){i--;continue;}
+    v.normalize();
+    if(i>N*0.5){ v.sub(gN.clone().multiplyScalar(v.dot(gN)*(0.85+0.1*rnd()))).normalize(); }
+    v.multiplyScalar(180000); pos.set([v.x,v.y,v.z],i*3);
+    let q=rnd(),k=0;while(k<wts.length-1&&q>wts[k]){q-=wts[k];k++;}
+    const c=pal[k],m=Math.pow(rnd(),14),b=0.07+m*7;
+    col.set([c[0]*b,c[1]*b,c[2]*b],i*3);
+    siz[i]=0.9+m*5.5;
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  g.setAttribute('aCol',new THREE.BufferAttribute(col,3));
+  g.setAttribute('aSize',new THREE.BufferAttribute(siz,1));
+  const m=new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{uPR:{value:dpr},uDim:{value:1}},
+    vertexShader:`attribute vec3 aCol;attribute float aSize;uniform float uPR;varying vec3 vC;varying float vS;
+      void main(){vC=aCol;vS=aSize;gl_PointSize=aSize*uPR*1.2;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`uniform float uDim;varying vec3 vC;varying float vS;void main(){vec2 q=gl_PointCoord-0.5;float d=length(q)*2.0;
+      float core=exp(-d*d*(vS>3.0?28.0:9.0));float halo=exp(-d*4.0)*0.1*smoothstep(2.0,6.0,vS);
+      float sp=vS>5.0?(exp(-abs(q.x)*60.0)+exp(-abs(q.y)*60.0))*0.12*(1.0-d):0.0;
+      gl_FragColor=vec4(vC*(core+halo+sp)*uDim,1.0);}`
+  });
+  const s=new THREE.Points(g,m); s.renderOrder=-9; sky.add(s); starsU=m.uniforms;
+}
+
+// the star: hot core, corona, faint diffraction spikes
+const SUN_D=120000, SUN_R=SUN_D*Math.tan(deg(0.42)), SUN_S=40;
+const sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(2*SUN_R*SUN_S,2*SUN_R*SUN_S), new THREE.ShaderMaterial({
+  transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  uniforms:{uCol:{value:sunCol},S:{value:SUN_S}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`uniform vec3 uCol;uniform float S;varying vec2 vUv;
+  void main(){
+    vec2 q=(vUv-0.5)*2.0*S;float x=length(q);
+    float disc=1.0-smoothstep(0.92,1.0,x);
+    vec3 c=mix(uCol,vec3(1.0),0.7)*disc*140.0;
+    float edge=1.0-smoothstep(0.5*S,S,x);
+    c+=uCol*(4.0*exp(-max(x-1.0,0.0)*1.6)+1.1*exp(-max(x-1.0,0.0)*0.35)+0.35*exp(-x*0.09))*edge;
+    float a=atan(q.y,q.x);float spikes=pow(abs(cos(a*3.0)),60.0);
+    c+=uCol*1.2*spikes*exp(-x*0.12)*edge;
+    gl_FragColor=vec4(c,1.0);
+  }`
+}));
+sunMesh.position.copy(sunDir).multiplyScalar(SUN_D); sunMesh.lookAt(0,0,0); sky.add(sunMesh);
+
+// planet shader (rocky / gas)
+const planetVS=`varying vec3 vObj;varying vec3 vN;varying vec3 vW;
+void main(){vObj=position;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+const planetFS=`uniform vec3 uSun,uSunCol,cA,cB,cC,cD,cF,uHaze,uAnchor,uImpact;uniform float uType,uBump,uCrater,uSeed,uHazeAmt,uImpR,uCity;
+varying vec3 vObj;varying vec3 vN;varying vec3 vW;${NOISE}
+vec3 perturb(vec3 pos,vec3 n,float h){vec3 sx=dFdx(pos),sy=dFdy(pos);float hx=dFdx(h),hy=dFdy(h);
+  vec3 r1=cross(sy,n),r2=cross(n,sx);float det=dot(sx,r1);vec3 g=sign(det)*(hx*r1+hy*r2);return normalize(abs(det)*n-g);}
+void main(){
+  vec3 p=normalize(vObj);vec3 Ng=normalize(vN);vec3 V=normalize(cameraPosition-vW);
+  vec3 alb;float h=0.0;
+  if(uType>1.5){
+    float lat=p.y+0.05*fbm(p*vec3(3.0,14.0,3.0)+uSeed);
+    float b=sin(lat*26.0)*0.5+0.5;float b2=sin(lat*63.0+1.3)*0.5+0.5;
+    alb=mix(cA,cB,b);alb=mix(alb,cC,b2*0.35);alb=mix(alb,cD,smoothstep(0.75,1.0,abs(lat))*0.6);
+  }else{
+    vec3 q=p+uSeed;
+    float c=fbm(q*1.4);float w=fbm4(q*3.2+c*1.4);
+    float can=pow(1.0-abs(snoise(q*2.4+w*0.5)),16.0);
+    float cr=craters(q*6.0)+craters(q*15.0)*0.5;
+    h=c*0.6+w*0.25-can*0.6+cr*uCrater;
+    float n2=fbm(q*9.0)*0.5+0.5+0.08*snoise(q*60.0);
+    alb=mix(cA,cB,smoothstep(-0.35,0.35,c+w*0.3));
+    alb=mix(alb,cC,smoothstep(0.45,0.85,n2)*0.7);
+    float basin=(1.0-smoothstep(-0.35,0.05,c))*smoothstep(0.45,0.7,fbm4(q*5.0+7.0)*0.5+0.5);
+    alb=mix(alb,cD,basin);alb=mix(alb,cA*0.6,can*0.85);alb*=0.85+0.3*n2;
+    float cap=smoothstep(0.88,0.96,abs(p.y)+0.05*w);alb=mix(alb,cF,cap*0.85);
+    float storm=smoothstep(0.55,0.85,fbm4(q*2.2+vec3(4.0))*0.5+0.5)*uHazeAmt;alb=mix(alb,cC*1.2,storm*0.55);
+    // the old impact basin of a metallic asteroid (platinum, iridium, rare earths): dark metal-rich floor, bright rim, rays
+    if(uImpR>0.0){
+      float wob=0.06*snoise(p*45.0),ia=acos(clamp(dot(p,uImpact),-1.0,1.0))/uImpR+wob;
+      float fl=1.0-smoothstep(0.72,0.95,ia);
+      float rim=exp(-pow((ia-1.0)*7.0,2.0))+0.45*exp(-pow((ia-1.6)*6.0,2.0));
+      vec3 td=normalize(p-uImpact*dot(p,uImpact));
+      float rays=smoothstep(0.62,0.9,snoise(td*7.0+uImpact*3.0)*0.5+0.5)*step(1.0,ia)*exp(-(ia-1.0)*1.1);
+      alb=mix(alb,vec3(0.13,0.125,0.13)+alb*0.3,fl*0.8);alb+=vec3(0.1,0.075,0.05)*rim;alb=mix(alb,cD,rays*0.4);
+      h+=rim*0.5-fl*0.3;
+    }
+    // fine relief and colour noise, faded in only when seen from close (end of the elevator descent)
+    vec3 qd=q*420.0;float fw=length(fwidth(qd));
+    float det=(snoise(qd)*0.6+snoise(qd*4.1)*0.3)*(1.0-smoothstep(0.25,0.9,fw));
+    alb*=1.0+0.24*det;
+  }
+  vec3 N=uBump>0.0?perturb(vW,Ng,h*uBump):Ng;
+  float mu0=dot(Ng,uSun);
+  float geo=smoothstep(-0.02,0.12,mu0);
+  float ndl=max(dot(N,uSun),0.0);
+  float ndv=max(dot(Ng,V),0.0);
+  float diff=ndl*geo*(0.7+0.3*ndv)/max(0.25,0.25+0.75*mu0*0.0+0.75);
+  vec3 term=mix(vec3(1.0,0.5,0.32),vec3(1.0),smoothstep(0.0,0.3,mu0));
+  vec3 col=alb*uSunCol*diff*term*2.2+alb*0.0015;
+  if(uType>1.5)col*=0.55+0.45*pow(ndv,0.35);
+  // the colony at the foot of the elevator, and a few outposts and mines around it: lights on the night side
+  if(uCity>0.0){
+    float ca=acos(clamp(dot(p,uAnchor),-1.0,1.0));
+    vec3 tx=normalize(cross(uAnchor,vec3(0.0,1.0,0.0))),ty=cross(uAnchor,tx);
+    vec2 g=vec2(dot(p,tx),dot(p,ty))/0.006,id=floor(g),f=fract(g)-0.5;float hh=fract(sin(dot(id,vec2(127.1,311.7)))*43758.5453);
+    vec2 of=vec2(fract(hh*13.7),fract(hh*71.3))-0.5;
+    float pt=exp(-dot(f-of*0.5,f-of*0.5)*12.0)*step(0.8,hh)*exp(-pow(ca/0.07,2.0));
+    float core=exp(-pow(ca/0.0042,2.0))*1.6+exp(-pow(ca/0.012,2.0))*0.3;
+    col+=vec3(1.0,0.6,0.28)*(core+pt*0.9)*(1.0-smoothstep(-0.06,0.1,mu0))*uCity;
+  }
+  gl_FragColor=vec4(col,1.0);
+}`;
+function planetMat(o){
+  const C=h=>new THREE.Color(h);
+  return new THREE.ShaderMaterial({uniforms:{
+    uSun:{value:sunDir},uSunCol:{value:sunCol},cA:{value:C(o.a)},cB:{value:C(o.b)},cC:{value:C(o.c)},cD:{value:C(o.d)},cF:{value:o.f?C(o.f):C(o.d).multiplyScalar(1.15)},
+    uHaze:{value:C(o.haze||0)},uHazeAmt:{value:o.hazeAmt||0},uType:{value:o.type||0},uBump:{value:o.bump||0},
+    uCrater:{value:o.crater??1},uSeed:{value:o.seed||0},uAnchor:{value:V3(1,0,0)},uImpact:{value:V3(1,0,0)},uImpR:{value:0},uCity:{value:0}},vertexShader:planetVS,fragmentShader:planetFS});
+}
+
+// main planet: Ashar IV — hostile: rust and ochre ground, dust storms, frost caps, thin dusty air
+// synchronous orbit: the planet does not turn in the station's sky; its pole lies in the ring plane, the colony is at the foot of the cable
+const planetPivot = new THREE.Group();
+planetPivot.position.copy(planetDir).multiplyScalar(P_DIST);
+planetPivot.quaternion.setFromUnitVectors(V3(0,1,0),SPIN).premultiply(new THREE.Quaternion().setFromAxisAngle(SPIN,deg(40)));
+farScene.add(planetPivot);
+const planet = new THREE.Mesh(new THREE.SphereGeometry(P_RAD,320,160), planetMat({
+  a:'#2b1a12',b:'#93492a',c:'#c98b52',d:'#d6bd98',f:'#e6edf2',haze:'#d79a63',hazeAmt:0.5,type:0,bump:30,crater:0.9,seed:0.37}));
+planetPivot.add(planet);
+{ const qi=planetPivot.quaternion.clone().invert(),U=planet.material.uniforms;
+  U.uAnchor.value.copy(planetDir).negate().applyQuaternion(qi);                 // the foot of the cable, on the equator
+  U.uImpact.value.copy(U.uAnchor.value).multiplyScalar(Math.cos(deg(5.5))).addScaledVector(V3(0,1,0),Math.sin(deg(5.5))).normalize();
+  U.uImpR.value=0.07; U.uCity.value=2.4; }                                        // basin ≈ 560 km wide, 380 km north of the colony
+// atmosphere: single scattering, ray-marched through the shell (Rayleigh + dust), with the planet's shadow
+const atmo = new THREE.Mesh(new THREE.SphereGeometry(P_RAD*1.035,128,64), new THREE.ShaderMaterial({
+  side:THREE.FrontSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  uniforms:{uSun:{value:sunDir},uC:{value:planetPivot.position},R0:{value:P_RAD},R1:{value:P_RAD*1.035},HR:{value:16.0},HM:{value:7.0},
+    // ≈ 0,3 bar of CO₂ and N₂ (CO₂ scatters ~2,4× more than air) + ochre dust
+    bR:{value:new THREE.Vector3(0.0058,0.0135,0.0331).multiplyScalar(0.5)},bM:{value:new THREE.Vector3(0.021,0.0142,0.0084)},uI:{value:26.0}},
+  vertexShader:`varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+  fragmentShader:`uniform vec3 uSun,uC,bR,bM;uniform float R0,R1,HR,HM,uI;varying vec3 vW;
+  vec2 rs(vec3 ro,vec3 rd,float R){vec3 oc=ro-uC;float b=dot(oc,rd);float c=dot(oc,oc)-R*R;float h=b*b-c;if(h<0.0)return vec2(1e9,-1e9);h=sqrt(h);return vec2(-b-h,-b+h);}
+  void main(){
+    vec3 ro=cameraPosition,rd=normalize(vW-ro);
+    vec2 a=rs(ro,rd,R1);if(a.y<0.0)discard;
+    float t0=max(a.x,0.0),t1=a.y;vec2 pl=rs(ro,rd,R0);if(pl.x>0.0&&pl.x<1e8)t1=min(t1,pl.x);
+    const int N=16;float ds=(t1-t0)/float(N);
+    vec3 sR=vec3(0.0),sM=vec3(0.0);float oR=0.0,oM=0.0;
+    for(int i=0;i<N;i++){
+      vec3 x=ro+rd*(t0+ds*(float(i)+0.5));float hh=length(x-uC)-R0;
+      float dR=exp(-hh/HR)*ds,dM=exp(-hh/HM)*ds;oR+=dR;oM+=dM;
+      vec2 sh=rs(x,uSun,R0);if(sh.x>0.0&&sh.x<1e8)continue;
+      vec2 l=rs(x,uSun,R1);float ls=l.y/4.0;float lR=0.0,lM=0.0;
+      for(int j=0;j<4;j++){vec3 y=x+uSun*ls*(float(j)+0.5);float h2=length(y-uC)-R0;lR+=exp(-h2/HR)*ls;lM+=exp(-h2/HM)*ls;}
+      vec3 att=exp(-(bR*(oR+lR)+bM*1.1*(oM+lM)));sR+=dR*att;sM+=dM*att;
+    }
+    float mu=dot(rd,uSun);float pR=0.0597*(1.0+mu*mu);float g=0.78;
+    float pM=0.1194*((1.0-g*g)*(1.0+mu*mu))/((2.0+g*g)*pow(1.0+g*g-2.0*g*mu,1.5));
+    gl_FragColor=vec4(uI*(sR*bR*pR+sM*bM*pM),1.0);
+  }`
+}));
+atmo.position.copy(planetPivot.position); farScene.add(atmo);
+
+// moon: a thin crescent not far from the star
+const moonDir=(()=>{const q=new THREE.Vector3().crossVectors(sunDir,planetDir).normalize();return sunDir.clone().multiplyScalar(Math.cos(deg(28))).addScaledVector(q,Math.sin(deg(28))).normalize();})();
+const moon = new THREE.Mesh(new THREE.SphereGeometry(1300,96,48), planetMat({a:'#3a3836',b:'#6b6762',c:'#8c8781',d:'#aaa59d',type:0,bump:10,crater:1.5,seed:3.1}));
+moon.position.copy(moonDir).multiplyScalar(42000); sky.add(moon);
+
+// distant ringed gas giant
+const giantDir=V3(-0.85,0.36,-0.38).normalize();
+const giant = new THREE.Group();
+giant.position.copy(giantDir).multiplyScalar(150000);
+giant.rotation.set(deg(24),deg(30),deg(-18));
+giant.add(new THREE.Mesh(new THREE.SphereGeometry(4600,96,48), planetMat({a:'#8fb3b8',b:'#cbd9cf',c:'#5f8a99',d:'#e3ede6',type:2,seed:5.2})));
+{
+  const r0=6000,r1=10500;
+  const ring=new THREE.Mesh(new THREE.RingGeometry(r0,r1,256,1), new THREE.ShaderMaterial({
+    side:THREE.DoubleSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+    uniforms:{r0:{value:r0},r1:{value:r1},uCol:{value:new THREE.Color('#c9d6cf').multiplyScalar(0.5)}},
+    vertexShader:`varying vec3 vL;void main(){vL=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`uniform float r0,r1;uniform vec3 uCol;varying vec3 vL;
+    void main(){float t=(length(vL.xy)-r0)/(r1-r0);
+      float b=0.55+0.45*sin(t*90.0)*sin(t*23.0+1.0);
+      float gap=smoothstep(0.58,0.6,t)*(1.0-smoothstep(0.64,0.66,t));
+      float a=b*(1.0-gap)*smoothstep(0.0,0.05,t)*(1.0-smoothstep(0.88,1.0,t));
+      gl_FragColor=vec4(uCol*a,1.0);}`
+  }));
+  ring.rotation.x=Math.PI/2; giant.add(ring);
+}
+sky.add(giant);
+
+// ---------- near scene: lights + environment ----------
+const sunLight = new THREE.DirectionalLight(sunCol, 4.6);
+sunLight.position.copy(sunDir).multiplyScalar(4000*KS);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(4096,4096);
+Object.assign(sunLight.shadow.camera,{left:-(ZR+ZTUBE+60),right:ZR+ZTUBE+60,top:ZR+ZTUBE+60,bottom:-(ZR+ZTUBE+60),near:1500*KS,far:6500*KS});
+sunLight.shadow.bias=-0.0003; sunLight.shadow.normalBias=0.8;
+scene.add(sunLight, sunLight.target);
+{
+  const envScene=new THREE.Scene();
+  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32), new THREE.ShaderMaterial({
+    side:THREE.BackSide,
+    uniforms:{pd:{value:planetDir},sd:{value:sunDir},pc:{value:new THREE.Color(0.36,0.18,0.09)}},
+    vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+    fragmentShader:`uniform vec3 pd,sd,pc;varying vec3 d;void main(){vec3 n=normalize(d);
+      float cp=smoothstep(${(Math.cos(deg(P_ANG))-0.04).toFixed(3)},${(Math.cos(deg(P_ANG))+0.03).toFixed(3)},dot(n,pd));
+      float lit=0.25+0.75*smoothstep(-0.5,0.6,dot(normalize(n-pd*0.75),sd));
+      gl_FragColor=vec4(pc*cp*lit+vec3(0.006,0.008,0.014),1.0);}`
+  })));
+  const pmrem=new THREE.PMREMGenerator(renderer);
+  scene.environment=pmrem.fromScene(envScene,0,0.1,1000).texture;
+}
+
+// ---------- interior fill light (outside view only) ----------
+const fillU={value:0.4};
+function addFill(mat,key='fill',extra){
+  mat.onBeforeCompile=sh=>{sh.uniforms.uFill=fillU;
+    sh.fragmentShader='uniform float uFill;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*uFill;');
+    if(extra)extra(sh);};
+  mat.customProgramCacheKey=()=>key;return mat;
+}
+
+// ---------- procedural textures ----------
+function canvasTex(w,h,draw,srgb=true){
+  const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ANISO;
+  if(srgb)t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const rep=(t,x,y)=>{const c=t.clone();c.repeat.set(x,y);c.needsUpdate=true;return c};
+const panels=[];
+for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+  const x=i*128,y=j*128,k=rnd();
+  if(k<0.22)panels.push([x,y,64,128],[x+64,y,64,128]);
+  else if(k<0.44)panels.push([x,y,128,64],[x,y+64,128,64]);
+  else if(k<0.52){for(let a=0;a<2;a++)for(let b=0;b<2;b++)panels.push([x+a*64,y+b*64,64,64]);}
+  else panels.push([x,y,128,128]);
+}
+panels.forEach(p=>{p.l=0.74+rnd()*0.1;p.dark=rnd()<0.025;p.win=rnd()<0.2;p.g=rnd()<0.3;p.rough=0.3+rnd()*0.35});
+const gray=v=>{const c=Math.round(v*255);return `rgb(${c},${c},${c})`};
+const hullMapT=canvasTex(1024,1024,(g)=>{
+  panels.forEach(p=>{
+    const l=p.dark?0.42:p.l;
+    g.fillStyle=p.dark?`rgb(${l*240|0},${l*250|0},${l*262|0})`:`rgb(${l*255|0},${l*258|0},${l*262|0})`;
+    g.fillRect(p[0],p[1],p[2],p[3]);
+    if(p.g){g.fillStyle='rgba(60,66,72,0.35)';g.fillRect(p[0]+10,p[1]+10,p[2]*0.3,6);g.fillRect(p[0]+10,p[1]+22,p[2]*0.18,6);}
+    if(p.win){g.fillStyle='#46525d';g.fillRect(p[0]+8,p[1]+p[3]/2-4,p[2]-16,8);}
+  });
+  g.strokeStyle='#7d858c';g.lineWidth=3;panels.forEach(p=>g.strokeRect(p[0]+1.5,p[1]+1.5,p[2]-3,p[3]-3));
+});
+const hullBumpT=canvasTex(1024,1024,(g)=>{
+  panels.forEach(p=>{g.fillStyle=gray(0.55+rnd()*0.12);g.fillRect(p[0],p[1],p[2],p[3]);
+    if(p.g){g.fillStyle=gray(0.85);g.fillRect(p[0]+10,p[1]+10,p[2]*0.3,6);g.fillRect(p[0]+10,p[1]+22,p[2]*0.18,6);}
+    if(p.win){g.fillStyle=gray(0.4);g.fillRect(p[0]+8,p[1]+p[3]/2-4,p[2]-16,8);}});
+  g.strokeStyle='#000';g.lineWidth=4;panels.forEach(p=>g.strokeRect(p[0]+2,p[1]+2,p[2]-4,p[3]-4));
+},false);
+const hullRoughT=canvasTex(1024,1024,(g)=>{
+  panels.forEach(p=>{g.fillStyle=gray(p.dark?0.25:p.rough);g.fillRect(p[0],p[1],p[2],p[3]);
+    if(p.win){g.fillStyle=gray(0.1);g.fillRect(p[0]+8,p[1]+p[3]/2-4,p[2]-16,8);}});
+},false);
+const hullEmitT=canvasTex(1024,1024,(g)=>{
+  g.fillStyle='#000';g.fillRect(0,0,1024,1024);
+  panels.forEach(p=>{if(!p.win)return;const n=Math.floor((p[2]-16)/9);
+    for(let i=0;i<n;i++){if(rnd()<0.45)continue;const w=0.6+rnd()*0.4;
+      g.fillStyle=`rgb(${255*w|0},${200*w|0},${140*w|0})`;g.fillRect(p[0]+10+i*9,p[1]+p[3]/2-3,6,6);}});
+});
+function hullMaterial(rx,ry,extra={}){
+  return new THREE.MeshStandardMaterial(Object.assign({
+    map:rep(hullMapT,rx,ry),bumpMap:rep(hullBumpT,rx,ry),bumpScale:1.4,roughnessMap:rep(hullRoughT,rx,ry),roughness:1,
+    emissiveMap:rep(hullEmitT,rx,ry),emissive:new THREE.Color(1,0.78,0.5),emissiveIntensity:2.2,metalness:0.3,envMapIntensity:1.2},extra));
+}
+// ---------- station ----------
+const station=new THREE.Group(); scene.add(station);
+const despun=new THREE.Group(); scene.add(despun);
+const outer=new THREE.Group(); station.add(outer);
+function arc(a0,a1,n,rad=r,cx=R){const pts=[];for(let i=0;i<=n;i++){const a=deg(a0+(a1-a0)*i/n);pts.push(new THREE.Vector2(cx+rad*Math.cos(a),rad*Math.sin(a)));}return pts;}
+const shadowed=m=>{m.castShadow=true;m.receiveShadow=true;return m};
+
+// hull (outer 220°) + glass (inner 140°)
+station.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(arc(-110,110,110),960), hullMaterial(147,6,{side:THREE.DoubleSide}))));
+const glassMat=new THREE.MeshStandardMaterial({color:0x7d93a3,metalness:1,roughness:0.04,transparent:true,opacity:0.34,envMapIntensity:2.2,side:THREE.DoubleSide,depthWrite:false});
+const glass=new THREE.Mesh(new THREE.LatheGeometry(arc(110,250,64),960),glassMat); glass.renderOrder=2; station.add(glass);
+// cross-section ribs
+{
+  const n=128, ribs=new THREE.InstancedMesh(new THREE.TorusGeometry(r+1,1.1,6,160), new THREE.MeshStandardMaterial({color:0x9aa3ab,metalness:0.6,roughness:0.35}), n);
+  const o=new THREE.Object3D();
+  for(let i=0;i<n;i++){const t=i/n*Math.PI*2;o.position.set(R*Math.cos(t),0,R*Math.sin(t));o.rotation.set(0,-t,0);o.updateMatrix();ribs.setMatrixAt(i,o.matrix);}
+  ribs.castShadow=true;ribs.receiveShadow=true;station.add(ribs);
+}
+// ring lines: mullions, light strips
+function ringLine(alpha,dist,tube,mat){
+  const a=deg(alpha);const m=new THREE.Mesh(new THREE.TorusGeometry(R+dist*Math.cos(a),tube,6,960),mat);
+  m.rotation.x=Math.PI/2;m.position.y=dist*Math.sin(a);station.add(m);return m;
+}
+const mullMat=new THREE.MeshStandardMaterial({color:0x5c666f,metalness:0.7,roughness:0.3});
+for(let a=120;a<=240;a+=10)ringLine(a,r+0.4,0.6,mullMat);
+const cyan=new THREE.MeshBasicMaterial({color:new THREE.Color(0.35,2.6,3.6)});
+const warm=new THREE.MeshBasicMaterial({color:new THREE.Color(2.6,1.95,1.25)});
+ringLine(38,r+0.7,0.6,cyan);ringLine(-38,r+0.7,0.6,cyan);
+ringLine(110,r+0.8,0.8,warm);ringLine(250,r+0.8,0.8,warm);
+// equator nav lights
+const navRed=new THREE.MeshBasicMaterial({color:new THREE.Color(6,0.4,0.3)});
+const navWhite=new THREE.MeshBasicMaterial({color:new THREE.Color(6,6,6.5)});
+{
+  const n=36,m=new THREE.InstancedMesh(new THREE.SphereGeometry(1.8,10,8),navRed,n);const o=new THREE.Object3D();
+  for(let i=0;i<n;i++){const t=i/n*Math.PI*2;o.position.set((R+r+1.5)*Math.cos(t),0,(R+r+1.5)*Math.sin(t));o.updateMatrix();m.setMatrixAt(i,o.matrix);}
+  station.add(m);
+}
+
+// spokes
+const elevators=[];
+{
+  const spokeMat=hullMaterial(1,19,{emissiveIntensity:1.2});const RIN=R-r;
+  const darkMat=new THREE.MeshStandardMaterial({color:0x3a4148,metalness:0.6,roughness:0.4});
+  const podMat=new THREE.MeshBasicMaterial({color:new THREE.Color(0.6,2.4,3.4)});
+  for(let k=0;k<6;k++){
+    const g=new THREE.Group();g.rotation.y=-(k+0.5)*Math.PI/3;outer.add(g);
+    const len=RIN-92;
+    const s=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(SPR,SPR,len,40,1,true),spokeMat));
+    s.rotation.z=-Math.PI/2;s.position.x=92+len/2;g.add(s);
+    const fo=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(24,SPR,50,40),darkMat));fo.rotation.z=-Math.PI/2;fo.position.x=RIN-18;g.add(fo);
+    const fi=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(SPR,17,30,40),darkMat));fi.rotation.z=-Math.PI/2;fi.position.x=105;g.add(fi);
+    for(const yy of[-1,1]){const rail=new THREE.Mesh(new THREE.BoxGeometry(RIN-130,0.8,0.8),darkMat);rail.position.set((RIN+70)/2,yy*(SPR+0.4),0);g.add(rail);}
+    const pod=new THREE.Mesh(new THREE.BoxGeometry(9,2.2,3),podMat);pod.position.y=SPR+0.8;g.add(pod);
+    elevators.push({pod,k});
+  }
+}
+
+// hub
+{
+  const P=a=>a.map(p=>new THREE.Vector2(p[0]+0.001,p[1]));
+  outer.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(P([[18.5,-136],[22,-130],[32,-128],[38,-120],[72,-108],[88,-82],[93,-40],[93,40],[88,82]]),128),hullMaterial(10,3))));
+  const hubGlass=new THREE.MeshStandardMaterial({color:0x7d93a3,metalness:1,roughness:0.05,transparent:true,opacity:0.3,envMapIntensity:2,side:THREE.DoubleSide,depthWrite:false});
+  const band=new THREE.Mesh(new THREE.LatheGeometry(P([[88,82],[72,108]]),128),hubGlass);band.renderOrder=2;outer.add(band);
+  for(let k=0;k<24;k++){const a=k/24*Math.PI*2;const mu=new THREE.Mesh(new THREE.BoxGeometry(0.6,30.5,0.6),new THREE.MeshStandardMaterial({color:0x8d969e,metalness:0.6,roughness:0.35}));
+    mu.position.set(Math.cos(a)*80,95,Math.sin(a)*80);mu.lookAt(0,95,0);mu.rotateX(Math.atan2(16,26));outer.add(mu);}
+  outer.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(P([[72,108],[40,124],[22,130],[0,133]]),128),hullMaterial(10,1))));
+  for(let i=0;i<8;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(8,4,10),new THREE.MeshStandardMaterial({color:0x2b3238,metalness:0.5,roughness:0.5}));
+    const t=i/8*Math.PI*2;b.position.set(93*Math.cos(t),0,93*Math.sin(t));b.rotation.y=-t;outer.add(b);}
+  const hubBand=new THREE.Mesh(new THREE.TorusGeometry(93.6,0.6,6,128),cyan);hubBand.rotation.x=Math.PI/2;hubBand.position.y=46;outer.add(hubBand);
+  const hubBand2=hubBand.clone();hubBand2.position.y=-46;outer.add(hubBand2);
+  // conical collar reflector
+  const collar=new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(96,62),new THREE.Vector2(255,20)],128),
+    hullMaterial(24,1,{side:THREE.DoubleSide,metalness:0.45}));
+  shadowed(collar);outer.add(collar);
+}
+// approach lights below the docking port
+const approach=[];
+for(let i=0;i<6;i++)for(let a=0;a<4;a++){const m=new THREE.Mesh(new THREE.SphereGeometry(1.2,10,8),new THREE.MeshBasicMaterial({color:new THREE.Color(4,4,4.4)}));
+  m.position.set(Math.cos(a*Math.PI/2)*8,-165-i*45,Math.sin(a*Math.PI/2)*8);m.userData.i=i;scene.add(m);approach.push(m);}
+
+// despun mast, radiators, primary mirror
+{
+  const metal=new THREE.MeshStandardMaterial({color:0x8d969e,metalness:0.7,roughness:0.35});
+  const MIR_Y=1160*KS;
+  const mast=shadowed(new THREE.Mesh(new THREE.CylinderGeometry(4.5*KS,4.5*KS,MIR_Y-133,16),metal));mast.position.y=(MIR_Y+133)/2;despun.add(mast);
+  for(let i=0;i<3;i++){const t=i/3*Math.PI*2;const rod=new THREE.Mesh(new THREE.CylinderGeometry(1.1,1.1,MIR_Y-180,6),metal);rod.position.set(11*Math.cos(t),(MIR_Y+180)/2,11*Math.sin(t));despun.add(rod);}
+  const bearing=new THREE.Mesh(new THREE.TorusGeometry(22,3,10,48),new THREE.MeshStandardMaterial({color:0x3a4148,metalness:0.6,roughness:0.4}));bearing.rotation.x=Math.PI/2;bearing.position.y=135;despun.add(bearing);
+  const radMat=new THREE.MeshStandardMaterial({color:0xb8c0c7,metalness:0.35,roughness:0.45,side:THREE.DoubleSide});
+  for(let k=0;k<4;k++){const t=k*Math.PI/2+deg(20);const p=new THREE.Mesh(new THREE.PlaneGeometry(95,240),radMat);
+    p.position.set(Math.cos(t)*(8+47.5),430,Math.sin(t)*(8+47.5));p.rotation.y=-t;shadowed(p);despun.add(p);}
+  const mirrorN=sunDir.clone().add(V3(0,-1,0)).normalize();
+  const mir=new THREE.Group();mir.position.set(0,MIR_Y,0);mir.lookAt(mir.position.clone().add(mirrorN));mir.scale.setScalar(KS);despun.add(mir);
+  const tileR=34,hx=tileR*Math.sqrt(3);
+  const pts=[];for(let i=-9;i<=9;i++)for(let j=-9;j<=9;j++){const x=hx*(i+j*0.5),y=tileR*1.5*j;if(Math.hypot(x,y)<440)pts.push([x,y]);}
+  const tiles=new THREE.InstancedMesh(new THREE.CircleGeometry(tileR*0.97,6),new THREE.MeshStandardMaterial({color:0xe6edf4,metalness:1,roughness:0.05,envMapIntensity:1.4}),pts.length);
+  const o=new THREE.Object3D();
+  pts.forEach((p,i)=>{o.position.set(p[0],p[1],0.5);o.rotation.set((rnd()-0.5)*0.01,(rnd()-0.5)*0.01,Math.PI/6);o.updateMatrix();tiles.setMatrixAt(i,o.matrix);});
+  mir.add(tiles);
+  const back=new THREE.Mesh(new THREE.CircleGeometry(470,6),hullMaterial(9,9,{side:THREE.DoubleSide,emissiveIntensity:3}));
+  back.rotation.z=Math.PI/6;back.position.z=-1.5;mir.add(back);
+  const frame=new THREE.Mesh(new THREE.TorusGeometry(470,3.5,8,6),metal);frame.rotation.z=Math.PI/6;mir.add(frame);
+  const edge=new THREE.Mesh(new THREE.TorusGeometry(472,1.1,6,6),cyan);edge.rotation.z=Math.PI/6;edge.position.z=-3;mir.add(edge);
+  for(let k=0;k<6;k++){const t=k/6*Math.PI*2;const b=new THREE.Mesh(new THREE.SphereGeometry(3,10,8),navWhite);b.position.set(Math.cos(t)*474,Math.sin(t)*474,0);mir.add(b);}
+  for(let k=0;k<3;k++){const t=k/3*Math.PI*2+Math.PI/6;const strut=new THREE.Mesh(new THREE.CylinderGeometry(2,2,480,8),metal);
+    strut.position.set(Math.cos(t)*230,Math.sin(t)*230,-20);strut.rotation.z=t-Math.PI/2;mir.add(strut);}
+}
+
+// shuttles
+const ships=[];
+{
+  const body=new THREE.MeshStandardMaterial({color:0xdfe4e8,metalness:0.35,roughness:0.4});
+  const dark=new THREE.MeshStandardMaterial({color:0x2d3439,metalness:0.5,roughness:0.5});
+  const glowT=canvasTex(64,64,(g)=>{const gr=g.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'#fff');gr.addColorStop(0.25,'rgba(255,255,255,0.6)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);});
+  for(let i=0;i<5;i++){
+    const g=new THREE.Group();
+    const hull=new THREE.Mesh(new THREE.CapsuleGeometry(2.4,13,4,14),body);hull.rotation.x=Math.PI/2;g.add(hull);
+    const wing=new THREE.Mesh(new THREE.BoxGeometry(15,0.7,5),dark);wing.position.z=-3;g.add(wing);
+    const fin=new THREE.Mesh(new THREE.BoxGeometry(0.6,4,4),dark);fin.position.set(0,2.6,-5);g.add(fin);
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowT,color:new THREE.Color(1.4,3.2,5.0),blending:THREE.AdditiveBlending,depthWrite:false}));
+    sp.scale.set(22,22,1);sp.position.z=-10;g.add(sp);
+    scene.add(g);ships.push({g,a:rnd()*Math.PI*2,ph:i/5,dur:58+rnd()*18});
+  }
+}
+const _S=V3(),_C=V3(),_D=V3(0,-150,0),_P=V3(),_T=V3();
+// the elevator's bridle hangs under the docking port: four legs (one per ribbon); shuttles and the docking flight pass in between
+function gapAz(a){return elev.gapAz(a);} // four legs, along the cable's four ribbons: fly in on the diagonals
+function updateShips(t){
+  for(const s of ships){
+    const x=t/s.dur+s.ph, cyc=Math.floor(x), u=x-cyc, a0=s.a+cyc*2.4, g=gapAz(a0), a=g+Math.max(-0.3,Math.min(0.3,(a0-g)*0.4));
+    _S.set(Math.cos(a)*2800,-7000,Math.sin(a)*2800);_C.set(Math.cos(a)*600,-1700,Math.sin(a)*600);
+    const k=1-Math.pow(1-u,2.2), m=1-k;
+    _P.copy(_S).multiplyScalar(m*m).addScaledVector(_C,2*m*k).addScaledVector(_D,k*k);
+    _T.copy(_C).sub(_S).multiplyScalar(2*m).addScaledVector(_D.clone().sub(_C),2*k);
+    s.g.position.copy(_P);s.g.lookAt(_P.add(_T));
+    const sc=smooth(0,0.04,u)*(1-smooth(0.95,1,u));s.g.scale.setScalar(Math.max(sc,0.001));
+  }
+}
+
+// ---------- the Astrée: a 1 km fusion tug holding station beside the habitat ----------
+const astree=buildShip({THREE,ANISO});
+{// below the ring plane, about 1.5 km off the hull, broadside to the default view
+ const a=deg(62),d=0.88*ZR,P=V3(Math.cos(a)*d,-0.72*ZR,Math.sin(a)*d);astree.group.position.copy(P);
+ astree.group.lookAt(P.clone().add(V3(-Math.sin(a),0.12,Math.cos(a))));scene.add(astree.group);
+ astree.group.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.fog=false);});}
+astree.info.focus={center:[0,0,7],radius:520,minDist:30};
+// ---------- two more ships at anchor, each on its own heading ----------
+// the Pèlerin (2 km) far out beyond the rim, nose raised 30°, clear of the intro's opening shots; the Martinet (500 m) beyond the rim, banked, nose towards the station
+const pelerin=buildPelerin({THREE,ANISO}), martinet=buildMartinet({THREE,ANISO});
+function park(s,a,d,y,axis,roll){const P=V3(Math.cos(deg(a))*d,y,Math.sin(deg(a))*d);s.group.position.copy(P);
+  s.group.lookAt(P.clone().add(axis.normalize()));s.group.rotateZ(roll);scene.add(s.group);s.group.updateMatrixWorld(true);
+  s.group.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.fog=false);});}
+park(pelerin,270,1.75*ZR,-0.3*ZR,V3(-0.55,0.5,0.67),deg(25));
+park(martinet,200,1.26*ZR,-0.48*ZR,V3(0.8,0.15,0.1),deg(-40));
+martinet.setThrust(0.15); // ion engines idling: station keeping
+// far away seen from the ring: no ambient-occlusion pass for the ships (spares their draw calls twice over)
+astree.group.userData.noAO=pelerin.group.userData.noAO=martinet.group.userData.noAO=true;
+const FLEET=[
+  {ship:astree,name:'Astrée',sub:'Remorqueur à fusion · CTA-1147 · 1 km · Compagnie de Transit d’Ashar'},
+  {ship:pelerin,name:'Pèlerin',sub:'Transport lourd à impulsions · CLL-0031 · 2 km · Compagnie des Lignes Lointaines'},
+  {ship:martinet,name:'Martinet',sub:'Prospecteur à propulsion ionique · IPA-0208 · 500 m · Institut de Prospection d’Ashar'}];
+// ---------- the war fleet of the Marine Confédérale d'Ashar: in formation ~11 km out, above the ring plane, on the free side ----------
+// built after the first frame (≈0.5 s of geometry + ≈3 s of textures, ship by ship) so the station's loading is not lengthened
+const WAR0=FLEET.length, WAR={
+  inebranlable:['Inébranlable','Porte-vaisseaux de ligne, vaisseau amiral · PVL 01 · 3 km · Marine Confédérale d’Ashar'],
+  hallebarde:['Hallebarde','Croiseur lourd · CL 11 · 900 m · canon à double rail de 200 m'],
+  pertuisane:['Pertuisane','Croiseur lourd de classe Hallebarde · CL 12 · 900 m'],
+  rapiere:['Rapière','Destroyer d’escorte · DS 21 · 375 m · six tubes lance-torpilles'],
+  estoc:['Estoc','Destroyer d’escorte de classe Rapière · DS 22 · 375 m'],
+  dague:['Dague','Destroyer d’escorte de classe Rapière · DS 23 · 375 m'],
+  fleuret:['Fleuret','Destroyer d’escorte de classe Rapière · DS 24 · 375 m'],
+  abondance:['Abondance','Ravitailleur d’escadre · RA 31 · 640 m · trente réservoirs'],
+  taons:['Taons','Chasseurs d’interception · 23 m · 6 patrouilles de 4 embarquées sur l’Inébranlable']};
+let warFleet=null;
+function buildWarFleet(){
+  buildFlotte({THREE,ANISO}).then(FL=>{
+    const a=deg(300),dir=V3(Math.cos(a),0.42,Math.sin(a)).normalize();
+    FL.group.position.copy(dir).multiplyScalar(11000);
+    FL.group.quaternion.setFromUnitVectors(V3(-0.5,0.62,0.6).normalize(),sunDir); // sun on the decks and the −X flank
+    FL.group.userData.noAO=true;scene.add(FL.group);FL.group.updateMatrixWorld(true);
+    const sel=$('war');sel.innerHTML='<option value="">Flotte de guerre…</option>';
+    for(const s of FL.ships){const m=WAR[s.key]||[s.ship.info.name,''];FLEET.push({ship:s.ship,name:m[0],sub:m[1]});
+      const o=document.createElement('option');o.value=FLEET.length-1;o.textContent=m[0]+(FLEET.length-1===WAR0?' (4)':'');sel.appendChild(o);}
+    sel.disabled=false;warFleet=FL;setFleetUI();nav.refresh(navPlaces());setTimeout(()=>vol.warm(),1500); // collision grids for the flight mode, in idle time
+  }).catch(e=>{console.warn('flotte',e);const sel=$('war');sel.innerHTML='<option value="">Flotte indisponible</option>';});
+}
+
+// ---------- interior (phase 2) ----------
+const interior=buildInterior({station,FLOOR,R,rnd,canvasTex,addFill,ANISO,fillU});
+{let n=0;const el=$('tload');interior.loadTextures(()=>{n++;el.textContent='Textures de l\u2019anneau : '+n+' / 29';})
+  .then(()=>{el.textContent='Textures prêtes';setTimeout(()=>el.style.opacity=0,1500);})
+  .catch(e=>{el.textContent='Textures indisponibles : '+e.message;});}
+// the habitat's "sun": the collar reflector seen from the valley floor
+const collarGlow=new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(95.8,61.4),new THREE.Vector2(254.8,19.4)],128),
+  new THREE.MeshBasicMaterial({color:new THREE.Color(9,8.3,7.2),side:THREE.DoubleSide,fog:false}));
+collarGlow.visible=false;outer.add(collarGlow);
+for(const grp of [outer,despun,...ships.map(s=>s.g),...approach])grp.traverse(o=>{if(o.material)o.material.fog=false;});
+const envOut=scene.environment;
+const envIn=(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
+  vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`varying vec3 d;void main(){vec3 n=normalize(d);float u=n.y;
+    float az=atan(n.z,n.x);
+    vec3 haze=vec3(0.36,0.43,0.38);
+    vec3 walls=mix(vec3(0.34,0.42,0.3),vec3(0.66,0.68,0.66),0.5+0.5*sin(az*9.0)*sin(az*3.0+1.0));
+    vec3 space=vec3(0.025,0.03,0.045);
+    vec3 c=mix(haze,walls,smoothstep(0.05,0.35,u));
+    c=mix(c,space,smoothstep(0.62,0.82,u));
+    c+=vec3(4.0,3.7,3.2)*smoothstep(0.988,0.997,u);
+    c=mix(c,vec3(0.16,0.2,0.11),1.0-smoothstep(-0.25,0.02,u));
+    gl_FragColor=vec4(c*0.9,1.0);}`})));
+  return new THREE.PMREMGenerator(renderer).fromScene(s,0,0.1,1000).texture;})();
+const hemi=new THREE.HemisphereLight(new THREE.Color(0.6,0.7,0.88),new THREE.Color(0.3,0.34,0.24),0.45);hemi.visible=false;scene.add(hemi);
+const fog=new THREE.FogExp2(new THREE.Color(0.66,0.74,0.83),0.0004);
+// far plane: far enough for the war fleet (~11 km out, ±4 km)
+const walkCam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,26000);station.add(walkCam);
+// layer 1: small details, drawn by the view cameras and the sun's shadow but left out of the water reflection
+walkCam.layers.enable(1);cam.layers.enable(1);sunLight.shadow.camera.layers.enable(1);
+const fmtN=(v,d)=>v.toFixed(d).replace('.',',');
+const walker=createWalker({cam:walkCam,canvas,FLOOR,R,OMEGA,world:interior.world,hubProfile:HUB_PROFILE,onChange:st=>{
+  document.body.classList.toggle('locked',st.locked);$('bFly').textContent=st.fly?'Marcher (F)':'Voler (F)';}});
+// ---------- hub interior (phase 3) ----------
+const hub=buildHub({parent:outer,canvasTex,rnd,ANISO});
+const envHub=(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
+  vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`varying vec3 d;void main(){vec3 n=normalize(d);float b=1.0-abs(n.y);vec3 c=mix(vec3(0.5,0.55,0.6),vec3(0.85,0.88,0.9),b*b);c+=vec3(1.5,1.3,1.1)*smoothstep(0.93,0.99,b);gl_FragColor=vec4(c*0.8,1.0);}`})));
+  return new THREE.PMREMGenerator(renderer).fromScene(s,0,0.1,1000).texture;})();
+// ---------- life & sound (phase 4) ----------
+const life=buildLife({parent:station,FLOOR,C:interior.C,L:interior.L,rnd,addFill,addCirc:interior.addCirc,heightAt:interior.heightAt,canvasTex});
+const audio=createAudio();
+addEventListener('pointerdown',()=>audio.start());addEventListener('keydown',()=>audio.start());
+// ---------- piloting a Taon fighter through the sector (mode 'fly', see vol.js) ----------
+// ---------- the space elevator (see ascenseur.js): hub station, bridle, transfer node, 4 032 km cable, counterweight ----------
+// the cable's four ribbons face east / north / west / south of the colony (north = SPIN, east = up × north, as in descente.js)
+const elev=buildElevator({THREE,scene,farScene,KS,MIR_Y:1160*KS,ALT_KM:P_ALT,P_RAD,P_DIST,sunDir,sunCol,ANISO,east:V3().crossVectors(V3(0,1,0),SPIN),cargoTarget:pelerin.group.position});
+const vol=createFlight({THREE,scene,canvas,ANISO,R,r,SPR,KS,sunDir,getAngle:()=>station.rotation.y,getOmega:()=>rotOn?OMEGA:0,
+  fleet:FLEET,getWarFleet:()=>warFleet,audio,onQuit:()=>{if(mode==='fly')fadeSwap(toOrbit);},extra:elev});
+// ---------- riding a cabin down the elevator to the colony (mode 'descent', see descente.js) ----------
+const desc=createDescent({THREE,scene,elev,ELEV,canvas,sunDir,SUN0,spinAxis:SPIN,sky,farScene,sunLight,sunCol,starsU,P_RAD,P_DIST,ALT_KM:P_ALT,MU:P_MU,T_DAY:P_DAY,audio,
+  caption:(t,s)=>showCap(t,s),onArrive:ctx=>enterSurface(ctx),onQuit:()=>{if(mode==='descent')fadeSwap(toOrbit);}});
+// ---------- hook for the surface mode (the colony, built separately) ----------
+// enterSurface(ctx) is called once, when the cabin is ≈ 20 km above the colony (in the dusty air, at sunrise).
+// ctx = {altitude: m, speed: m/s, sunElevation: °, sunAzimuth: ° from north towards east, solarTime: h (24-h clock of a 4-h day),
+//        elapsed: s of real time since the hub, sunDir: THREE.Vector3 (scene frame: +Y = up at the colony, SPIN = north), cabin: THREE.Vector3 (m)}
+// A surface module plugs in with window.__tore.setSurfaceHandler(fn): fn(ctx, api) then takes over; api.back() returns to the station.
+// Without one: a caption, then a clean return to the station.
+let surfaceHandler=null;
+// the colony (surface/, built separately): a fresh handler for each descent, prebuilt a few seconds after the start
+// so that the arrival at 20 km does not freeze the image; an unused prebuilt surface is freed when the descent is left
+let surfMod=null,surfPrep=0;
+function prepSurface(){const k=++surfPrep;if(surfaceHandler&&surfaceHandler.dispose)surfaceHandler.dispose();surfaceHandler=null;
+  (surfMod||(surfMod=import('./surface/brancher.js'))).then(m=>{if(k!==surfPrep||mode!=='descent')return;surfaceHandler=m.surfaceHandler();
+    setTimeout(()=>{if(k!==surfPrep||mode!=='descent')return;surfaceHandler=m.surfaceHandler({preload:true,THREE,renderer});},4000);})
+  .catch(e=>{console.warn('surface',e);surfMod=null;});}
+function dropSurface(){surfPrep++;if(surfaceHandler&&surfaceHandler.dispose)surfaceHandler.dispose();surfaceHandler=null;}
+function enterSurface(ctx){
+  surfPrep++;
+  if(surfaceHandler){const h=surfaceHandler;surfaceHandler=null;try{h(ctx,{back:()=>fadeSwap(toOrbit),THREE,renderer,composer,scene,farScene,planet,atmo});return;}catch(e){console.warn('surface',e);}}
+  showCap('Ashar IV · 20 km d’altitude','Lever du soleil sur la colonie · la visite au sol arrive bientôt');
+  setTimeout(()=>{if(mode==='descent')fadeSwap(()=>{toOrbit();showCap('Retour à la station','Orbite synchrone, 4 032 km au-dessus de la colonie');});},5200);
+}
+$('bSnd').onclick=()=>{audio.setEnabled(!audio.enabled);$('bSnd').textContent=audio.enabled?'Son : activé':'Son : coupé';$('bSnd').setAttribute('aria-pressed',audio.enabled);};
+let nightT=0,nightK=0;
+$('bNight').onclick=()=>{nightT=nightT?0:1;$('bNight').textContent=nightT?'Jour (N)':'Nuit (N)';};
+addEventListener('keydown',e=>{if(e.code==='KeyN'&&mode==='ring')$('bNight').click();});
+// ride capsule (panoramic cabin running on the spoke's outer rail)
+function podGeometry(scale=1){
+  const R0=1.85*scale,H=2.6*scale;
+  return {glass:mergeGeometries([new THREE.CylinderGeometry(R0,R0,H,40,1,true),new THREE.SphereGeometry(R0,40,12,0,Math.PI*2,0,Math.PI/2).scale(1,0.45,1).translate(0,H/2,0),new THREE.SphereGeometry(R0,40,12,0,Math.PI*2,Math.PI/2,Math.PI/2).scale(1,0.45,1).translate(0,-H/2,0)]),
+    frame:mergeGeometries([new THREE.TorusGeometry(R0+0.02,0.07*scale,8,48).rotateX(Math.PI/2).translate(0,H/2,0),new THREE.TorusGeometry(R0+0.02,0.09*scale,8,48).rotateX(Math.PI/2).translate(0,-H/2,0),
+      ...[0,1,2,3].map(k=>{const a=k*Math.PI/2+Math.PI/4;return new THREE.BoxGeometry(0.08*scale,H,0.08*scale).translate(Math.cos(a)*(R0+0.02),0,Math.sin(a)*(R0+0.02));})]),
+    floor:new THREE.CylinderGeometry(R0*0.97,R0*0.97,0.12*scale,40).translate(0,-H/2+0.15*scale,0),
+    light:new THREE.TorusGeometry(R0+0.03,0.025*scale,6,48).rotateX(Math.PI/2).translate(0,-H/2+0.25*scale,0)};
+}
+const podG=podGeometry(1),podMats={glass:new THREE.MeshStandardMaterial({color:0xbfd8e2,metalness:0.2,roughness:0.04,transparent:true,opacity:0.12,side:THREE.DoubleSide,depthWrite:false,envMapIntensity:1.5}),
+  frame:new THREE.MeshStandardMaterial({color:0xd9dde0,metalness:0.7,roughness:0.28}),floor:new THREE.MeshStandardMaterial({color:0xbfd8e2,metalness:0.2,roughness:0.08,transparent:true,opacity:0.18,depthWrite:false}),
+  light:new THREE.MeshBasicMaterial({color:new THREE.Color(0.3,1.6,2.1)})};
+const capsule=new THREE.Group();capsule.visible=false;station.add(capsule);
+for(const k of['glass','frame','floor','light'])capsule.add(new THREE.Mesh(podG[k],podMats[k]));
+capsule.children[2].position.y=-1.15+1.3-0.15;
+const capArm=new THREE.Group();capArm.visible=false;station.add(capArm);
+{const dk=new THREE.MeshStandardMaterial({color:0x2c343b,roughness:0.45,metalness:0.6});
+ const b1=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.5,1.1),dk);b1.position.y=-0.15;capArm.add(b1);
+ const b2=new THREE.Mesh(new THREE.BoxGeometry(0.5,1.2,0.5),dk);b2.position.y=0.55;capArm.add(b2);
+ for(const x of[-0.9,0.9]){const w=new THREE.Mesh(new THREE.CylinderGeometry(0.22,0.22,1.3,16).rotateX(Math.PI/2),dk);w.position.set(x,-0.35,0);capArm.add(w);}}
+// small pods on the spokes, same design
+for(const e of elevators){const pg=new THREE.Group();for(const k of['glass','frame','light'])pg.add(new THREE.Mesh(podG[k],podMats[k]));
+  pg.scale.setScalar(0.7);pg.rotation.z=Math.PI/2;pg.position.copy(e.pod.position);pg.position.y=SPR+2.3;e.pod.parent.add(pg);e.pod.visible=false;e.pod=pg;}
+
+// ---------- post ----------
+const rt=new THREE.WebGLRenderTarget(innerWidth*dpr,innerHeight*dpr,{type:THREE.HalfFloatType,samples:4});
+const composer=new EffectComposer(renderer,rt);
+const farPass=new RenderPass(farScene,farCam);
+const nearPass=new RenderPass(scene,cam);nearPass.clear=false;nearPass.clearDepth=true;
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.55,0.55,1.9);
+// cap what feeds the bloom: a near-point source thousands of times brighter than the scene would reveal
+// the square footprint of the separable blur kernels (the star's own round glow is drawn by its shader)
+{const m=bloom.materialHighPassFilter,k='vec4 texel = texture2D( tDiffuse, vUv );';
+  if(m.fragmentShader.includes(k)){m.fragmentShader=m.fragmentShader.replace(k,k+' texel.rgb = min( texel.rgb, vec3( 6.0 ) );');m.needsUpdate=true;}}
+const finish=new ShaderPass({uniforms:{tDiffuse:{value:null},uT:{value:0},uV:{value:0.3},uG:{value:0.016},uGrade:{value:1}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uV,uG,uGrade;varying vec2 vUv;
+    float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+    void main(){vec4 c=texture2D(tDiffuse,vUv);
+      // cinematic grade (outside): cool shadows, warm highlights, gentle S-curve
+      float l=dot(c.rgb,vec3(0.299,0.587,0.114));
+      vec3 g=c.rgb*mix(vec3(0.9,0.97,1.1),vec3(1.07,1.0,0.9),smoothstep(0.05,0.6,l));
+      g=mix(vec3(l),g,1.1);g=mix(g,g*g*(3.0-2.0*g),0.35);
+      c.rgb=mix(c.rgb,clamp(g,0.0,1.0),uGrade);
+      vec2 q=vUv-0.5;c.rgb*=1.0-uV*dot(q,q)*2.0;c.rgb+=(h(gl_FragCoord.xy+fract(uT)*91.7)-0.5)*uG;gl_FragColor=c;}`});
+// sky seen from inside: same look as outside (compensates the interior exposure / tone curve)
+const skyGrade=new ShaderPass({uniforms:{tDiffuse:{value:null},uGain:{value:1.7}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float uGain;varying vec2 vUv;
+    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb*uGain;float l=dot(c,vec3(0.2126,0.7152,0.0722));
+      c*=mix(vec3(0.92,0.98,1.1),vec3(1.06,1.0,0.9),smoothstep(0.02,0.5,l));c=max(mix(vec3(l),c,1.12),0.0);
+      gl_FragColor=vec4(c,1.0);}`});
+skyGrade.enabled=false;
+// lens flare in HDR: the star's visibility is read from the image itself (anything in front of the disc hides it)
+const flarePass=new ShaderPass({uniforms:{tDiffuse:{value:null},uSun:{value:new THREE.Vector2(0.5,0.5)},uOn:{value:0},uAsp:{value:1},uRad:{value:0.005},uThr:{value:40},uGain:{value:1}},
+  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader:`uniform sampler2D tDiffuse;uniform vec2 uSun;uniform float uOn,uAsp,uRad,uThr,uGain;varying vec2 vUv;
+    vec3 ghost(vec2 c,float r,vec3 col){vec2 d=(vUv-c)*vec2(uAsp,1.0);float l=length(d);return col*smoothstep(r,r*0.55,l)*(0.6+0.4*smoothstep(r*0.4,r,l));}
+    void main(){vec4 c=texture2D(tDiffuse,vUv);
+      if(uOn>0.001){
+        float vis=0.0;
+        for(int i=0;i<12;i++){float a=float(i)*0.5236;vec2 o=vec2(cos(a)/uAsp,sin(a))*uRad*(i<6?0.35:0.7);
+          vis+=smoothstep(uThr*0.6,uThr,dot(texture2D(tDiffuse,uSun+o).rgb,vec3(0.333)));}
+        vis+=smoothstep(uThr*0.6,uThr,dot(texture2D(tDiffuse,uSun).rgb,vec3(0.333)))*2.0;vis/=14.0;
+        float k=vis*uOn*uGain;
+        if(k>0.001){vec2 axis=vec2(0.5)-uSun;vec3 f=vec3(0.0);
+          f+=ghost(uSun+axis*0.55,0.035,vec3(0.25,0.18,0.1));f+=ghost(uSun+axis*0.9,0.07,vec3(0.06,0.1,0.14));
+          f+=ghost(uSun+axis*1.25,0.025,vec3(0.2,0.12,0.06));f+=ghost(uSun+axis*1.55,0.12,vec3(0.05,0.08,0.06));
+          f+=ghost(uSun+axis*1.9,0.05,vec3(0.12,0.06,0.12));
+          vec2 dd=(vUv-uSun)*vec2(uAsp,1.0);f+=vec3(1.0,0.85,0.7)*exp(-abs(dd.y)*90.0)*exp(-abs(dd.x)*2.2)*0.22;
+          f+=vec3(1.0,0.88,0.75)*0.08*exp(-length(dd)*2.5);
+          c.rgb+=f*k;}}
+      gl_FragColor=c;}`});
+const ao=new AOPass(scene,walkCam,Math.round(innerWidth*dpr*0.6),Math.round(innerHeight*dpr*0.6));
+ao.updateGtaoMaterial({radius:1.8,distanceExponent:1.3,thickness:1.4,scale:1.2,samples:16,distanceFallOff:1.0});
+ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});
+ao.enabled=false;
+composer.addPass(farPass);composer.addPass(skyGrade);composer.addPass(nearPass);composer.addPass(ao);composer.addPass(bloom);composer.addPass(flarePass);composer.addPass(new OutputPass());composer.addPass(finish);
+
+// ---------- controls + intro ----------
+const controls=new OrbitControls(cam,canvas);
+Object.assign(controls,{enableDamping:true,dampingFactor:0.06,rotateSpeed:0.45,zoomSpeed:0.8,panSpeed:0.6,minDistance:220,maxDistance:16000*KS,enabled:false});
+const SC=R/900;
+const ring=(phi,rad,y)=>V3(rad*SC*Math.cos(deg(phi)),y*SC,rad*SC*Math.sin(deg(phi)));
+// the opening shots come from high above the ring plane: Ashar IV (straight below, synchronous orbit) is the backdrop
+const pathP=new THREE.CatmullRomCurve3([V3(6500,8000,-5500).multiplyScalar(SC),V3(3600,3300,-3000).multiplyScalar(SC),V3(1500,480,-1500).multiplyScalar(SC),ring(-60,820,120),ring(-20,820,120),ring(25,820,120),ring(62,1150,30),ring(95,1160,-70),ring(125,900,-175),V3(-180,-430,320),V3(1250,-1150,1900).multiplyScalar(SC)],false,'centripetal');
+const pathL=new THREE.CatmullRomCurve3([V3(0,-1200,0),V3(0,-500,0),V3(500,0,-800).multiplyScalar(SC),ring(-30,900,0),ring(10,900,0),ring(55,900,0),ring(95,900,-20),ring(120,900,-60),V3(-300,-200,300),V3(0,-140,0),V3(0,-40,0)],false,'centripetal');
+const INTRO_T=48;
+const prof=(()=>{const n=1000,a=new Float32Array(n+1);let s=0;for(let i=1;i<=n;i++){const x=i/n;s+=smooth(0,0.14,x)*(1-smooth(0.78,1,x))+0.015;a[i]=s;}for(let i=0;i<=n;i++)a[i]/=s;return a})();
+const ease=x=>{const f=Math.min(Math.max(x,0),1)*1000,i=Math.min(999,Math.floor(f));return prof[i]+(prof[i+1]-prof[i])*(f-i)};
+const captions=[[1.5,8,"Système d'Ashar","Orbite synchrone au-dessus d'Ashar IV, planète hostile"],[10,17,"Habitat torique","5 km de diamètre · un tour en 99 s · gravité 1 g"],[19,27,"L'anneau habité","Champs, canaux et quartiers derrière les baies vitrées"],[35,43,"Moyeu central","Port d'amarrage, ascenseur spatial et miroir solaire"]];
+let intro=true, introT=0, blendT=1, rotOn=true, stationAngle=0, mode='intro';
+const endTarget=V3(), origin=V3(0,1100,0); // default orbit target: a little above the hub, so that the elevator's counterweight (5 km up) is in the frame
+function setCaption(){
+  const c=captions.find(c=>introT>=c[0]&&introT<c[1]);const el=$('cap');
+  if(c){if($('capT').textContent!==c[2]){$('capT').textContent=c[2];$('capS').textContent=c[3];}el.style.opacity=1;}else el.style.opacity=0;
+}
+function endIntro(){
+  if(!intro)return;intro=false;$('skip').textContent="Passer l'arrivée";
+  mode='orbit';endTarget.copy(pathL.getPoint(1));controls.target.copy(endTarget);controls.enabled=true;blendT=0;
+  document.body.classList.add('free');$('cap').style.opacity=0;controls.update();canvas.focus();
+}
+function startIntro(){
+  leaveShip();intro=true;introT=0;mode='intro';controls.enabled=false;document.body.classList.remove('free');
+  $('fade').style.transition='none';$('fade').style.opacity=1;requestAnimationFrame(()=>{$('fade').style.transition='opacity 3s ease';$('fade').style.opacity=0;});
+}
+$('skip').onclick=endIntro;
+$('bReplay').onclick=startIntro;
+// ---------- lens flare: sun position on screen, hidden by the station or the planet ----------
+const _fs=V3();
+function updateFlare(){
+  const fu=flarePass.uniforms;_fs.copy(sunDir).multiplyScalar(SUN_D).project(farCam);
+  const m=Math.max(Math.abs(_fs.x),Math.abs(_fs.y));
+  fu.uOn.value=_fs.z<1?1-smooth(0.9,1.02,m):0;fu.uSun.value.set(_fs.x*0.5+0.5,_fs.y*0.5+0.5);
+  fu.uAsp.value=innerWidth/innerHeight;fu.uRad.value=Math.tan(deg(0.42))/Math.tan(deg(farCam.fov/2))*0.5;
+  fu.uGain.value=envKind==='space'?1:0.7*(1-0.5*nightK);
+}
+// ---------- photo mode: composed views ----------
+const Yax0=V3(0,1,0);
+const VIEWS=(()=>{
+  // "up" on screen = towards the star across the planet's limb
+  const up=sunDir.clone().addScaledVector(planetDir,-sunDir.dot(planetDir)).normalize();
+  const toward=(a)=>planetDir.clone().multiplyScalar(Math.cos(deg(a))).addScaledVector(up,Math.sin(deg(a))).normalize();
+  const limb=toward(P_ANG+2.3),side=V3().crossVectors(limb,up).normalize();
+  const sp=V3(sunDir.x,0,sunDir.z).normalize(),phi0=Math.atan2(-sp.x,sp.z);
+  const rimP=V3(Math.cos(phi0),0,Math.sin(phi0)).multiplyScalar(R+r+90).add(V3(0,r*0.7,0));const T0=V3(-Math.sin(phi0),0,Math.cos(phi0));
+  const V=(name,sub,pos,dir,fov,upv)=>({name,sub,pos,tgt:pos.clone().addScaledVector(dir,1500),fov,up:upv||null});
+  return [
+   // the planet is straight below the station: from just above the rim, the hull stands out against the lit limb
+   V('Contre-jour',"L'anneau se découpe sur le croissant d'Ashar IV",up.clone().multiplyScalar(-(R+r+350)).add(V3(0,r+700,0)).addScaledVector(V3().crossVectors(up,Yax0),-600),toward(P_ANG+1),46),
+   V('Croissant','Ashar IV, son étoile au ras du limbe',limb.clone().multiplyScalar(-15000*KS).addScaledVector(up,3300*KS).addScaledVector(side,2300*KS),toward(P_ANG-4.7),40),
+   V("Au ras de l'anneau",'La coque éclairée en lumière rasante',rimP,T0.clone().add(V3(0,-0.1,0)).normalize(),50),
+   (()=>{const gs=V3().crossVectors(giantDir,V3(0,1,0)).normalize();
+     return V('La géante','Une géante gazeuse annelée, au loin',giantDir.clone().multiplyScalar(-6900*KS).addScaledVector(gs,-2500*KS).add(V3(0,660*KS,0)),giantDir,34);})()];})();
+let viewI=-1,vAnim=null;
+function nextView(){if(mode!=='orbit')return;leaveShip();elevFollow=null;controls.minDistance=220;viewI=(viewI+1)%VIEWS.length;const v=VIEWS[viewI];
+  vAnim={t:0,p0:cam.position.clone(),q0:controls.target.clone(),f0:cam.fov,v};controls.enabled=false;blendT=1;
+  $('capT').textContent=v.name;$('capS').textContent=v.sub;$('cap').style.opacity=1;clearTimeout(nextView.tm);nextView.tm=setTimeout(()=>$('cap').style.opacity=0,3800);}
+function updateView(dt){if(!vAnim)return;if(vAnim.live)vAnim.live();vAnim.t+=dt/2.8;const e=smooth(0,1,Math.min(1,vAnim.t)),v=vAnim.v;
+  cam.position.lerpVectors(vAnim.p0,v.pos,e);controls.target.lerpVectors(vAnim.q0,v.tgt,e);cam.fov=vAnim.f0+(v.fov-vAnim.f0)*e;cam.updateProjectionMatrix();cam.lookAt(controls.target);
+  if(vAnim.t>=1){if(elevFollow)elevFollow.last.copy(v.tgt);vAnim=null;controls.enabled=true;}}
+$('bViews').onclick=nextView;
+addEventListener('keydown',e=>{if(e.code==='KeyV'&&mode==='orbit')nextView();});
+// ---------- centring on a ship: same 2.8 s flight as the views, then the orbit turns around the ship ----------
+const F=createFocus({THREE,cam,controls});
+controls.addEventListener('start',()=>F.cancel());
+let fleetK=-1,shadowSwap=null;
+const ORBIT0=V3(1250*KS,-1150*KS,1900*KS).multiplyScalar(1.15);
+function setFleetUI(){document.querySelectorAll('#fleet button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.k===fleetK));
+  const sel=$('war');sel.value=fleetK>=WAR0?String(fleetK):'';sel.classList.toggle('on',fleetK>=WAR0);}
+function showCap(t,s){$('capT').textContent=t;$('capS').textContent=s;$('cap').style.opacity=1;clearTimeout(nextView.tm);nextView.tm=setTimeout(()=>$('cap').style.opacity=0,3800);}
+// camera side: broadside, on the lit side, a little towards the bow and away from the station (which then fills the background)
+function shipDir(s){const ax=V3(0,0,1).transformDirection(s.group.matrixWorld),C=F.centerOf(s);
+  const lit=sunDir.clone().addScaledVector(ax,-sunDir.dot(ax)).normalize();
+  return lit.multiplyScalar(0.75).addScaledVector(ax,0.3).addScaledVector(C.normalize(),0.45).normalize();}
+function focusOn(k){
+  if(mode!=='orbit'||intro)return;
+  vAnim=null;blendT=1;F.release();shadowSwap=null;
+  if(k<0||!FLEET[k]){fleetK=-1;stationShadow();controls.minDistance=220;F.flyTo(ORBIT0,origin);showCap('Tore de Stanford','5 km de diamètre · un tour en 99 secondes');}
+  else{const S=FLEET[k],f=F.focusInfo(S.ship);fleetK=k;F.focus(S.ship,{dir:shipDir(S.ship)});
+    shadowSwap={t:1.4,C:F.centerOf(S.ship),rad:f.radius};showCap(S.name,S.sub);}
+  setFleetUI();
+}
+// back to the station's own framing (views, docking, going inside, intro)
+function leaveShip(){shadowSwap=null;F.release();if(elevFollow||controls.minDistance!==220){elevFollow=null;controls.minDistance=220;}if(fleetK<0)return;fleetK=-1;controls.minDistance=220;stationShadow();setFleetUI();}
+// ---------- named viewpoints on the space elevator: window.__tore.elevViews = [{id, nom, go()}] (for the navigation menu) ----------
+let elevFollow=null;
+function elevGo(v){
+  const run=()=>{leaveShip();F.release();blendT=1;controls.minDistance=v.minD||220;
+    if(v.follow){const P=v.follow();vAnim={t:0,p0:cam.position.clone(),q0:controls.target.clone(),f0:cam.fov,v:{pos:P.clone().add(v.off()),tgt:P.clone(),fov:v.fov},
+        live:()=>{const Q=v.follow();vAnim.v.tgt.copy(Q);vAnim.v.pos.copy(Q).add(v.off());}};
+      elevFollow={get:v.follow,last:P.clone()};}
+    else vAnim={t:0,p0:cam.position.clone(),q0:controls.target.clone(),f0:cam.fov,v:{pos:v.pos(),tgt:v.tgt(),fov:v.fov}};
+    controls.enabled=false;showCap(v.nom,v.sub);};
+  if(mode==='orbit'&&!intro)run();
+  else fadeSwap(()=>{if(mode!=='orbit'||intro){endIntro();toOrbit();}run();vAnim.t=0.999;});
+}
+const elevViews=[...elev.VIEWS.map(v=>({id:v.id,nom:v.nom,sous:v.sub,go:()=>elevGo(v)})),
+  {id:'descente',nom:'Descendre sur Ashar IV',sous:'Grimpeur passagers, du terminal jusqu’à 20 km au-dessus de la colonie',go:()=>{if(mode==='orbit'&&!intro)$('bDesc').click();else if(mode!=='descent')fadeSwap(()=>{endIntro();toOrbit();enterDescent();});}}];
+document.querySelectorAll('#fleet button').forEach(b=>b.onclick=()=>focusOn(+b.dataset.k));
+$('war').onchange=e=>{const v=e.target.value;if(v!==''){focusOn(+v);e.target.blur();}};
+addEventListener('keydown',e=>{if(mode!=='orbit'||intro||e.ctrlKey||e.metaKey||e.altKey)return;const k={'0':-1,'1':0,'2':1,'3':2,'4':warFleet?WAR0:undefined}[e.key];if(k!==undefined)focusOn(k);});
+{const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
+ canvas.addEventListener('dblclick',e=>{if(mode!=='orbit'||intro)return;ndc.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(ndc,cam);
+  const hit=ray.intersectObjects(FLEET.map(S=>S.ship.pickGroup||S.ship.group),true).find(h=>h.object.visible&&!(h.object.material&&h.object.material.transparent));if(!hit)return;
+  const k=FLEET.findIndex(S=>{const g=S.ship.pickGroup||S.ship.group;for(let o=hit.object;o;o=o.parent)if(o===g)return true;return false;});if(k>=0)focusOn(k);});}
+$('bRot').onclick=()=>{rotOn=!rotOn;$('bRot').textContent=rotOn?'Rotation : '+RPM.toFixed(2).replace('.',',')+' tour/min':'Rotation : arrêtée';};
+$('bInfo').onclick=()=>{const on=$('info').classList.toggle('on');$('bInfo').setAttribute('aria-expanded',on);};
+addEventListener('keydown',e=>{if(intro&&(e.key==='Escape'||e.key===' '||e.key==='Enter')){e.preventDefault();endIntro();}});
+
+const Yax=V3(0,1,0);
+// ---------- environments & modes ----------
+let envKind='space';
+function setEnv(kind){
+  envKind=kind;const ring=kind==='ring',hb=kind==='hub';
+  scene.fog=ring?fog:null;
+  scene.environment=ring?envIn:hb?envHub:envOut;
+  hemi.visible=ring;collarGlow.visible=ring;
+  // the ships stay visible from inside too (through the windows of the ring and the hub)
+  glassMat.opacity=ring?0.16:0.34;
+  fillU.value=ring?0.015:0.4;
+  bloom.threshold=ring?2.6:1.9;
+  ao.enabled=ring||hb;renderer.toneMapping=ring?THREE.NeutralToneMapping:THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=ring?0.74:hb?0.8:1.0;scene.environmentIntensity=ring?0.5:hb?0.35:0.42;
+  finish.uniforms.uGrade.value=ring||hb?0.35:1.0;skyGrade.enabled=ring||hb;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;bloom.radius=ring||hb?0.55:0.85;
+  hub.lights.forEach(l=>l.intensity=hb?3200:0);
+  bloom.strength=ring||hb?0.55:0.62;if(!ring)interior.setNight(0);
+  const sc=sunLight.shadow.camera;
+  if(ring){Object.assign(sc,{left:-230,right:230,top:230,bottom:-230,near:50,far:1600});sunLight.shadow.bias=-0.0004;sunLight.shadow.normalBias=0.06;sunLight.color.setRGB(1,0.92,0.8);sunLight.intensity=3.0;}
+  else{sunLight.color.copy(sunCol);sunLight.intensity=4.6;stationShadow();scene.environmentRotation.set(0,0,0);}
+  sc.updateProjectionMatrix();
+}
+// the sun's shadow box: around the station, or around the ship the camera is centred on
+function stationShadow(){const sc=sunLight.shadow.camera;
+  Object.assign(sc,{left:-(R+r+60),right:R+r+60,top:R+r+60,bottom:-(R+r+60),near:1500*KS,far:6500*KS});sunLight.shadow.bias=-0.0003;sunLight.shadow.normalBias=0.8;
+  sunLight.position.copy(sunDir).multiplyScalar(4000*KS);sunLight.target.position.set(0,0,0);sunLight.target.updateMatrixWorld();sc.updateProjectionMatrix();}
+function shipShadow(C,rad){const sc=sunLight.shadow.camera,h=rad*1.18,L=rad*2.6+500;
+  Object.assign(sc,{left:-h,right:h,top:h,bottom:-h,near:L-rad*1.6,far:L+rad*1.6});sc.updateProjectionMatrix();
+  sunLight.target.position.copy(C);sunLight.position.copy(C).addScaledVector(sunDir,L);sunLight.target.updateMatrixWorld();
+  sunLight.shadow.bias=-0.0003;sunLight.shadow.normalBias=0.6*rad/520;}
+// ---------- water reflections (mirror camera across the local water plane) ----------
+const reflRT=new THREE.WebGLRenderTarget(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*dpr*0.5),{type:THREE.HalfFloatType});
+const mirrorCam=new THREE.PerspectiveCamera();
+const _rn=V3(),_rp=V3(),_cp=V3(),_vw=V3(),_tg=V3(),_la=V3(),_rot=new THREE.Matrix4(),_pl=new THREE.Plane(),_cl=new THREE.Vector4(),_qv=new THREE.Vector4();
+let reflOn=0;
+function renderReflection(dt){
+  const st=walker.st,wu=interior.terrain.waterU;
+  const near=mode==='ring'&&(Math.abs(st.y-riverY(st.s))<85||lakeE(st.s,st.y)<7)&&st.alt-interior.heightAt(st.s,st.y)<45;
+  reflOn+=((near?1:0)-reflOn)*Math.min(1,dt*3);wu.uReflOn.value=reflOn;{const wm=interior.terrain.waterMat;wm.envMapIntensity=1.0-0.9*reflOn;wm.clearcoat=0.6-0.5*reflOn;}
+  if(reflOn<0.01)return;
+  const phi=st.s/FLOOR;_rp.set(Math.cos(phi)*(FLOOR-WATER),st.y,Math.sin(phi)*(FLOOR-WATER));station.localToWorld(_rp);
+  _rn.set(-Math.cos(phi),0,-Math.sin(phi)).applyQuaternion(station.quaternion);
+  walkCam.getWorldPosition(_cp);if(_vw.subVectors(_cp,_rp).dot(_rn)<0.05)return;
+  _vw.subVectors(_rp,_cp).reflect(_rn).negate().add(_rp);
+  _rot.extractRotation(walkCam.matrixWorld);_la.set(0,0,-1).applyMatrix4(_rot).add(_cp);
+  _tg.subVectors(_rp,_la).reflect(_rn).negate().add(_rp);
+  mirrorCam.position.copy(_vw);mirrorCam.up.set(0,1,0).applyMatrix4(_rot).reflect(_rn);mirrorCam.lookAt(_tg);
+  mirrorCam.near=walkCam.near;mirrorCam.far=walkCam.far;mirrorCam.updateMatrixWorld();mirrorCam.projectionMatrix.copy(walkCam.projectionMatrix);
+  wu.uTexMat.value.set(0.5,0,0,0.5,0,0.5,0,0.5,0,0,0.5,0.5,0,0,0,1).multiply(mirrorCam.projectionMatrix).multiply(mirrorCam.matrixWorldInverse);
+  _pl.setFromNormalAndCoplanarPoint(_rn,_rp).applyMatrix4(mirrorCam.matrixWorldInverse);
+  _cl.set(_pl.normal.x,_pl.normal.y,_pl.normal.z,_pl.constant);const pm=mirrorCam.projectionMatrix.elements;
+  _qv.set((Math.sign(_cl.x)+pm[8])/pm[0],(Math.sign(_cl.y)+pm[9])/pm[5],-1,(1+pm[10])/pm[14]);
+  _cl.multiplyScalar(2/_cl.dot(_qv));pm[2]=_cl.x;pm[6]=_cl.y;pm[10]=_cl.z+1-0.003;pm[14]=_cl.w;
+  const w=interior.terrain.water,g=interior.terrain.grass,gv=g.visible;w.visible=false;g.visible=false;
+  const shipsG=[astree.group,pelerin.group,martinet.group,elev.group];if(warFleet)shipsG.push(warFleet.group);const shipsV=shipsG.map(o=>o.visible);shipsG.forEach(o=>o.visible=false); // ships: not in the river's reflection
+  const au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;
+  renderer.setRenderTarget(reflRT);renderer.clear();renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate=au;w.visible=true;g.visible=gv;shipsG.forEach((o,i)=>o.visible=shipsV[i]);wu.tRefl.value=reflRT.texture;
+}
+function useWalkCam(on){nearPass.camera=on?walkCam:cam;farCam.fov=(on?walkCam:cam).fov;farCam.updateProjectionMatrix();}
+const HINT={
+  ring:"Clic pour piloter la vue · ZQSD ou WASD pour avancer · Maj pour courir · Espace pour sauter · F pour voler · N pour la nuit · E près d'une tour pour monter au moyeu · Échap pour libérer la souris",
+  hub:"Clic pour piloter la vue · ZQSD ou WASD pour vous propulser · Espace et C pour monter, descendre · Maj pour accélérer · E devant un sas pour descendre vers l'anneau",
+  ride:"Clic pour regarder autour · Maj pour accélérer le trajet",
+  fly:"",
+  descent:"Glisser ou flèches pour tourner autour de la cabine · molette pour reculer · Maj maintenue pour accélérer · Espace pour passer · Échap pour revenir à la station"};
+function setHud(m,title,sub){
+  const b=document.body.classList;b.add('inside','free');b.remove('m-ring','m-hub','m-ride','m-fly','m-descent','cine');b.add('m-'+m);
+  intro=false;$('cap').style.opacity=0;
+  $('iT').textContent=title;$('iS').textContent=sub;$('ihint').textContent=HINT[m];$('bAct').hidden=true;act=null;
+}
+let act=null;
+function enterRing(s,y,yw){leaveShip();mode='ring';controls.enabled=false;setEnv('ring');useWalkCam(true);walker.enter(s,y,yw);
+  setHud('ring','Anneau habité',"La station fait un tour en 99 secondes : la force centrifuge fait office de pesanteur");}
+function enterHub(pos,quat){leaveShip();mode='hub';controls.enabled=false;setEnv('hub');useWalkCam(true);walker.enterFloat(pos,quat);
+  setHud('hub','Moyeu central',"Près de l'axe de rotation, presque plus de pesanteur");}
+function toOrbit(){
+  vol.exit();desc.stop();if(ride)endRide();leaveShip();mode='orbit';walker.exit();setEnv('space');useWalkCam(false);
+  document.body.classList.remove('inside','m-ring','m-hub','m-ride','m-fly','m-descent','cine');document.body.classList.add('free');
+  cam.up.set(0,1,0);cam.position.copy(ORBIT0);controls.target.copy(origin);blendT=1;controls.enabled=true;controls.update();
+}
+function fadeSwap(fn){const f=$('fade');f.style.transition='opacity .6s ease';f.style.opacity=1;setTimeout(()=>{fn();requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.transition='opacity 1.4s ease';f.style.opacity=0;}));},650);}
+
+// docking cinematic: from the orbit view into the hub's docking tunnel, matching the hub's spin
+let dk=null;
+function startDock(){
+  leaveShip();mode='dock';controls.enabled=false;const b=document.body.classList;b.remove('free');b.add('cine');
+  $('skip').textContent="Passer l'accostage";
+  const p0=cam.position.clone(),side=V3(p0.x,0,p0.z);if(side.lengthSq()<1)side.set(1,0,0);side.normalize();
+  {const g=gapAz(Math.atan2(side.z,side.x));side.set(Math.cos(g),0,Math.sin(g));} // fly in between the elevator's three legs
+  const far=Math.max(1700,Math.hypot(p0.x,p0.z));
+  const pts=[p0,side.clone().multiplyScalar(far).setY(THREE.MathUtils.lerp(p0.y,-300,0.5)),side.clone().multiplyScalar(1300).setY(-900),side.clone().multiplyScalar(320).setY(-680),V3(0,-440,0),V3(0,-270,0),V3(0,-175,0),V3(0,-112,0)];
+  dk={t:0,dur:24,curve:new THREE.CatmullRomCurve3(pts,false,'centripetal'),look0:controls.target.clone()};
+}
+const _lk=V3(),_rU=V3(),_up=V3();
+function updateDock(dt){
+  dk.t+=dt;const u=Math.min(1,dk.t/dk.dur),e=u<0.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+  cam.position.copy(dk.curve.getPoint(e));
+  const a=smooth(0.0,0.4,e),b=smooth(0.6,0.88,e);
+  _lk.copy(dk.look0).lerp(V3(0,-130,0),a).lerp(V3(0,400,0),b);
+  _rU.set(1,0,0).applyQuaternion(station.quaternion);
+  _up.set(0,1,0).lerp(_rU,smooth(0.18,0.42,e)).normalize();
+  cam.up.copy(_up);cam.lookAt(_lk);
+  if(cam.position.y>-150&&envKind!=='hub')setEnv('hub');
+  if(u>=1)finishDock();
+}
+function finishDock(){
+  if(!dk)return;
+  if(dk.t<dk.dur){dk.t=dk.dur;cam.position.set(0,-112,0);_rU.set(1,0,0).applyQuaternion(station.quaternion);cam.up.copy(_rU);cam.lookAt(0,400,0);}
+  dk=null;audio.clunk();station.updateMatrixWorld();cam.updateMatrixWorld();
+  const lp=station.worldToLocal(cam.position.clone());
+  const lq=station.quaternion.clone().invert().multiply(cam.quaternion);
+  enterHub(lp,lq);
+}
+
+// spoke elevator rides: hub ⇄ spoke rail (outside, panoramic) ⇄ tower inside the ring
+let ride=null;const _feet=V3(),_U=V3(),DOOR_T=1.8;
+function startRide(dir,k,cab=0){audio.chime();fadeSwap(()=>{ride={dir,k,cab,phase:dir==='down'?'spoke':'tower',t:0,busy:false};mode='ride';
+  setHud('ride','Ascenseur du rayon '+SECTORS[k],dir==='down'?"Descente vers l'anneau : la pesanteur revient peu à peu":'Montée vers le moyeu : la pesanteur s\u2019efface peu à peu');beginPhase();});}
+function beginPhase(){
+  const r=ride;r.t=0;r.busy=false;
+  elevators[r.k].pod.visible=r.phase!=='spoke';const tw=interior.towers[r.k];tw.ride=r.phase==='tower';tw.rideCab=r.cab;tw.rideDoor=r.dir==='up'?1:0;
+  if(r.phase==='spoke'){r.dur=60;setEnv('space');capsule.visible=true;capArm.visible=true;walker.enterRail(0,-0.45);}
+  else{r.dur=16+DOOR_T;setEnv('ring');capsule.visible=false;capArm.visible=false;walker.enterRail(r.cab===1?Math.PI:0,-0.08);}
+  useWalkCam(true);updateRide(0);
+}
+function endRide(){if(!ride)return;elevators[ride.k].pod.visible=true;interior.towers[ride.k].ride=false;capsule.visible=false;capArm.visible=false;ride=null;}
+function updateRide(dt){
+  const r=ride;r.t+=dt*(walker.running?5:1);
+  let u=Math.min(1,r.t/r.dur),e=u*u*(3-2*u);const th=(r.k+0.5)*Math.PI/3,c=Math.cos(th),sn=Math.sin(th);
+  if(r.phase==='spoke'){
+    const x=r.dir==='down'?104+(R-ZTUBE-127)*e:(R-ZTUBE-23)-(R-ZTUBE-127)*e;
+    capsule.position.set(c*x,SPR+2.9,sn*x);capsule.quaternion.setFromUnitVectors(Yax,_U.set(-c,0,-sn));capArm.visible=true;capArm.position.set(c*x,SPR+0.9,sn*x);capArm.rotation.set(0,-th,0);
+    walker.setRail(_feet.set(c*(x+1),SPR+2.8,sn*(x+1)));
+  }else{
+    // doors close before the climb, open after the descent
+    const tw=interior.towers[r.k],up=r.dir==='up',tv=Math.min(1,Math.max(0,(up?r.t-DOOR_T:r.t)/16)),ev=tv*tv*(3-2*tv);
+    tw.rideDoor=up?1-Math.min(1,r.t/DOOR_T):Math.min(1,Math.max(0,(r.t-16)/DOOR_T));
+    const y0=interior.CAB_Y0,y1=interior.CAB_Y1,cy=up?y0+(y1-y0)*ev:y1-(y1-y0)*ev,h=cy+0.1,rad=FLOOR-h,sx=tw.cabs[r.cab].sx;tw.rideY=cy;
+    walker.setRail(_feet.set(c*rad-sn*sx,0,sn*rad+c*sx));
+  }
+  if(u>=1&&!r.busy){r.busy=true;
+    if(r.phase==='spoke'&&r.dir==='down')fadeSwap(()=>{r.phase='tower';beginPhase();});
+    else if(r.phase==='tower'&&r.dir==='up')fadeSwap(()=>{r.phase='spoke';beginPhase();});
+    else if(r.phase==='tower')fadeSwap(()=>{const k=r.k,sx=interior.towers[k].cabs[r.cab].sx;endRide();enterRing(spokeS(k)+sx,-2.5,-Math.PI/2);});
+    else fadeSwap(()=>{const k=r.k;endRide();enterHub(V3(c*70,0,sn*70),walker.quatLook(V3(-c,0,-sn),V3(0,1,0)));});
+  }
+}
+function findAction(){
+  const st=walker.st;
+  if(mode==='hub'&&walker.pos.distanceTo(_gare)<26)return {elev:true,label:"E · Gare de l'ascenseur spatial : descendre sur Ashar IV"};
+  if(mode==='hub'){let best=null,bd=17;for(const p of hub.portals){const d=walker.pos.distanceTo(p.pos);if(d<bd){bd=d;best=p;}}
+    return best?{dir:'down',k:best.k,label:"E · Descendre vers l'anneau (rayon "+SECTORS[best.k]+')'}:null;}
+  if(mode==='ring'&&!walker.fly&&st.alt<1){const C=interior.C;for(let k=0;k<6;k++){let d=st.s-spokeS(k);d-=Math.round(d/C)*C;if(Math.hypot(d,st.y)>12)continue;
+      // stand at a landing door inside the lobby
+      for(let i=0;i<2;i++){const sx=interior.towers[k].cabs[i].sx;for(const zf of[2.4,-2.4])if(Math.hypot(d-sx,st.y+zf)<1.9)return {dir:'up',k,cab:i,label:'E · Prendre l’ascenseur vers le moyeu (rayon '+SECTORS[k]+')'};}}}
+  return null;
+}
+const _gare=V3(0,-114,0); // docking tunnel, at the bottom of the hub: the elevator's station is just outside, below
+function doAction(){if(!act||ride)return;if(act.elev){audio.chime();fadeSwap(()=>{if(mode==='hub')enterDescent();});return;}startRide(act.dir,act.k,act.cab||0);}
+function enterDescent(){leaveShip();vAnim=null;if(ride)endRide();vol.exit();walker.exit();mode='descent';controls.enabled=false;setEnv('space');nearPass.camera=desc.cam;
+  setHud('descent','Ascenseur spatial',"Descente vers la colonie d'Ashar IV");desc.start();prepSurface();}
+$('bDesc').onclick=()=>{$('bDesc').blur();if(mode==='orbit'&&!intro){audio.chime();fadeSwap(()=>{if(mode==='orbit')enterDescent();});}};
+addEventListener('keydown',e=>{if(e.code==='KeyD'&&mode==='orbit'&&!intro&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('bDesc').click();});
+$('bDescFast').onclick=()=>{$('bDescFast').blur();desc.setFast(!desc.fast);};
+$('bDescSkip').onclick=()=>{$('bDescSkip').blur();desc.skip();};
+$('bDescQuit').onclick=()=>{$('bDescQuit').blur();if(mode==='descent')fadeSwap(toOrbit);};
+$('bAct').onclick=doAction;
+$('bDock').onclick=startDock;
+$('bEnter').onclick=()=>fadeSwap(()=>enterRing(spokeS(0)-38,0.6,0));
+$('bOut').onclick=()=>fadeSwap(toOrbit);
+function enterFly(){leaveShip();vAnim=null;mode='fly';controls.enabled=false;walker.exit();setEnv('space');nearPass.camera=vol.cam;
+  setHud('fly','Chasseur Taon',"Escadrille 1 de la Marine Confédérale d'Ashar · secteur de "+vol.SECTOR/1000+" km autour de la station");vol.enter();}
+$('bPilot').onclick=()=>{$('bPilot').blur();if(mode==='orbit'&&!intro)fadeSwap(()=>{if(mode==='orbit')enterFly();});};
+addEventListener('keydown',e=>{if(e.code==='KeyP'&&mode==='orbit'&&!intro&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('bPilot').click();});
+$('bHome').onclick=()=>{$('bHome').blur();vol.debug.goHome();};
+$('bView').onclick=()=>{$('bView').blur();vol.debug.toggleView();};
+$('bNewt').onclick=()=>{$('bNewt').blur();vol.debug.toggleNewton();};
+$('bFly').onclick=()=>walker.toggleFly();
+$('bSkipRide').onclick=()=>{if(ride)ride.t=ride.dur;};
+$('skip').onclick=()=>{if(mode==='dock')finishDock();else endIntro();};
+addEventListener('keydown',e=>{
+  if(mode==='dock'&&(e.key==='Escape'||e.key==='Enter')){e.preventDefault();finishDock();}
+  if(e.code==='KeyE'&&(mode==='hub'||mode==='ring'))doAction();});
+const _wp=V3(),_uw=V3(),_ld=V3(),_q=new THREE.Quaternion(),_e=new THREE.Euler();let hudT=0;
+
+function pushOut(p){
+  const rho=Math.hypot(p.x,p.z),dx=rho-R,d=Math.hypot(dx,p.y),m=r+20;
+  if(d<m&&d>1e-3&&rho>1){const s=m/d,nr=R+dx*s;p.x*=nr/rho;p.z*=nr/rho;p.y*=s;}
+  const rr=Math.hypot(p.x,p.z);
+  if(rr<120&&p.y>-175&&p.y<150){if(rr>1){p.x*=120/rr;p.z*=120/rr;}else p.x=120;}
+}
+
+function resize(){
+  const w=innerWidth,h=innerHeight;
+  cam.aspect=farCam.aspect=walkCam.aspect=w/h;cam.updateProjectionMatrix();vol.resize(w,h);desc.resize(w,h);farCam.updateProjectionMatrix();walkCam.updateProjectionMatrix();
+  renderer.setSize(w,h,false);composer.setSize(w,h);bloom.setSize(w*dpr,h*dpr);reflRT.setSize(Math.round(w*dpr*0.5),Math.round(h*dpr*0.5));
+}
+addEventListener('resize',resize);
+
+// ---------- loop ----------
+const clock=new THREE.Clock();let t=0,first=true,doorCur=0,rideSpd=0;const _pe=V3(),_fcp=V3();
+function frame(){
+  nav.setCurrent(navCurrent());
+  // on the colony's ground, the surface module draws in its own loop: the station pauses
+  if(window.__surfaceOn){clock.getDelta();requestAnimationFrame(frame);return;}
+  if(surfaceHandler&&mode!=='descent')dropSurface();
+  const dt=Math.min(clock.getDelta(),0.1);t+=dt;
+  if(rotOn)stationAngle+=dt*OMEGA;
+  station.rotation.y=stationAngle;
+  for(const e of elevators){e.pod.position.x=120+(Math.sin(t*0.07+e.k*1.7)*0.5+0.5)*(R-r-155);}
+  navRed.color.setRGB(((t%2)<0.25)?6:0.15,0.3,0.25);
+  navWhite.color.setScalar(((t+0.7)%3)<0.12?8:0.2);
+  approach.forEach(m=>{const i=m.userData.i;const ph=((t*1.6-i*0.22)%1.6+1.6)%1.6;m.material.color.setScalar(ph<0.18?6:0.25);});
+  updateShips(t);astree.update(t);pelerin.update(t);martinet.update(t);if(warFleet&&warFleet.group.visible)warFleet.update(t);
+  giant.children[0].rotation.y=t*0.01;
+  {const st=walker.st;interior.update(t,dt,mode==='ring'?{s:st.s,y:st.y,alt:st.alt-interior.heightAt(st.s,st.y)}:null,mode==='ride'?{s:st.s}:null);}life.update(t);
+  doorCur+=((mode==='hub'||mode==='ride'||(mode==='dock'&&dk&&dk.t>dk.dur*0.42)?1:0)-doorCur)*Math.min(1,dt*0.9);
+  hub.update(t,doorCur);
+  if(mode==='ring'||mode==='hub'||mode==='ride'){
+    if(mode==='ride')updateRide(dt);
+    walker.update(dt);
+    station.updateMatrixWorld();
+    if(envKind==='ring'){
+      walkCam.getWorldPosition(_wp);
+      _uw.copy(walker.upLocal).applyQuaternion(station.quaternion);
+      _ld.copy(_uw).multiplyScalar(Math.cos(0.36)).addScaledVector(Yax,Math.sin(0.36));
+      sunLight.position.copy(_wp).addScaledVector(_ld,700);sunLight.target.position.copy(_wp);sunLight.target.updateMatrixWorld();
+      hemi.position.copy(_uw);
+      nightK+=(nightT-nightK)*Math.min(1,dt*0.5);const k=nightK;
+      sunLight.intensity=3.0*(1-k)+0.22*k;sunLight.color.setRGB(1-0.45*k,0.92-0.28*k,0.8+0.2*k);
+      hemi.intensity=0.45*(1-k)+0.05*k;scene.environmentIntensity=0.5*(1-k)+0.05*k;renderer.toneMappingExposure=0.74*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
+      fog.color.setRGB(0.66*(1-k)+0.035*k,0.74*(1-k)+0.05*k,0.83*(1-k)+0.1*k);
+      collarGlow.material.color.setRGB(9*(1-k)+0.7*k,8.3*(1-k)+0.85*k,7.2*(1-k)+1.4*k);
+      bloom.threshold=2.6*(1-k)+1.7*k;bloom.strength=0.55+0.2*k;interior.setNight(k);
+      _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
+    }
+    walkCam.getWorldQuaternion(farCam.quaternion);
+    if((hudT-=dt)<=0){hudT=0.15;const st=walker.st;$('rG').textContent=fmtN(st.g,2)+' g';
+      if(mode==='ring'){const nm='Secteur '+SECTORS[sectorAt(st.s)];if($('iT').textContent!==nm)$('iT').textContent=nm;}
+      $('rA').textContent=mode==='ring'?(st.fly?'En vol · ':'')+(st.alt<0.3?'Au sol':'Altitude '+fmtN(st.alt,0)+' m'):"À "+fmtN(st.rho,0)+" m de l'axe";
+      if(mode!=='ride'){const a=findAction();act=a;$('bAct').hidden=!a;if(a&&$('bAct').textContent!==a.label)$('bAct').textContent=a.label;}}
+  }else if(mode==='fly'){
+    vol.update(dt);farCam.quaternion.copy(vol.cam.quaternion);
+  }else if(mode==='descent'){
+    desc.update(dt);farCam.quaternion.copy(desc.cam.quaternion);
+  }else if(mode==='dock'){
+    updateDock(dt);farCam.quaternion.copy(cam.quaternion);
+  }else if(intro){
+    introT+=dt;const u=ease(introT/INTRO_T);
+    cam.position.copy(pathP.getPoint(u));cam.lookAt(pathL.getPoint(u));
+    setCaption();if(introT>=INTRO_T)endIntro();
+    farCam.quaternion.copy(cam.quaternion);
+  }else{
+    F.update(dt);
+    if(shadowSwap&&(shadowSwap.t-=dt)<=0){shipShadow(shadowSwap.C,shadowSwap.rad);shadowSwap=null;}
+    if(vAnim)updateView(dt);
+    else if(elevFollow){const P=elevFollow.get(),d=P.clone().sub(elevFollow.last);cam.position.add(d);controls.target.add(d);elevFollow.last.copy(P);} // a climber on the move
+    else if(!F.busy){if(blendT<1){blendT=Math.min(1,blendT+dt/4);controls.target.lerpVectors(endTarget,origin,smooth(0,1,blendT));}
+      controls.update();pushOut(cam.position);}
+    farCam.quaternion.copy(cam.quaternion);
+  }
+  {const ac=nearPass.camera;if(farCam.fov!==ac.fov){farCam.fov=ac.fov;farCam.updateProjectionMatrix();}
+    // the far scene (km) follows the view camera: the cable and the planet keep their parallax, even 4 000 km down
+    ac.updateWorldMatrix(true,false);ac.getWorldPosition(_fcp);farCam.position.copy(_fcp).multiplyScalar(0.001);
+    atmo.material.side=farCam.position.distanceTo(planetPivot.position)<P_RAD*1.035?THREE.BackSide:THREE.FrontSide;
+    const dsc=mode==='descent',ap=dsc?desc.apparent:0;
+    elev.update(t,{camPos:_fcp,cam:ac,farCam,vh:innerHeight*dpr,cut:ac.far*0.88,patOn:1-smooth(80,500,ap),beaconHide:dsc?ap*0.6:0});}
+  updateFlare();
+  {const st=walker.st;const sc=mode==='ring'?'ring':mode==='hub'?'hub':mode==='ride'||mode==='descent'?'ride':mode==='dock'?'dock':mode==='fly'?'fly':'space';
+    if(mode==='ride'){walkCam.getWorldPosition(_wp);rideSpd=dt>0?_wp.distanceTo(_pe)/dt:0;_pe.copy(_wp);}
+    if(mode==='dock'&&dk&&dk.t>dk.dur*0.42&&!dk.snd){dk.snd=true;audio.door();}
+    audio.update({scene:sc,water:mode==='ring'?Math.max(0,Math.min(1,1-(Math.min(Math.abs(st.y-riverY(st.s))-8,(Math.sqrt(lakeE(st.s,st.y))-1)*40)-3)/25))*(st.alt<20?1:0.4):0,
+      train:mode==='ring'?Math.pow(Math.max(0,1-life.nearestTrain(st.s,st.y,st.alt,t)/170),2):0,rideSpeed:mode==='descent'?desc.speedAudio:Math.min(80,rideSpd),
+      steps:st.steps,lands:st.lands,night:nightK>0.5,nightK,engine:vol.engine,boost:vol.boost});}
+  finish.uniforms.uT.value=t;
+  renderReflection(dt);
+  composer.render();
+  if(first){first=false;$('load').style.opacity=0;setTimeout(()=>$('load').remove(),1100);startIntro();setTimeout(buildWarFleet,300);}
+  requestAnimationFrame(frame);
+}
+// ---------- navigation by place and sub-place (nav.js): Station · extérieur, Station · intérieur, Flotte, Ascenseur, Colonie ----------
+// every entry works from any mode: through a fade and the orbit view when needed
+let navLast='ext';
+function goVia(fn,fade){
+  if(!fade&&mode==='orbit'&&!intro&&!window.__surface){fn(false);return;}
+  fadeSwap(()=>{if(intro)endIntro();if(mode!=='orbit')toOrbit();fn(true);});
+}
+function goView(i){viewI=i-1;nextView();}
+// straight to a place of the colony: the surface is built behind the fade, then the camera flies to the place
+function goColony(id){
+  if(window.__surface){window.__surface.goTo(id);return;}
+  const f=$('fade');f.style.transition='opacity .6s ease';f.style.opacity=1;
+  setTimeout(()=>{
+    if(intro)endIntro();if(mode!=='orbit')toOrbit();enterDescent();
+    surfPrep++;if(surfaceHandler&&surfaceHandler.dispose)surfaceHandler.dispose();surfaceHandler=null; // no prebuild for this one
+    (surfMod||(surfMod=import('./surface/brancher.js'))).then(m=>{if(mode!=='descent')return;
+      return m.surfaceHandler()({altitude:20000,speed:60,sunElevation:12,sunAzimuth:90,solarTime:7,goto:id},{back:()=>fadeSwap(toOrbit),THREE,renderer,composer,scene,farScene,planet,atmo});})
+    .catch(e=>{console.warn('surface',e);surfMod=null;})
+    .finally(()=>{f.style.transition='opacity 1.4s ease';f.style.opacity=0;});
+  },650);
+}
+function navPlaces(){
+  const it=(nom,go)=>({nom,go});
+  const orbitIt=(nom,place,fn)=>it(nom,()=>{navLast=place;goVia(snap=>{fn();if(snap&&vAnim)vAnim.t=0.999;},false);});
+  const war=warFleet?FLEET.slice(WAR0).map((S,j)=>orbitIt(S.name,'flotte',()=>focusOn(WAR0+j))):[it('Chargement…',()=>{})];
+  return [
+    {id:'ext',nom:'Station · extérieur',court:'Station',groups:[
+      {nom:null,items:[orbitIt("Vue d'ensemble",'ext',()=>focusOn(-1)),...VIEWS.map((v,i)=>orbitIt(v.name,'ext',()=>goView(i)))]},
+      {nom:'Approche',items:[it('Accostage au moyeu',()=>{navLast='ext';goVia(()=>startDock(),false);})]}]},
+    {id:'int',nom:'Station · intérieur',court:'Intérieur',groups:[
+      {nom:"Quartiers de l'anneau",items:SECTORS.map((n,k)=>it(n,()=>goVia(()=>enterRing(spokeS(k)-38,0.6,0),true)))},
+      {nom:'Moyeu',items:[it('Moyeu central',()=>goVia(()=>{startDock();finishDock();},true)),
+        it("Ascenseur d'un rayon",()=>{if(mode==='orbit'&&!intro&&!window.__surface)startRide('down',0);else goVia(()=>startRide('down',0),true);})]}]},
+    {id:'flotte',nom:'Flotte',groups:[
+      {nom:'Au mouillage',items:[0,1,2].map(k=>orbitIt(FLEET[k].name,'flotte',()=>focusOn(k)))},
+      {nom:"Marine Confédérale d'Ashar",items:war},
+      {nom:'Pilotage',items:[it('Piloter un chasseur',()=>{if(mode==='fly')return;goVia(()=>enterFly(),true);})]}]},
+    {id:'asc',nom:'Ascenseur spatial',court:'Ascenseur',groups:[{nom:null,items:elevViews.map(v=>it(v.nom,()=>{navLast='asc';v.go();}))}]},
+    {id:'col',nom:'Colonie',groups:LIEUX_COLONIE.map(g=>({nom:g.nom,items:g.sous.map(x=>it(x.nom,()=>goColony(x.id)))}))}];
+}
+function navCurrent(){
+  if(window.__surfaceOn)return 'col';
+  if(mode==='ring'||mode==='hub'||mode==='ride'||mode==='dock')return 'int';
+  if(mode==='fly')return 'flotte';if(mode==='descent')return 'asc';if(intro)return null;
+  return fleetK>=0?'flotte':navLast==='asc'?'asc':'ext';
+}
+const nav=createNav({places:navPlaces()});
+
+window.__tore={seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior};
+resize();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

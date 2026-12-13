@@ -1,0 +1,32 @@
+# Tore de Stanford
+
+Diorama 3D explorable dans le navigateur : un habitat torique de 5 km en orbite synchrone au-dessus d'Ashar IV,
+avec son ascenseur spatial, les vaisseaux au mouillage, une flotte de guerre et une colonie minière au sol.
+Three.js 0.170 (chargé depuis un CDN), sans étape de compilation. Système, planète et noms sont imaginaires.
+
+Version en ligne : https://claude.ai/artifact/96gP1RqBznWd6JoeS7R4kM
+
+## Lancer en local
+
+Les modules JavaScript doivent être servis en HTTP (pas en `file://`) :
+
+```
+python -m http.server 8737
+```
+
+puis ouvrir http://localhost:8737
+
+## Organisation
+
+| Fichier ou dossier | Rôle |
+|---|---|
+| `index.html` | Page principale : rendu, modes (orbite, anneau, moyeu, vol, descente), interface |
+| `nav.js` | Menu Lieux : un menu déroulant par lieu, avec ses sous-lieux |
+| `interior.js`, `zones.js`, `terrain.js`, `city.js`, `flora.js`, `shores.js`, `canal.js`, `life.js`, `lod.js` | Intérieur de l'anneau : six quartiers (Ville, Village, Champs, Vignes, Forêt, Lac) |
+| `hub.js`, `walker.js` | Moyeu central et déplacements à pied |
+| `ascenseur.js`, `descente.js` | Ascenseur spatial (câble, terminal de fret, grimpeurs, contrepoids) et descente vers la planète |
+| `vol.js` | Pilotage d'un chasseur dans un secteur de 30 km |
+| `audio.js` | Ambiance sonore (coupée par défaut) |
+| `vaisseau/` | Vaisseaux au mouillage (Astrée, Pèlerin, Martinet) et flotte de la Marine Confédérale |
+| `surface/` | Colonie de Port-Ancre sur Ashar IV, chargée au bout de la descente |
+| `tex/`, `surface/tex/`, `vaisseau/tex/` | Textures (CC0) |
