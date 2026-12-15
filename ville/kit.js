@@ -24,7 +24,14 @@
 //                            addFill ; NE PAS appeler addFill sur les matériaux du kit (il écraserait leur onBeforeCompile)
 //  kit.reglages            → { neonJour, neonNuit, fenJour, fenNuit, sale } : uniformes de réglage (value)
 //  kit.catalogue, kit.materiaux (Map nom → THREE.Material), kit.geometries (Map nom → [{ geometrie, materiau }])
-//  kit.styles()            → [id…] ; kit.style(id) → entrée du catalogue
+//  kit.styles()            → [id…] ; kit.style(id) → entrée du catalogue (id ou alias, par ex. 'megabloc' → brutal)
+//
+//  Ajouts de la vague 2 (rien de l'existant ne change) :
+//  · el.style est cherché par id puis par alias du catalogue (`alias: ['megabloc']`) ;
+//  · el.quartier accepte aussi les valeurs du plan, 'Ville' et 'Bas-Quartiers' (tout ce qui commence par « bas ») ;
+//  · el.base (m) : pied d'un bâtiment empilé sur un toit, passé à place(s, y, base, rot) (0 par défaut) ; v.batiments[i].base ;
+//  · retraits des tours limités aux emprises d'au moins 40 % de la surface ;
+//  · nouveaux types de prises : ecran (écrans géants), relais (antennes de relais), trottoir (poubelles, caisses, distributeurs).
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -94,8 +101,11 @@ function creerMateriau(nom, def, K) {
         vec2 cell = vec2(floor(h1 * 4.0), uRangs.x + floor(h2 * uRangs.y));
         vec4 room = texture2D(map, (cell + clamp(luv, 0.015, 0.985)) / 4.0);
         float lit = step(h3, uAllumees);
-        diffuseColor.rgb = room.rgb * 0.16;
-        vec3 fenE = room.rgb * (0.3 + 1.6 * room.a) * mix(0.25, 1.0, lit) * mix(0.0, 1.0, lit + 0.12);`)
+        // profondeur de la baie (vague 2) : bords et pied de la vitre assombris, comme l'ombre du tableau sur la pièce ;
+        // les grandes vitrines ne se lisent plus comme des aplats de couleur
+        float vig = smoothstep(0.0, 0.1, luv.x) * smoothstep(1.0, 0.9, luv.x) * smoothstep(0.0, 0.16, luv.y) * smoothstep(1.0, 0.86, luv.y);
+        diffuseColor.rgb = room.rgb * 0.16 * mix(0.45, 1.0, vig);
+        vec3 fenE = room.rgb * (0.3 + 1.6 * room.a) * mix(0.25, 1.0, lit) * mix(0.0, 1.0, lit + 0.12) * mix(0.4, 1.0, vig);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance = fenE * mix(uFenJour, uFenNuit, uNuit);`)
         .replace('#include <color_fragment>', '');
@@ -203,7 +213,7 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
   const kit = {
     catalogue, materiaux, geometries, nuit, reglages, ms,
     styles: () => liste.map(s => s.id),
-    style: (id) => liste.find(s => s.id === id),
+    style: (id) => trouverStyle(liste, id),
     tris: (nom) => (geometries.get(nom) || []).reduce((a, p) => a + p.tris, 0),
     construire: (bats, opts) => construire(kit, liste, bats, opts),
   };
@@ -211,7 +221,10 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
 }
 
 // ---------------------------------------------------------------- assemblage
-const DENS = { clim: 0.42, cage: 0.22, enseigne_h: 0.75, enseigne_v: 0.16, enseigne_g: 0.55, toit: 0.75, tuyau: 0.45, linge: 0.35, auvent: 0.35, cables: 0.45 };
+const DENS = { clim: 0.42, cage: 0.22, enseigne_h: 0.75, enseigne_v: 0.16, enseigne_g: 0.55, toit: 0.75, tuyau: 0.45, linge: 0.35, auvent: 0.35, cables: 0.45,
+  ecran: 0.85, relais: 0.6, trottoir: 0.5 };
+const estBas = (q) => /^bas/i.test(q || '');   // 'bas' (kit) ou 'Bas-Quartiers' (plan)
+const trouverStyle = (liste, id) => liste.find(s => s.id === id) || liste.find(s => (s.alias || []).includes(id));
 const placeDefaut = (s, y, h, rot) => new THREE.Matrix4().makeRotationY(rot).setPosition(s, h, -y);   // même orientation que mtx()
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _Y = new THREE.Vector3(0, 1, 0);
 
@@ -235,16 +248,18 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
   const col = new THREE.Color();
 
   for (const el of bats) {
-    const sd = liste.find(s => s.id === el.style) || liste.find(s => s.quartier === el.quartier) || liste[0];
+    const bas = estBas(el.quartier);
+    const sd = trouverStyle(liste, el.style) || liste.find(s => s.quartier === (bas ? 'bas' : 'ville')) || liste[0];
     const R = hasard(el.graine ?? Math.floor(el.s * 7 + el.y * 13));
     const ch = Math.floor(el.s / troncon);
     if (!chunks.has(ch)) chunks.set(ch, { proche: new Map(), loin: new Map() });
     const C = chunks.get(ch);
     const pick = choisirEmprise(sd, ...(el.emprise || sd.emprises[0].taille));
     const rot = (el.rot || 0) + (pick.tourne ? Math.PI / 2 : 0);
-    const B = place(el.s, el.y, 0, rot);
+    const base = el.base || 0;
+    const B = place(el.s, el.y, base, rot);
     const teinte = new THREE.Color(R.choix(sd.teintes || ['#ffffff'])).offsetHSL(R.entre(-0.03, 0.03), R.entre(-0.08, 0.08), R.entre(-0.06, 0.04));
-    const info = { element: el, style: sd.id, emprise: pick.e.taille, rot, etages: 0, hauteur: 0, ancres: [], tris: { proche: 0, loin: 0 }, instances: 0 };
+    const info = { element: el, style: sd.id, emprise: pick.e.taille, rot, base, etages: 0, hauteur: 0, ancres: [], tris: { proche: 0, loin: 0 }, instances: 0 };
     const ajoute = (nom, M, c, farToo = true) => {
       const g = kit.geometries.get(nom); if (!g) return false;
       (C.proche.get(nom) || C.proche.set(nom, []).get(nom)).push({ m: M, c });
@@ -255,7 +270,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
       }
       return true;
     };
-    const dens = (t) => (DENS[t] ?? 0.3) * (el.quartier === 'bas' ? 1.25 : 1) * (t.startsWith('enseigne') ? (sd.enseignes ?? 1) : 1);
+    const dens = (t) => (DENS[t] ?? 0.3) * (bas ? 1.25 : 1) * (t.startsWith('enseigne') || t === 'ecran' ? (sd.enseignes ?? 1) : 1);
     const tuyaux = new Map();
 
     // empilement
@@ -263,7 +278,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     const etMax = Math.max(1, e.etages_max ?? sd.etages_max);
     let n = Math.max(sd.etages_min ?? 0, Math.min(el.etages ?? sd.etages_min, etMax));
     info.etages = n;
-    const retraits = sd.emprises.filter(x => x.taille[0] < e.taille[0] && x.taille[1] < e.taille[1]);
+    const retraits = sd.emprises.filter(x => x.taille[0] < e.taille[0] && x.taille[1] < e.taille[1] && x.taille[0] * x.taille[1] >= 0.4 * e.taille[0] * e.taille[1]);
     const kRetrait = (n >= 10 && retraits.length && R() < 0.55) ? Math.floor(n * R.entre(0.45, 0.75)) : -1;
     const rythme = sd.trans_tous || 0;
     const poser = (mod, extra = 0, rotMod = 0) => {

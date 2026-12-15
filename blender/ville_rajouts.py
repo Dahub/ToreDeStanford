@@ -29,8 +29,12 @@ R = random.Random(4242)
 NEONS = ['rose', 'cyan', 'ambre', 'vert', 'violet', 'rouge', 'blanc', 'bleu', 'jaune']
 MOTS_H = ['NOUILLES', 'SOUDURE', 'PIÈCES', 'RÉPARATIONS', 'PHARMACIE', 'BAINS', 'DORTOIR', 'KARAOKÉ', 'CLINIQUE',
           'IMPLANTS', 'PRÊTEUR', 'ÉPICERIE', 'LAVERIE', 'TATOUAGE', 'BOUILLON', 'OPTIQUE', 'CÂBLES', 'OCCASION',
-          'MÉCANO', 'GRILLADES', 'DENTISTE', 'CHANGE', 'THÉ NOIR', 'SX-41', 'K7 BAR', 'NÉO-RIZ', 'ORBITE', 'JEUX']
-MOTS_V = ['HÔTEL', 'BAR', 'BAINS', 'JEUX', 'THÉ', 'CAFÉ', 'NUIT', 'SOINS']
+          'MÉCANO', 'GRILLADES', 'DENTISTE', 'CHANGE', 'THÉ NOIR', 'SX-41', 'K7 BAR', 'NÉO-RIZ', 'ORBITE', 'JEUX',
+          # vague 2
+          'RAVIOLIS', 'SOUDEUR', 'BATTERIES', 'FRIPES', 'MASSAGES', 'BOUQUINS', 'PUCES', 'MANDATS', 'HERBORISTE', 'FRITURE',
+          'PNEUS', 'VEILLEUR', 'TAPIS-77', 'PRÊT SUR GAGES', 'DORTOIR 24H', 'CHARCUTERIE', 'ANTENNES', 'GLACES', 'OCCAZ', 'VR-PARK',
+          'BOUILLON 3', 'COIFFEUR', 'MÉMOIRES', 'ÉLECTRO']
+MOTS_V = ['HÔTEL', 'BAR', 'BAINS', 'JEUX', 'THÉ', 'CAFÉ', 'NUIT', 'SOINS', 'PARKING', 'CAPSULES', 'RELAIS', 'SOUK', 'P', 'DORMIR']
 
 RAJ = []    # (Maillage, méta)
 def ajout(m, typ, **meta): RAJ.append((m, dict(type=typ, **meta)))
@@ -308,13 +312,19 @@ def enseigne_v(k, mot, hz, inventee):
 AFF = [('NÉO-RIZ', 'nourrit le tore', 0xff4a8a, 0x1a0a30), ('SOMMEIL GARANTI', 'capsules 8 h', 0x40e0ff, 0x081830),
        ('TORE-FM 98,4', 'la voix de l\'anneau', 0xffc040, 0x301008), ('IMPLANTS ORBITE', 'voir plus loin', 0x80ff90, 0x08201a),
        ('CRÉDIT ÉCLAIR', 'sans questions', 0xff6030, 0x200808), ('KAÏ-7', 'boisson de veille', 0xb070ff, 0x100828),
-       ('VOYAGES MARS', 'départ chaque cycle', 0xff8050, 0x101830), ('ZÉRO-G', 'salle de jeux', 0x50ffe0, 0x201028)]
+       ('VOYAGES MARS', 'départ chaque cycle', 0xff8050, 0x101830), ('ZÉRO-G', 'salle de jeux', 0x50ffe0, 0x201028),
+       # vague 2 : écrans des galeries et des tours
+       ('MÉGA-SOUK', 'tout l\'anneau sous un toit', 0xffd040, 0x281008), ('CAPS-8', 'dormez empilés', 0x60c0ff, 0x0a1428),
+       ('ŒIL NEUF', 'greffes oculaires', 0xff50c0, 0x180820), ('RIZ BLEU', 'cultivé au secteur 3', 0x50a0ff, 0x081420),
+       ('ANNEAU-LOTO', 'tirage à minuit', 0xffe060, 0x201808), ('GRAVITÉ PLUS', 'semelles lestées', 0xa0ff60, 0x102008),
+       ('NUIT ÉTERNELLE', 'club ouvert 30 h', 0xc060ff, 0x0c0418), ('CLONE-MOI', 'sauvegarde de souvenirs', 0x40ffd0, 0x081814)]
+NA = 4   # rangées de l'atlas (4 cases de 2:1 par rangée)
 def atlas_affiches():
-    """8 réclames 2:1 (atlas 4×2, 2048×512) : fond dégradé, formes, slogan inventé, rendues en émission seule."""
+    """16 réclames 2:1 (atlas 4×4, 2048×1024) : fond dégradé, formes, slogan inventé, rendues en émission seule."""
     sc = bpy.data.scenes.new('affiches'); win = bpy.context.window
     sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'; sc.cycles.samples = 16; sc.cycles.use_denoising = False
     sc.cycles.max_bounces = 0
-    sc.render.resolution_x, sc.render.resolution_y = 2048, 512
+    sc.render.resolution_x, sc.render.resolution_y = 2048, 512 * NA // 2
     sc.view_settings.view_transform = 'Standard'; sc.render.film_transparent = False
     sc.world = bpy.data.worlds.new('noir'); sc.world.use_nodes = True; sc.world.node_tree.nodes['Background'].inputs['Color'].default_value = (0, 0, 0, 1)
     def emi(name, col, k=1.0):
@@ -327,7 +337,7 @@ def atlas_affiches():
     r = random.Random(808)
     for i, (t1, t2, c1, c2) in enumerate(AFF):
         cx, cy = (i % 4) * 2 + 1, 1 - (i // 4) * 1 + 0.5 - 0.5 + 0.5   # cellule de 2 × 1
-        x0, y0 = (i % 4) * 2, (1 - i // 4) * 1
+        x0, y0 = (i % 4) * 2, (NA - 1 - i // 4) * 1
         A, B = lin(c1), lin(c2)
         for k in range(6):   # dégradé en bandes
             t = k / 5; col = tuple(B[j] * (1 - t * 0.6) + A[j] * t * 0.35 for j in range(3)) + (1,)
@@ -351,15 +361,15 @@ def atlas_affiches():
             o.data.materials.append(emi(f't{i}{s}', tuple(col[:3]) + (1,), 2.2 if size > 0.2 else 1.0))
             cu.size = min(size, 1.8 / max(1, len(s) * 0.62))
     cam = bpy.data.cameras.new('c'); cam.type = 'ORTHO'; cam.ortho_scale = 8
-    co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); co.location = (4, 1, 5); sc.camera = co
+    co = bpy.data.objects.new('c', cam); sc.collection.objects.link(co); co.location = (4, NA / 2, 5); sc.camera = co
     path = os.path.join(VC_TMP, 'affiches.png'); sc.render.filepath = path
     t = time.time()
     with bpy.context.temp_override(scene=sc): bpy.ops.render.render(write_still=True, scene=sc.name)
     log(f'atlas des réclames rendu : {time.time() - t:.0f} s')
     im = bpy.data.images.load(path); im.colorspace_settings.name = 'Non-Color'
     a = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(a); bpy.data.images.remove(im)
-    a = a.reshape(512, 2048, 4); a[..., 3] = 1.0
-    out = bpy.data.images.new("affiches_c", 2048, 512, alpha=True); out.colorspace_settings.name = 'Non-Color'
+    a = a.reshape(512 * NA // 2, 2048, 4); a[..., 3] = 1.0
+    out = bpy.data.images.new("affiches_c", 2048, 512 * NA // 2, alpha=True); out.colorspace_settings.name = 'Non-Color'
     out.pixels.foreach_set(a.ravel()); p = os.path.join(MATDIR, 'affiches_c.webp'); out.filepath_raw = p; out.file_format = 'WEBP'
     try: out.save(filepath=p, quality=88)
     except TypeError: out.save()
@@ -369,16 +379,20 @@ def lin(h):
     c = [((h >> s) & 255) / 255 for s in (16, 8, 0)]
     return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
 
+def uv_case(cell, l, h):
+    """UV d'un panneau l×h dans la case `cell` de l'atlas (cases 2:1), même rapport, rogné au centre de la case."""
+    cx, cy = cell % 4, cell // 4
+    uc, vc = (cx + 0.5) / 4, 1 - (cy + 0.5) / NA
+    k = (l / h) / 2   # > 1 : plus large que la case → on rogne en hauteur
+    hu, hv = 0.5 / 4 * min(1, k) * 0.985, 0.5 / NA * min(1, 1 / k) * 0.985
+    return [(uc - hu, vc - hv), (uc + hu, vc - hv), (uc + hu, vc + hv), (uc - hu, vc + hv)]
+
 def reclame(k, cell, l, h):
     """Grand panneau de réclame (cellule `cell` de l'atlas), cadre et passerelle d'entretien."""
     m = Maillage(f'raj_ens_g_{k}')
     d0 = 0.3; yF = -d0 - 0.25
     m.box(-l / 2 - 0.15, yF, -0.15, l / 2 + 0.15, -d0, h + 0.15, 'ville_metal_sombre')
-    cx, cy = cell % 4, cell // 4
-    u0, u1 = cx / 4 + 0.003, (cx + 1) / 4 - 0.003
-    vm = 1 - (cy + 0.5) / 2; hv = min(0.5, (h / l) * 2 * 0.5) / 2 * 0.98   # même rapport, rogné au centre de la cellule
-    m.quad(V3((-l / 2, yF - 0.01, 0)), V3((l / 2, yF - 0.01, 0)), V3((l / 2, yF - 0.01, h)), V3((-l / 2, yF - 0.01, h)), 'ville_neon_affiche',
-           [(u0, vm - hv), (u1, vm - hv), (u1, vm + hv), (u0, vm + hv)])
+    m.quad(V3((-l / 2, yF - 0.01, 0)), V3((l / 2, yF - 0.01, 0)), V3((l / 2, yF - 0.01, h)), V3((-l / 2, yF - 0.01, h)), 'ville_neon_affiche', uv_case(cell, l, h))
     for x in (-l / 2 + 0.5, l / 2 - 0.5, 0):
         m.box(x - 0.06, -d0, h * 0.2, x + 0.06, 0, h * 0.2 + 0.12, 'ville_metal_rouille'); m.box(x - 0.06, -d0, h * 0.8, x + 0.06, 0, h * 0.8 + 0.12, 'ville_metal_rouille')
     m.quad(V3((-l / 2, yF, -0.2)), V3((l / 2, yF, -0.2)), V3((l / 2, yF - 0.7, -0.2)), V3((-l / 2, yF - 0.7, -0.2)), 'ville_caillebotis', [(0, 0), (l, 0), (l, 0.7), (0, 0.7)])
@@ -400,6 +414,142 @@ def lettres_geantes(k, mot, l, h):
         m.box(x - 0.04, -0.3, 0, x + 0.04, 0, 0.08, 'ville_metal_rouille')
     texte(m, mot, Matrix.Translation((0, -0.55, h / 2)) @ FACE_AV, 1.0, 0.08, n1, larg_max=l * 0.95, haut_max=h * 0.9)
     ajout(m, 'enseigne_g', l=l, h=h, loin=True)
+
+# ================================================================ rajouts de la vague 2
+def ecran(k, cell, l, h):
+    """Écran géant (prise « ecran » des galeries) : cadre épais, dalle lumineuse (case de l'atlas), caissons d'alimentation
+    et passerelle d'entretien. Les deux plus petits portent une bordure de diodes."""
+    m = Maillage(f'raj_ecran_{k}')
+    r = random.Random(k * 13 + 77)
+    d0, ep = 0.25, 0.35; yF = -d0 - ep
+    m.box(-l / 2 - 0.25, yF, -0.25, l / 2 + 0.25, -d0, h + 0.25, 'ville_metal_sombre')
+    m.quad(V3((-l / 2, yF - 0.01, 0)), V3((l / 2, yF - 0.01, 0)), V3((l / 2, yF - 0.01, h)), V3((-l / 2, yF - 0.01, h)), 'ville_neon_affiche', uv_case(cell, l, h))
+    for x in [-l / 2 + 0.6 + i * (l - 1.2) / max(1, int(l // 4)) for i in range(int(l // 4) + 1)]:
+        m.box(x - 0.08, -d0, h * 0.25, x + 0.08, 0, h * 0.25 + 0.16, 'ville_metal_rouille'); m.box(x - 0.08, -d0, h * 0.75, x + 0.08, 0, h * 0.75 + 0.16, 'ville_metal_rouille')
+    for x in (-l / 2 + 0.4, l / 2 - 1.0):   # caissons d'alimentation au dos
+        m.box(x, -d0 + 0.02, -0.9, x + 0.6, -0.02, -0.25, 'ville_metal_peint')
+    m.tube([(l / 2 - 0.7, -0.15, -0.9), (l / 2 - 0.7, -0.15, -2.5)], 0.05, 'ville_caoutchouc', n=4)
+    if l <= 6:
+        nb = r.choice(['ville_neon_cyan', 'ville_neon_rose', 'ville_neon_ambre'])
+        for (a, b) in (((-l / 2 - 0.25, -0.25), (l / 2 + 0.25, -0.25)), ((-l / 2 - 0.25, h + 0.25), (l / 2 + 0.25, h + 0.25))):
+            m.box(a[0], yF - 0.05, a[1] - 0.04, b[0], yF, a[1] + 0.04, nb)
+    else:
+        m.quad(V3((-l / 2, yF, -0.35)), V3((l / 2, yF, -0.35)), V3((l / 2, yF - 0.8, -0.35)), V3((-l / 2, yF - 0.8, -0.35)), 'ville_caillebotis', [(0, 0), (l, 0), (l, 0.8), (0, 0.8)])
+        m.quad(V3((-l / 2, yF - 0.8, -0.36)), V3((l / 2, yF - 0.8, -0.36)), V3((l / 2, yF, -0.36)), V3((-l / 2, yF, -0.36)), 'ville_caillebotis', [(0, 0.8), (l, 0.8), (l, 0), (0, 0)])
+    ajout(m, 'ecran', l=l + 0.5, h=h + 0.5, loin=True)
+
+def relais(var):
+    """Antennes de relais (prise « relais » des tours d'antennes) : panneaux sectoriels, faisceau hertzien, boîtier."""
+    m = Maillage(f'raj_relais_{var}')
+    if var == 0:      # trois panneaux sectoriels sur un mât court
+        m.box(-0.05, -0.6, -0.05, 0.05, 0, 0.05, 'ville_metal_sombre')
+        m.cyl((0, -0.6, -0.9), 0.05, 2.0, 'ville_metal_sombre', n=5)
+        for a in (-0.6, 0.0, 0.6):
+            c = V3((math.sin(a) * 0.35, -0.6 - math.cos(a) * 0.35, 0.1))
+            sub = Maillage('t'); sub.box(-0.16, -0.06, -0.7, 0.16, 0.06, 0.7, 'ville_plastique')
+            m.extend(sub, Matrix.Translation(c) @ Matrix.Rotation(-a, 4, 'Z'))
+    elif var == 1:    # faisceau hertzien : tambour fermé tourné vers l'extérieur
+        m.box(-0.05, -0.5, -0.05, 0.05, 0, 0.05, 'ville_metal_sombre')
+        m.cyl((0, -0.5, -0.6), 0.05, 1.3, 'ville_metal_sombre', n=5)
+        m.cyl((0, -0.55, 0.2), 0.42, 0.3, 'ville_plastique', n=12, axis='y', r2=0.45)
+        m.cyl((0, -0.85, 0.2), 0.45, 0.02, 'ville_bache', n=12, axis='y')
+    elif var == 2:    # deux petits tambours et un boîtier d'alimentation
+        m.box(-0.3, -0.35, -0.5, 0.3, 0, 0.3, 'ville_metal_peint')
+        VC.bande(m, [V3((-0.28, -0.352, -0.45)), V3((0.28, -0.352, -0.45)), V3((0.28, -0.352, 0.25)), V3((-0.28, -0.352, 0.25))], 5, longueur=0.56)
+        for x in (-0.25, 0.25):
+            m.cyl((x, -0.4, 0.7), 0.22, 0.2, 'ville_plastique', n=10, axis='y', r2=0.24)
+        m.box(-0.45, -0.3, 0.3, 0.45, -0.2, 0.4, 'ville_metal_sombre')
+    else:             # panneau unique et câbles qui retombent
+        m.box(-0.04, -0.4, -0.04, 0.04, 0, 0.04, 'ville_metal_sombre')
+        m.box(-0.18, -0.55, -0.6, 0.18, -0.4, 1.1, 'ville_plastique')
+        for x in (-0.1, 0.0, 0.1): m.tube([(x, -0.45, -0.6), (x, -0.3, -1.2), (x, -0.05, -1.8)], 0.015, 'ville_caoutchouc', n=4)
+        m.box(-0.05, -0.6, 1.1, 0.05, -0.5, 1.2, 'ville_neon_rouge')
+    ajout(m, 'relais', h=2.0)
+
+def trottoir(var):
+    """Encombrement du pied des façades (prise « trottoir », l = 1,6 m) : poubelles, benne, caisses, distributeur, sacs, scooter."""
+    m = Maillage(f'raj_trottoir_{var}')
+    r = random.Random(var * 5 + 3)
+    teintes = None
+    if var == 0:      # deux poubelles à roulettes
+        for x in (-0.4, 0.35):
+            m.box(x - 0.3, -0.75, 0.05, x + 0.3, -0.1, 1.0, 'ville_plastique', skip=('bas',))
+            m.quad(V3((x - 0.32, -0.8, 1.0)), V3((x + 0.32, -0.8, 1.0)), V3((x + 0.32, -0.05, 1.12)), V3((x - 0.32, -0.05, 1.12)), 'ville_caoutchouc')
+        teintes = ['#3a6a3a', '#2a4a7a', '#6a6a6a', '#8a7a2a']
+    elif var == 1:    # benne métallique
+        m.box(-0.75, -1.15, 0.15, 0.75, -0.1, 1.25, 'ville_metal_peint', skip=('haut',))
+        m.quad(V3((-0.78, -1.2, 1.25)), V3((0.78, -1.2, 1.25)), V3((0.78, -0.05, 1.4)), V3((-0.78, -0.05, 1.4)), 'ville_metal_rouille')
+        m.quad(V3((-0.7, -1.1, 1.0)), V3((0.7, -1.1, 1.0)), V3((0.7, -0.15, 1.0)), V3((-0.7, -0.15, 1.0)), 'ville_bache')
+        for x in (-0.6, 0.6): m.box(x - 0.06, -1.0, 0, x + 0.06, -0.25, 0.15, 'ville_caoutchouc')
+        teintes = ['#4a6a4a', '#6a4a2a', '#3a4a6a', '#7a2a2a']
+    elif var == 2:    # caisses et cageots empilés
+        z = 0.0
+        for k in range(r.randint(3, 5)):
+            w = r.uniform(0.45, 0.7); x = r.uniform(-0.7, 0.7 - w); y = -r.uniform(0.15, 0.4) - w
+            m.box(x, y, 0 if k < 2 else 0.5, x + w, y + w * 0.8, (0 if k < 2 else 0.5) + r.uniform(0.3, 0.5), r.choice(['ville_bois', 'ville_plastique', 'ville_bois']))
+    elif var == 3:    # distributeur lumineux
+        m.box(-0.45, -0.8, 0, 0.45, -0.05, 1.9, 'ville_plastique', skip=('bas',))
+        m.quad(V3((-0.38, -0.805, 0.85)), V3((0.38, -0.805, 0.85)), V3((0.38, -0.805, 1.8)), V3((-0.38, -0.805, 1.8)), 'ville_neon_panneau')
+        m.box(-0.42, -0.83, 0.7, 0.42, -0.8, 0.76, 'ville_neon_' + r.choice(['cyan', 'rose', 'vert', 'ambre']))
+        m.box(-0.3, -0.84, 0.25, 0.3, -0.8, 0.55, 'ville_metal_sombre')
+        teintes = ['#c83a3a', '#2a5a9a', '#e8e4d8', '#d8a838', '#3a8a5a']
+    elif var == 4:    # sacs poubelle
+        for k in range(r.randint(4, 7)):
+            x, y, w = r.uniform(-0.7, 0.5), -r.uniform(0.2, 0.9), r.uniform(0.35, 0.55)
+            m.cyl((x, y, 0), w / 2, w * 0.9, 'ville_caoutchouc', n=6, r2=w * 0.25)
+    else:             # scooter
+        m.box(-0.75, -0.62, 0.25, 0.55, -0.42, 0.45, 'ville_metal_peint')
+        m.box(-0.75, -0.66, 0.45, -0.05, -0.38, 0.75, 'ville_metal_peint')
+        m.box(-0.65, -0.64, 0.75, -0.1, -0.4, 0.85, 'ville_caoutchouc')
+        m.box(0.45, -0.6, 0.45, 0.6, -0.44, 1.05, 'ville_metal_peint')
+        m.box(0.48, -0.85, 1.0, 0.58, -0.19, 1.05, 'ville_metal_sombre')
+        for x in (-0.6, 0.55): m.cyl((x, -0.6, 0.22), 0.22, 0.12, 'ville_caoutchouc', n=8, axis='y')
+        m.box(0.6, -0.56, 0.85, 0.65, -0.48, 0.95, 'ville_neon_blanc')
+        teintes = ['#c83a3a', '#2a5a9a', '#e8e4d8', '#3a3a3a', '#d8a838']
+    ajout(m, 'trottoir', l=1.6, **({'teintes': teintes} if teintes else {}))
+
+def clim_d():
+    """Groupe extérieur de climatisation double, sur console, condensats qui coulent."""
+    m = Maillage('raj_clim_d')
+    m.box(-0.95, -0.5, 0, 0.95, -0.12, 0.7, 'ville_plastique')
+    for x in (-0.45, 0.45):
+        m.face([V3((x + math.cos(a) * 0.27, -0.505, 0.35 + math.sin(a) * 0.27)) for a in [i * math.pi / 5 for i in range(10)]], 'ville_grillage')
+    for x in (-0.85, 0.85):
+        m.box(x - 0.025, -0.55, -0.06, x + 0.025, 0, 0.0, 'ville_metal_rouille'); m.box(x - 0.025, -0.04, -0.5, x + 0.025, 0, 0.0, 'ville_metal_rouille')
+    m.tube([(0.9, -0.2, 0.2), (1.05, -0.08, 0.2), (1.05, -0.08, -1.6)], 0.022, 'ville_caoutchouc', n=4)
+    ajout(m, 'clim', l=2.0)
+
+def enseigne_h_glyphes(k, l, h):
+    """Bandeau en écriture inventée : glyphes de néon sur plaque sombre, sigle latin à côté."""
+    m = Maillage(f'raj_ens_h_g{k}')
+    r = random.Random(k * 41 + 9)
+    n1, n2 = 'ville_neon_' + r.choice(NEONS), 'ville_neon_' + r.choice(NEONS)
+    d0 = 0.12; yF = -d0 - 0.12
+    m.box(-l / 2, yF, -h / 2, l / 2, -d0, h / 2, 'ville_metal_sombre')
+    for x in (-l / 2 + 0.2, l / 2 - 0.2): m.box(x - 0.03, -d0, -0.05, x + 0.03, 0, 0.05, 'ville_metal_rouille')
+    ng = max(2, int((l * 0.7) / (h * 0.75)))
+    for i in range(ng):
+        x = -l / 2 + h * 0.5 + i * (l * 0.7 - h * 0.2) / ng
+        glyphe(m, Matrix.Translation((x, yF - 0.01, 0)) @ FACE_AV, h * 0.8, r, n1)
+    texte(m, r.choice(['24H', 'N°7', 'K-9', 'Z3', 'OK!', 'Ω2']), Matrix.Translation((l / 2 - l * 0.13, yF - 0.005, 0)) @ FACE_AV, 1.0, 0.02, n2, larg_max=l * 0.22, haut_max=h * 0.6)
+    m.box(-l / 2, yF - 0.04, -h / 2 - 0.02, l / 2, yF, -h / 2 + 0.02, n2)
+    ajout(m, 'enseigne_h', l=l, h=h)
+
+def enseigne_v_fleche(k, hz):
+    """Enseigne drapeau en flèche de néon (chevrons qui descendent vers la porte)."""
+    m = Maillage(f'raj_ens_v_fl{k}')
+    r = random.Random(k * 7 + 2)
+    n1 = 'ville_neon_' + r.choice(NEONS)
+    wy = 0.8; y0, y1 = -0.35, -0.35 - wy
+    m.box(-0.06, y1, -hz, 0.06, y0, 0, 'ville_metal_sombre')
+    for z in (-0.3, -hz + 0.3): m.box(-0.03, y0, z - 0.03, 0.03, 0, z + 0.03, 'ville_metal_rouille')
+    nc = max(3, int(hz / 0.6))
+    for sgn in (-1, 1):
+        for i in range(nc):
+            zc = -hz * (i + 0.6) / nc
+            for (a, b) in ((((y0 + y1) / 2 - wy * 0.35, zc + 0.15), ((y0 + y1) / 2, zc - 0.1)), (((y0 + y1) / 2, zc - 0.1), ((y0 + y1) / 2 + wy * 0.35, zc + 0.15))):
+                m.tube([V3((sgn * 0.065, a[0], a[1])), V3((sgn * 0.065, b[0], b[1]))], 0.03, n1, n=4)
+    ajout(m, 'enseigne_v', h=hz)
 
 # ================================================================ génération
 if __name__ == '__main__':
@@ -425,10 +575,22 @@ if __name__ == '__main__':
     for k, mot in enumerate(MOTS_V):
         enseigne_v(k, mot, R.choice([2.6, 3.4, 4.2, 5.0]), False)
     for k in range(4): enseigne_v(len(MOTS_V) + k, '', R.choice([3.0, 4.0, 5.0]), True)
+    for k in range(4): enseigne_v(len(MOTS_V) + 4 + k, '', R.choice([2.0, 6.0, 7.0]), True)   # vague 2 : tailles extrêmes
+    for k in range(3): enseigne_v_fleche(k, [2.4, 3.6, 5.0][k])
+    for k in range(6): enseigne_h_glyphes(k, R.choice([1.8, 2.4, 3.0, 3.6]), R.choice([0.55, 0.7, 0.85]))
     for k, (l, h) in enumerate([(7.0, 3.5), (5.0, 2.5), (10.0, 3.6), (6.0, 3.0), (12.0, 3.6), (4.0, 2.0), (8.0, 2.6), (9.0, 3.4)]):
         reclame(k, k, l, h)
-    for k, (mot, l, h) in enumerate([('ORBITE', 9.0, 2.2), ('NÉO', 5.0, 2.4), ('HÔTEL', 6.0, 1.6), ('SX-41', 4.0, 1.0), ('BAR', 3.0, 0.9)]):
+    for k, (l, h) in enumerate([(14.0, 4.5), (3.0, 1.6), (5.5, 2.8), (11.0, 2.4)]):
+        reclame(8 + k, 12 + k, l, h)
+    for k, (mot, l, h) in enumerate([('ORBITE', 9.0, 2.2), ('NÉO', 5.0, 2.4), ('HÔTEL', 6.0, 1.6), ('SX-41', 4.0, 1.0), ('BAR', 3.0, 0.9),
+                                     ('CAPSULES', 8.0, 1.8), ('PARKING', 7.0, 1.6), ('MÉGA-SOUK', 12.0, 3.0), ('NUIT', 4.0, 2.2), ('RELAIS 9', 6.0, 1.4)]):
         lettres_geantes(k, mot, l, h)
+    for k, (cell, l, h) in enumerate([(8, 14.0, 3.8), (9, 12.0, 3.8), (10, 10.0, 3.8), (11, 8.0, 3.8), (12, 6.4, 3.6), (13, 5.0, 2.8), (14, 4.0, 3.6), (15, 3.0, 1.8),
+                                      (0, 12.0, 3.0), (5, 7.0, 3.6)]):
+        ecran(k, cell, l, h)
+    for v in range(4): relais(v)
+    for v in range(6): trottoir(v)
+    clim_d(); cage(3.6, var=0); cage(3.6, var=1)
     objs = []; meta = []
     for m, me in RAJ:
         o = m.build(); objs.append(o); meta.append(dict(nom=o.name, tris=m.tris(), **me))
@@ -440,5 +602,5 @@ if __name__ == '__main__':
     cat = json.load(open(CAT, encoding='utf-8')) if os.path.exists(CAT) else {'version': 1, 'styles': []}
     cat['rajouts'] = dict(fichier='batiments/rajouts.glb', modeles=meta, octets=os.path.getsize(OUT), secondes=round(time.time() - t0, 1),
                           repere='origine au point d\'accroche, face avant +Z (normale de la prise), haut +Y')
-    with open(CAT, 'w', encoding='utf-8') as f: json.dump(cat, f, ensure_ascii=False, indent=1)
+    with open(CAT, 'w', encoding='utf-8') as f: json.dump(cat, f, ensure_ascii=False, separators=(',', ':'))   # compact : le catalogue est chargé par la page
     log(f'rajouts : {len(objs)} modèles, {sum(x["tris"] for x in meta)} triangles, {os.path.getsize(OUT) / 1e6:.2f} Mo, {time.time() - t0:.0f} s')

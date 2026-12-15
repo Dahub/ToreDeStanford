@@ -420,6 +420,111 @@ def fenetres():
             atlas[row * C:(row + 1) * C, col * C:(col + 1) * C] = cell
     save_np(atlas, 'fenetres_c', 88)
 
+# ---------------------------------------------------------------- 2 bis. vitrines (vague 2) : intérieurs de boutiques, atlas 4×4 (alpha = lumière)
+#  Remplace l'atlas « divers » des fenêtres derrière les devantures : étagères chargées, comptoirs, lanternes, écrans,
+#  machines à laver, portants de fripes… lisibles à 10 m au lieu d'aplats de couleur.
+def vitrines():
+    N = 1024; C = N // 4
+    atlas = np.zeros((N, N, 4), np.float32)
+    yy, xx = np.mgrid[0:C, 0:C].astype(np.float32) / C
+    KINDS = ['epicerie', 'nouilles', 'electronique', 'pharmacie', 'fripes', 'reparation', 'laverie', 'bar',
+             'epicerie', 'nouilles', 'electronique', 'fripes', 'bar', 'epicerie', 'reparation', 'laverie']
+    for i, kind in enumerate(KINDS):
+        r = np.random.default_rng(900 + i)
+        cell = np.zeros((C, C, 4), np.float32)
+        def fond(col, lum, lx=0.5, ly=0.0, sx=0.7, sy=0.9):
+            g = np.exp(-(((xx - lx) / sx) ** 2 + ((yy - ly) / sy) ** 2))
+            cell[..., :3] = srgb(col)[None, None] * (0.3 + 0.7 * g)[..., None]; cell[..., 3] = lum * (0.35 + 0.65 * g)
+            return g
+        def etageres(n, y0=0.12, y1=0.78, dense=1.0, pal=None):
+            pal = pal or [0xd84a3a, 0xe8c040, 0x3a8ad8, 0x40b060, 0xe8e0d0, 0xd070a0, 0xf09030, 0x8050c0]
+            for k in range(n):
+                y = y0 + (y1 - y0) * (k + 1) / n
+                rect(cell, 0.0, y, 1.0, y + 0.018, (0.12, 0.11, 0.1, 0.1))
+                x = r.uniform(0, 0.03)
+                while x < 0.97:
+                    w = r.uniform(0.025, 0.06); h = r.uniform(0.05, (y1 - y0) / n * 0.85)
+                    if r.random() < 0.85 * dense:
+                        c = srgb(int(r.choice(pal))) * r.uniform(0.6, 1.0)
+                        rect(cell, x, y - h, min(0.99, x + w), y, tuple(c) + (0.55,))
+                    x += w + r.uniform(0.003, 0.012)
+        def plafonnier(y=0.02, col=(1.0, 0.98, 0.92)):
+            for k in range(r.integers(1, 3)):
+                x0 = r.uniform(0.05, 0.4); rect(cell, x0, y, x0 + r.uniform(0.3, 0.5), y + 0.02, col + (1.0,))
+        def comptoir(y=0.8, col=0x3a3430):
+            rect(cell, 0.0, y, 1.0, 1.0, tuple(srgb(col) * 0.6) + (0.1,)); rect(cell, 0.0, y, 1.0, y + 0.02, tuple(srgb(col)) + (0.3,))
+        def silhouette(cx, y1=1.0, h=0.45, w=0.09):
+            m = (np.abs(xx - cx) < w / 2) & (yy > y1 - h) & (yy < y1)
+            m |= ((xx - cx) / (w * 0.45)) ** 2 + ((yy - (y1 - h - w * 0.4)) / (w * 0.5)) ** 2 < 1
+            cell[m, :3] = 0.03; cell[m, 3] = 0.02
+        if kind == 'epicerie':
+            fond(int(r.choice([0xd8d4c8, 0xc8d0c8, 0xe0d4b8])), 0.55); plafonnier(); etageres(int(r.integers(3, 5)))
+            comptoir(0.86, 0x5a5048)
+        elif kind == 'nouilles':
+            fond(int(r.choice([0xb86a3a, 0xa8503a, 0xc8884a])), 0.6, ly=0.3)
+            rect(cell, 0.05, 0.12, 0.95, 0.3, (0.12, 0.08, 0.06, 0.2))
+            for k in range(int(r.integers(3, 6))):   # tableau des plats
+                x0 = 0.08 + k * 0.17; rect(cell, x0, 0.15, x0 + 0.13, 0.27, (0.95, 0.85, 0.6, 0.9))
+                for j in range(3): rect(cell, x0 + 0.02, 0.17 + j * 0.03, x0 + 0.11, 0.18 + j * 0.03, (0.3, 0.15, 0.1, 0.5))
+            for k in range(int(r.integers(2, 5))):   # lanternes
+                cx, cy = r.uniform(0.1, 0.9), r.uniform(0.35, 0.45)
+                m = ((xx - cx) / 0.045) ** 2 + ((yy - cy) / 0.06) ** 2 < 1
+                cell[m, :3] = (1.0, 0.3, 0.15); cell[m, 3] = 1.0
+            comptoir(0.7, 0x6a4a30)
+            for cx in r.uniform(0.1, 0.9, int(r.integers(1, 4))): silhouette(cx, 0.72, 0.3)
+        elif kind == 'electronique':
+            fond(0x1c2228, 0.25)
+            for k in range(int(r.integers(12, 22))):   # mur d'écrans et de pièces détachées
+                x0, y0 = r.uniform(0, 0.9), r.uniform(0.05, 0.7); w, h = r.uniform(0.06, 0.16), r.uniform(0.05, 0.12)
+                c = srgb(int(r.choice([0x50a0ff, 0x60ffc0, 0xffffff, 0xff60a0, 0x80c0ff])))
+                rect(cell, x0, y0, x0 + w, y0 + h, (0.05, 0.05, 0.06, 0.1)); rect(cell, x0 + 0.008, y0 + 0.008, x0 + w - 0.008, y0 + h - 0.008, tuple(c * r.uniform(0.5, 1)) + (1.0,))
+            comptoir(0.8, 0x2a2c30)
+        elif kind == 'pharmacie':
+            fond(0xe8f0ec, 0.5); plafonnier(); etageres(4, dense=0.7, pal=[0xffffff, 0xd0e8e0, 0x40b080, 0xe0e0f0])
+            rect(cell, 0.42, 0.05, 0.58, 0.11, (0.2, 0.9, 0.4, 1.0)); rect(cell, 0.47, 0.02, 0.53, 0.14, (0.2, 0.9, 0.4, 1.0))
+            comptoir(0.84, 0xd8dcd8)
+        elif kind == 'fripes':
+            fond(int(r.choice([0xc8b8a8, 0xb8a8b8])), 0.5); plafonnier()
+            for y in (0.15, 0.5):
+                rect(cell, 0.0, y, 1.0, y + 0.012, (0.2, 0.2, 0.2, 0.2))
+                x = 0.01
+                while x < 0.97:
+                    w = r.uniform(0.02, 0.05); c = srgb(int(r.choice([0xc83a3a, 0x3a5a9a, 0xe8e0d0, 0x303030, 0xd8a838, 0x5a8a4a, 0xa050c0])))
+                    rect(cell, x, y + 0.012, x + w, y + r.uniform(0.18, 0.3), tuple(c * r.uniform(0.6, 1)) + (0.45,)); x += w + 0.004
+        elif kind == 'reparation':
+            g = fond(0x5a4a3a, 0.4, lx=r.uniform(0.3, 0.7), ly=0.35, sx=0.3, sy=0.35)
+            rect(cell, 0.0, 0.62, 1.0, 0.68, (0.35, 0.3, 0.25, 0.3))   # établi
+            for k in range(int(r.integers(6, 12))):   # outils pendus
+                x0 = r.uniform(0.05, 0.92); rect(cell, x0, r.uniform(0.15, 0.3), x0 + 0.012, r.uniform(0.35, 0.5), (0.1, 0.1, 0.1, 0.1))
+            for k in range(int(r.integers(2, 5))):
+                x0 = r.uniform(0, 0.85); rect(cell, x0, r.uniform(0.45, 0.58), x0 + r.uniform(0.06, 0.15), 0.62, (0.15, 0.13, 0.12, 0.2))
+            silhouette(r.uniform(0.3, 0.7), 1.0, 0.5, 0.11)
+        elif kind == 'laverie':
+            fond(0xd0dce8, 0.5); plafonnier()
+            for k in range(5):
+                cx = 0.1 + k * 0.2; rect(cell, cx - 0.09, 0.45, cx + 0.09, 0.85, (0.85, 0.86, 0.88, 0.6))
+                m = ((xx - cx) / 0.065) ** 2 + ((yy - 0.63) / 0.065) ** 2 < 1
+                cell[m, :3] = srgb(int(r.choice([0x304050, 0x5070a0, 0x806070]))); cell[m, 3] = 0.4
+            rect(cell, 0.0, 0.85, 1.0, 1.0, (0.4, 0.42, 0.45, 0.3))
+        else:   # bar
+            fond(int(r.choice([0x3a1a3a, 0x2a1a30, 0x3a2020])), 0.3, ly=0.6)
+            neon = srgb(int(r.choice([0xff40a0, 0x40e0ff, 0xb060ff, 0xff6040])))
+            rect(cell, 0.05, 0.1, 0.95, 0.125, tuple(neon) + (1.0,))
+            for y in (0.3, 0.45):
+                rect(cell, 0.1, y, 0.9, y + 0.012, (0.15, 0.1, 0.12, 0.2))
+                for x in np.arange(0.12, 0.88, 0.03):
+                    c = srgb(int(r.choice([0x60c060, 0xc09040, 0x8080e0, 0xe0e0e0]))); rect(cell, x, y - r.uniform(0.04, 0.08), x + 0.014, y, tuple(c * 0.8) + (0.7,))
+            comptoir(0.74, 0x2a1810)
+            for cx in r.uniform(0.1, 0.9, int(r.integers(2, 4))): silhouette(cx, 0.78, 0.32)
+        # profondeur : bas de la vitrine plus sombre, cadre intérieur, poussière
+        cell[..., :3] *= (1.0 - 0.35 * np.clip((yy - 0.75) / 0.25, 0, 1))[..., None]
+        e = np.minimum(np.minimum(xx, 1 - xx), np.minimum(yy, 1 - yy))
+        cell[..., :3] *= np.clip(e / 0.03, 0.4, 1)[..., None]
+        cell[..., :3] *= (0.88 + 0.12 * vnoise(C, 8, 50 + i))[..., None]
+        row, col = i // 4, i % 4
+        atlas[row * C:(row + 1) * C, col * C:(col + 1) * C] = cell
+    save_np(atlas, 'vitrines_c', 88)
+
 # ---------------------------------------------------------------- 3. coulures : R traînées verticales, G taches, B grain (périodique, 1024)
 def coulures():
     N = 1024
@@ -600,12 +705,16 @@ MATERIAUX = {
     'ville_fenetre_bureau':   dict(carte='fenetres', echelle=1.0, rangs=[2, 1], emission='fenetre', rugo=0.1, metal=0.1, allumees=0.75),
     'ville_fenetre_divers':   dict(carte='fenetres', echelle=1.0, rangs=[3, 1], emission='fenetre', rugo=0.12, metal=0.1, allumees=0.6),
     'ville_fenetre_mixte':    dict(carte='fenetres', echelle=1.0, rangs=[0, 4], emission='fenetre', rugo=0.12, metal=0.1, allumees=0.55),
+    'ville_fenetre_boutique': dict(carte='vitrines', echelle=1.0, rangs=[0, 4], emission='fenetre', rugo=0.1, metal=0.1, allumees=0.85),   # vague 2
 }
 for k, c in {'rouge': '#9a3a2a', 'bleu': '#2f5878', 'vert': '#456a42', 'jaune': '#c09a30', 'blanc': '#d0ccc0', 'orange': '#b8602c', 'gris': '#7a7e80'}.items():
     MATERIAUX['ville_conteneur_' + k] = P('conteneur', 1.94, rugo=1.0, metal=0.4, teinte=0.12, couleur=c)
 MATERIAUX['ville_toit_laque_rouge'] = P('tole_nervuree', 2.0, rugo=0.8, metal=0.3, teinte=0.1, couleur='#8a2a20')
 MATERIAUX['ville_toit_laque_vert'] = P('tole_nervuree', 2.0, rugo=0.8, metal=0.3, teinte=0.1, couleur='#2e5a48')
 MATERIAUX['ville_bois_laque'] = P('bois', 2.0, rugo=0.7, teinte=0.1, couleur='#a0402e')
+# vague 2 : carrosseries des voitures (parking-silo), sans carte : peinture métallisée sale
+for k, c in {'rouge': '#8a2420', 'bleu': '#24405e', 'blanc': '#c8c6c0', 'noir': '#1e2024', 'jaune': '#b89428', 'gris': '#6a6e72'}.items():
+    MATERIAUX['ville_carrosserie_' + k] = dict(couleur=c, rugo=0.45, metal=0.55, teinte=0.0)
 NEONS = {'rose': '#ff2d8a', 'cyan': '#18e0ff', 'ambre': '#ffaa22', 'vert': '#36ff7a', 'violet': '#9a4dff', 'rouge': '#ff2a2a',
          'blanc': '#f4f0ff', 'bleu': '#2a6bff', 'jaune': '#ffe83a'}
 for k, c in NEONS.items(): MATERIAUX['ville_neon_' + k] = dict(couleur=c, emission='neon', rugo=0.4, metal=0.0, teinte=0.0)
@@ -615,7 +724,7 @@ MATERIAUX['ville_neon_panneau'] = dict(couleur='#f2ece0', emission='neon', rugo=
 if __name__ == '__main__':
     t0 = time.time()
     only = os.environ.get('VILLE_MAT_SEUL', '')   # ex. « fenetres,bandes » pour ne refaire que celles-là
-    jobs = {'photos': photos, 'fenetres': fenetres, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes}
+    jobs = {'photos': photos, 'fenetres': fenetres, 'vitrines': vitrines, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes}
     for k, f in jobs.items():
         if not only or k in only.split(','): f()
     srcf = os.path.join(OUT, 'materiaux.json')

@@ -27,7 +27,8 @@
     <button data-nuit="0">Jour</button><button data-nuit="0.5">Soir</button><button data-nuit="1">Nuit</button></div>
   <div class="ligne"><label for="nuit">Nuit</label><input id="nuit" type="range" min="0" max="1" step="0.01" value="0"></div>
   <div class="ligne"><span>Vue</span>
-    <button data-vue="rue">Rue</button><button data-vue="detail">À 10 m</button><button data-vue="survol">Survol</button><button data-vue="loin">De loin</button></div>
+    <button data-vue="rue">Rue</button><button data-vue="detail">À 10 m</button><button data-vue="survol">Survol</button><button data-vue="loin">De loin</button>
+    <button data-vue="ruelle">Ruelle 8 m</button><button data-vue="nouveaux">Nouveaux styles</button><button data-vue="nouveauxHaut">Nouveaux, de haut</button></div>
   <div class="ligne"><span>Détail</span>
     <button data-lod="auto">Auto</button><button data-lod="proche">Proche</button><button data-lod="loin">Lointain</button></div>
   <div class="ligne"><label><input id="ancres" type="checkbox"> Ancres des passerelles</label></div>
@@ -109,6 +110,26 @@ rangee(9, 1, 0, 420, 'ville');
 rangee(-9, -1, 4, 420, 'ville');
 rangee(70, 1, -40, 520, 'ville', 1.6);
 rangee(-70, -1, -40, 520, 'ville', 1.6);
+// ---- vague 2 : ruelle de 8 m des Bas-Quartiers (emprises de 8 m de profondeur, valeurs de quartier et alias du plan)
+const rangeeListe = (y0, sens, x0, liste) => {
+  let x = x0;
+  for (const [style, emprise, etages, quartier] of liste) {
+    const rot = sens > 0 ? 0 : Math.PI, [ls, ly] = emprise;
+    bats.push({ s: x + ls / 2, y: y0 + sens * ly / 2, rot, style, emprise, etages, graine: Math.floor(R() * 1e9), quartier });
+    x += ls + R.choix([0, 0, 1, 2]);
+  }
+};
+const BAS = ['ancien', 'conteneurs', 'marche', 'atelier', 'capsules', 'hotel', 'pagode', 'silo', 'megabloc', 'antennes', 'ancien', 'conteneurs'];
+const E8 = [[8, 8], [12, 8], [16, 8], [20, 8], [24, 8]];
+const etBas = { marche: 2, atelier: 3, antennes: 12, megabloc: 9, silo: 5, capsules: 7, hotel: 8 };
+rangeeListe(4, 1, 560, BAS.map((st, i) => [st, E8[i % 5], etBas[st] ?? 2 + (i % 4), 'Bas-Quartiers']));
+rangeeListe(-4, -1, 562, BAS.map((st, i) => [BAS[(i + 5) % BAS.length], E8[(i * 3 + 1) % 5], etBas[BAS[(i + 5) % BAS.length]] ?? 3 + (i % 3), 'Bas-Quartiers']));
+bats.push({ s: 545, y: 9, rot: 0, style: 'ancien', emprise: [8, 12], etages: 4, graine: 7, quartier: 'Bas-Quartiers' });   // emprise tournée
+// ---- vague 2 : rue des nouveaux styles (silo, antennes, hôtel-capsule, galerie)
+rangeeListe(43, -1, 560, [['silo', [24, 16], 8, 'Ville'], ['hotel', [12, 8], 10, 'Ville'], ['galerie', [32, 20], 3, 'Ville'], ['antennes', [12, 12], 16, 'Ville'],
+  ['silo', [16, 8], 4, 'Ville'], ['hotel', [16, 12], 12, 'Ville'], ['galerie', [24, 16], 2, 'Ville'], ['antennes', [24, 16], 30, 'Ville'], ['silo', [20, 12], 12, 'Ville']]);
+rangeeListe(57, 1, 566, [['galerie', [40, 24], 4, 'Ville'], ['antennes', [8, 8], 10, 'Ville'], ['hotel', [8, 8], 7, 'Ville'], ['silo', [32, 20], 6, 'Ville'],
+  ['hotel', [20, 8], 9, 'Ville'], ['antennes', [16, 12], 22, 'Ville'], ['galerie', [20, 12], 2, 'Ville'], ['silo', [12, 8], 9, 'Ville']]);
 const t0 = performance.now();
 v = kit.construire(bats, { troncon: 120 });
 const tAssemble = performance.now() - t0;
@@ -127,6 +148,9 @@ const VUES = {
   detail: [[30, 1.7, -2], [36, 6, 12]],
   survol: [[-60, 120, -160], [160, 20, 0]],
   loin: [[-700, 300, -900], [200, 40, 0]],
+  ruelle: [[566, 1.7, 0.5], [610, 7, 0]],
+  nouveaux: [[566, 1.8, -50], [620, 14, -50]],
+  nouveauxHaut: [[540, 70, -110], [660, 20, -50]],
 };
 function vue(nom) {
   etat.vue = nom; const [p, t] = VUES[nom]; cam.position.set(...p); controls.target.set(...t); controls.update(); boutons();
@@ -176,7 +200,8 @@ function majStats() {
     `image       ${info.calls} appels, ${(info.triangles / 1e6).toFixed(2)} M tris\n` +
     `fps         ${fps}`;
 }
-window.apercu = { kit, v, bats, setNuit, vue, voir, lod, renderer, scene, cam, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
+const regarder = (p, t) => { cam.position.set(...p); controls.target.set(...t); controls.update(); etat.vue = 'libre'; boutons(); };   // vues libres (captures)
+window.apercu = { kit, v, bats, setNuit, vue, voir, regarder, lod, renderer, scene, cam, controls, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
 
 renderer.info.autoReset = false;
 renderer.setAnimationLoop(() => {
