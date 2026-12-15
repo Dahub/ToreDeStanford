@@ -62,7 +62,7 @@ export function buildHub({parent, canvasTex, rnd, ANISO}){
     const frame=new THREE.Mesh(new THREE.TorusGeometry(8.2,0.55,10,64),cyan);pg.add(frame);
     const back=new THREE.Mesh(new THREE.CircleGeometry(7.7,48),doorGlow);back.position.z=-0.2;pg.add(back);
     const bar=new THREE.Mesh(new THREE.BoxGeometry(0.25,15,0.2),cyan);pg.add(bar);
-    const label=canvasTex(512,160,(x,w,h)=>{x.clearRect(0,0,w,h);x.fillStyle='#e8f6ff';x.font='600 54px Sora, system-ui, sans-serif';x.textAlign='center';x.fillText('RAYON '+SECTORS[k].toUpperCase(),w/2,72);
+    const label=canvasTex(512,160,(x,w,h)=>{x.clearRect(0,0,w,h);x.fillStyle='#e8f6ff';const t='RAYON '+SECTORS[k].toUpperCase();let fs=54;x.font='600 '+fs+'px Sora, system-ui, sans-serif';while(fs>30&&x.measureText(t).width>w-24){fs-=2;x.font='600 '+fs+'px Sora, system-ui, sans-serif';}x.textAlign='center';x.fillText(t,w/2,72);
       x.font='300 34px Sora, system-ui, sans-serif';x.fillStyle='#9fdcf0';x.fillText("ascenseur vers l'anneau",w/2,128);});
     const lm=new THREE.Mesh(new THREE.PlaneGeometry(16,5),new THREE.MeshBasicMaterial({map:label,transparent:true,color:new THREE.Color(1.6,1.6,1.6),depthWrite:false}));
     lm.position.set(0,12,0.3);pg.add(lm);

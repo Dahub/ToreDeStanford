@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm} from './zones.js';
 import {buildTerrain} from './terrain.js';
 import {createFlora} from './flora.js';
-import {planCity,cityGround,buildCity} from './city.js';
+import {planCity,cityGround,buildCity,cityCollide} from './city.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
 
@@ -45,7 +45,7 @@ export function buildInterior(ctx){
 
   // ---------- terrain, water, grass ----------
   const plan=planCity();
-  for(const b of plan.blds)for(const p of b.pieces)if(p.base===0)addRect(p.s0,p.s0+p.w,p.y0,p.y1,p.top,-5);
+  cityCollide(plan,addRect);
   const terrain=buildTerrain({parent:root,ANISO,fillU,hook:(s,y,o)=>cityGround(s,y,o,plan)});
   const flora=createFlora({ANISO,addCirc});
   const lathe=(pts,segs=720,s0=null,s1=null)=>s0===null?new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),segs)
@@ -321,7 +321,7 @@ export function buildInterior(ctx){
       add(new THREE.CylinderGeometry(10.8,10.4,0.55,64),whiteM,0,6.75,0);
       add(new THREE.TorusGeometry(6.2,0.08,6,96).rotateX(Math.PI/2),warmL,0,6.42,0,1,1,1,false);
       // the spoke's name, lit, on four sides of the canopy
-      {const nm=SECTORS[k].toUpperCase(),tx=canvasTex(1024,128,(x,w,h)=>{x.clearRect(0,0,w,h);x.fillStyle='#ffffff';x.font='600 76px Sora, system-ui, sans-serif';x.textAlign='center';x.fillText('RAYON  '+nm,w/2,94);});
+      {const nm=SECTORS[k].toUpperCase(),tx=canvasTex(1024,128,(x,w,h)=>{x.clearRect(0,0,w,h);x.fillStyle='#ffffff';const t='RAYON  '+nm;let fs=76;x.font='600 '+fs+'px Sora, system-ui, sans-serif';while(fs>40&&x.measureText(t).width>w-40){fs-=2;x.font='600 '+fs+'px Sora, system-ui, sans-serif';}x.textAlign='center';x.fillText(t,w/2,94);});
        const sm2=new THREE.MeshBasicMaterial({map:tx,transparent:true,depthWrite:false,color:new THREE.Color(1.7,1.6,1.4),side:THREE.DoubleSide});
        for(let i=0;i<4;i++){const a=i*Math.PI/2,m=add(new THREE.PlaneGeometry(8,1),sm2,Math.cos(a)*10.9,7.55,Math.sin(a)*10.9,1,1,1,false);m.rotation.y=Math.PI/2-a;m.receiveShadow=false;}}
       add(new THREE.TorusGeometry(10.75,0.06,6,96).rotateX(Math.PI/2),cyanL,0,6.5,0,1,1,1,false);
