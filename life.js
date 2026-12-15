@@ -1,7 +1,19 @@
 // Véhicules de l'anneau : monorail aérien (rames profilées, gares, arrêts) et drones de livraison.
+// Le monorail existe en deux versions : la version procédurale ci-dessous (affichée d'emblée, puis gardée comme
+// niveau de détail lointain) et les modèles Blender de blender/monorail.py (modeles/ville/monorail/*.glb),
+// chargés à la demande quand la caméra entre dans l'anneau, et substitués de près.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import {SEC,MONO_Y,FLOOR_W,spokeS} from './zones.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import {SEC,MONO_Y,FLOOR_W,spokeS,riverY} from './zones.js';
+import {register as lodRegister} from './lod.js';
+
+const DRACO='https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
+const MODELS=new URL('./modeles/ville/monorail/',import.meta.url).href;
+// noms des gares, une par secteur (Ville, Bas-Quartiers, Champs, Vignes, Forêt, Lac)
+export const GARES=['Ville-Centre','Bas-Quartiers','Les Sillons','Coteaux','Sous-Bois','Rive du Lac'];
+const SECTEURS=['Ville','Bas-Quartiers','Champs','Vignes','Forêt','Lac'];
 
 // loft a closed 2D profile through a list of sections {z, sx, sy, dy}; uv = (z in metres, perimeter fraction)
 function loft(prof,sections,capStart,capEnd){
@@ -33,26 +45,44 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   const yM=MONO_Y,hB=26,top=hB+1.2;
 
   // ---------- guideway: concrete beam, hammerhead piers ----------
+  // NP piers evenly spaced around the ring (one beam span between two piers); the ring is cut into NCH stretches,
+  // each with its own far version (lathe arcs, simple piers) and, once the Blender models are in, its near version
+  const NP=316,LSEG=C/NP,NCH=48,CH=C/NCH,pierS=i=>i*LSEG+7,chunkOf=s=>Math.min(NCH-1,Math.floor(wrap(s)/CH));
   const conc=addFill(new THREE.MeshStandardMaterial({color:0xd9d6cf,roughness:0.75}));
-  const beam=new THREE.Mesh(new THREE.LatheGeometry([[FLOOR-hB,yM-0.62],[FLOOR-hB-1.2,yM-0.62],[FLOOR-hB-1.2,yM+0.62],[FLOOR-hB,yM+0.62],[FLOOR-hB,yM-0.62]].map(p=>new THREE.Vector2(p[0],p[1])),1440),conc);
-  beam.castShadow=beam.receiveShadow=true;root.add(beam);
   const railM=addFill(new THREE.MeshStandardMaterial({color:0x6d747a,metalness:0.7,roughness:0.35}));
-  for(const sg of[-1,1]){const r=new THREE.Mesh(new THREE.LatheGeometry([[FLOOR-hB-0.35,yM+sg*0.63],[FLOOR-hB-0.55,yM+sg*0.63]].map(p=>new THREE.Vector2(p[0],p[1])),1440),railM);root.add(r);}
-  {const n=Math.floor(C/48);const pierG=mergeGeometries([new THREE.CylinderGeometry(0.42,0.62,1,14).translate(0,0.5,0)]);
+  const V2=a=>a.map(p=>new THREE.Vector2(p[0],p[1]));
+  const beamP=V2([[FLOOR-hB,yM-0.62],[FLOOR-hB-1.2,yM-0.62],[FLOOR-hB-1.2,yM+0.62],[FLOOR-hB,yM+0.62],[FLOOR-hB,yM-0.62]]);
+  const railP=[-1,1].map(sg=>V2([[FLOOR-hB-0.35,yM+sg*0.63],[FLOOR-hB-0.55,yM+sg*0.63]]));
+  // far version: one instanced mesh per part for the whole ring (a lathe arc per stretch, turned around the axis);
+  // far[c] is a switch that blanks or restores the instances of stretch c (lod.js only sets .visible)
+  const far=[],ZERO=new THREE.Matrix4().makeScale(0,0,0);let pierFar=null;
+  {const pierG=mergeGeometries([new THREE.CylinderGeometry(0.42,0.62,1,14).translate(0,0.5,0)]);
    const headG=mergeGeometries([new THREE.BoxGeometry(1.6,0.9,1.5).translate(0,-0.45,0),new THREE.CylinderGeometry(0.75,0.42,0.9,14).translate(0,-1.35,0)]);
-   const py=new THREE.InstancedMesh(pierG,conc,n),hd=new THREE.InstancedMesh(headG,conc,n);
-   for(let i=0;i<n;i++){const s=i*48+7,g=Math.max(-3,heightAt(s,yM)-0.3);py.setMatrixAt(i,mtx(s,yM,g,1,hB-1.8-g,1));hd.setMatrixAt(i,mtx(s,yM,hB,1,1,1));addCirc(s,yM,0.65,hB);}
-   for(const m of[py,hd]){m.castShadow=m.receiveShadow=true;m.computeBoundingSphere();root.add(m);}}
+   // lathe arc of stretch 0: the lathe angle φ runs against the ring angle (x = sin φ, z = cos φ); stretch c = arc 0 turned by −c·CH/FLOOR
+   const arc=pts=>new THREE.LatheGeometry(pts,30,Math.PI/2-CH/FLOOR,CH/FLOOR);
+   const beamI=new THREE.InstancedMesh(arc(beamP),conc,NCH),railI=railP.map(rp=>new THREE.InstancedMesh(arc(rp),railM,NCH));
+   for(let c=0;c<NCH;c++){M.makeRotationY(-c*CH/FLOOR);beamI.setMatrixAt(c,M);for(const r of railI)r.setMatrixAt(c,M);}
+   const py=new THREE.InstancedMesh(pierG,conc,NP),hd=new THREE.InstancedMesh(headG,conc,NP);
+   for(let i=0;i<NP;i++){const s=pierS(i),g=Math.max(-3,heightAt(s,yM)-0.3);py.setMatrixAt(i,mtx(s,yM,g,1,hB-1.8-g,1));hd.setMatrixAt(i,mtx(s,yM,hB,1,1,1));addCirc(s,yM,0.65,hB);}
+   const all=[beamI,...railI,py,hd];
+   for(const m of all){m.castShadow=m!==railI[0]&&m!==railI[1];m.receiveShadow=true;m.computeBoundingSphere();m.userData.orig=m.instanceMatrix.array.slice();root.add(m);}
+   const set=(m,i,v)=>{if(v)m.instanceMatrix.array.set(m.userData.orig.subarray(i*16,i*16+16),i*16);else m.setMatrixAt(i,ZERO);m.instanceMatrix.needsUpdate=true;};
+   const byC=Array.from({length:NCH},()=>[]);for(let i=0;i<NP;i++)byC[chunkOf(pierS(i))].push(i);
+   for(let c=0;c<NCH;c++){let vis=true;const items=[[beamI,c],...railI.map(r=>[r,c]),...byC[c].flatMap(i=>[[py,i],[hd,i]])];
+     far.push([{get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,i] of items)set(m,i,v);}}]);}
+   // a pier taken away for good (under a city station, once the models are in)
+   pierFar=i=>{for(const m of[py,hd]){m.userData.orig.set(ZERO.elements,i*16);m.setMatrixAt(i,ZERO);m.instanceMatrix.needsUpdate=true;}};}
 
   // ---------- stations ----------
   // one station per sector, a short walk from its spoke (before it at the lake, whose shore lies beyond)
   const stations=[0,1,2,3,4,5].map(k=>spokeS(k)+(k===5?-0.13:0.13)*SEC);
+  const procStations=[];
   {const glass=new THREE.MeshStandardMaterial({color:0xcfe3ea,metalness:0.1,roughness:0.05,transparent:true,opacity:0.22,side:THREE.DoubleSide,depthWrite:false});
    const steel=addFill(new THREE.MeshStandardMaterial({color:0xe8eaeb,metalness:0.5,roughness:0.35}));
    const floorM=addFill(new THREE.MeshStandardMaterial({color:0xbfbcb5,roughness:0.6}));
    const strip=new THREE.MeshBasicMaterial({color:new THREE.Color(2.4,2.2,1.9)});
    const box=new THREE.BoxGeometry(1,1,1).translate(0,0.5,0);
-   for(const s0 of stations){const g=new THREE.Group();g.matrixAutoUpdate=false;g.matrix.copy(frameAt(s0,yM,0));root.add(g);
+   for(const s0 of stations){const g=new THREE.Group();g.matrixAutoUpdate=false;g.matrix.copy(frameAt(s0,yM,0));root.add(g);procStations.push(g);
      const add=(geo,mat,x,y,z,sx,sy,sz,sh=true)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=sh;m.receiveShadow=true;g.add(m);return m;};
      for(const sg of[-1,1]){add(box,floorM,0,top-0.1,sg*3.1,64,0.35,3.8);add(box,glass,0,top+0.25,sg*4.95,64,1.15,0.04,false);
        add(box,strip,0,top+0.26,sg*1.24,64,0.04,0.08,false);}
@@ -117,11 +147,157 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   for(const m of[dB,dA,dMo,dSk,dP,dR,ledR,ledG2,ledW]){m.frustumCulled=false;root.add(m);}for(const m of[dB,dA,dMo,dP])m.castShadow=true;
   const _o=new THREE.Matrix4(),_b=new THREE.Matrix4(),_tr=new THREE.Matrix4(),_e=new THREE.Euler(),_v=new THREE.Vector3();
 
+  // ---------- Blender models (blender/monorail.py): loaded on demand, swapped in near the viewer ----------
+  // Station-local frame of the glTF: x along the ring (+s), y up, z = −(axial y); the station side of the
+  // access tower and of the esplanade is −y, turned by π where the river runs on that side (lake station).
+  const ST=stations.map((s0,k)=>({s0,k,kind:k<2?'ville':'campagne',rot:riverY(s0)<yM?Math.PI:0}));
+  const cityPier=i=>ST.some(st=>st.kind==='ville'&&Math.abs(dS(pierS(i),st.s0))<37);
+  const R_NEAR=350,TRAIN_NEAR=420,PIED=3.6,FUT_TOP=23.4;
+  const model={state:'attente',stats:null,ready:null};
+  const cam=new THREE.Vector3();let camSeen=false;
+  // camera probe: an empty draw, never culled, that records where the view camera is (station-local frame)
+  {const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(9),3));
+   const probe=new THREE.Mesh(pg,new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,depthTest:false}));probe.frustumCulled=false;
+   probe.onBeforeRender=(r,s,c)=>{cam.setFromMatrixPosition(c.matrixWorld);root.worldToLocal(cam);camSeen=true;};root.add(probe);}
+  // bend a straight piece (x along the ring, y height above the floor) onto the curved floor, around its own origin
+  function bend(g){const P=g.attributes.position,N=g.attributes.normal;
+    for(let i=0;i<P.count;i++){const x=P.getX(i),y=P.getY(i),th=x/FLOOR,c=Math.cos(th),s=Math.sin(th);
+      P.setXY(i,(FLOOR-y)*s,FLOOR-(FLOOR-y)*c);if(N){const nx=N.getX(i),ny=N.getY(i);N.setXY(i,nx*c-ny*s,nx*s+ny*c);}}
+    P.needsUpdate=true;if(N)N.needsUpdate=true;g.computeBoundingSphere();g.computeBoundingBox();return g;}
+  // materials, keyed by the material names of the glTF (mono_* : surfaces ; ville_neon_*, ville_fenetre_* : lights)
+  const TEXB=new URL('./',import.meta.url).href,tl=new THREE.TextureLoader(),texC={};
+  const T=(f,srgb,tile)=>{const k=f+tile;if(texC[k])return texC[k];const t=tl.load(TEXB+f);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.repeat.set(1/tile,1/tile);return texC[k]=t;};
+  const SPEC={
+    mono_beton:{color:0xf0eeea,roughness:0.7,map:['tex/f/white_stucco.jpg',3]},
+    mono_acier_blanc:{glow:0.22,color:0xeceeee,roughness:0.35,metalness:0.3},mono_acier_gris:{color:0x5b6268,roughness:0.4,metalness:0.6},
+    mono_alu:{color:0xc8ccd0,roughness:0.25,metalness:0.85},
+    mono_sol_quai:{glow:0.5,color:0xe4e4e2,roughness:0.45,map:['tex/f/white_stucco.jpg',1.5],normalMap:['tex/g/concrete_tiles_02_nor_gl.jpg',2]},
+    mono_dalle:{glow:0.1,color:0xdedcd8,roughness:0.8,map:['tex/f/white_stucco.jpg',2],normalMap:['tex/g/concrete_pavers_02_nor_gl.jpg',2.4]},
+    mono_podotactile:{glow:0.4,color:0xe2cf7c,roughness:0.6},
+    mono_rame_caisse:{phys:true,color:0xf2f3f3,roughness:0.28,metalness:0.2,clearcoat:0.6,clearcoatRoughness:0.15},
+    mono_rame_noir:{color:0x1b2025,roughness:0.4,metalness:0.3},mono_rame_accent:{color:0x1aa6c8,roughness:0.3,metalness:0.2},
+    mono_rame_interieur:{glow:0.6,color:0xdfe2e3,roughness:0.5},mono_rame_sol:{glow:0.4,color:0x56616b,roughness:0.7},mono_rame_siege:{glow:0.4,color:0x2c5d85,roughness:0.8},
+    mono_caoutchouc:{color:0x2a2e32,roughness:0.9},
+    mono_vitre:{glass:true,color:0xbcd6de,opacity:0.22},mono_vitre_rame:{glass:true,color:0x27353d,opacity:0.42},
+    mono_vitre_toit:{glow:0.35,glass:true,color:0xe3ecef,opacity:0.4,roughness:0.35},
+  };
+  // lights: colour, day level, night level (MeshBasicMaterial above 1 feeds the bloom)
+  const LIGHT={ville_neon_blanc:[[1,0.96,0.9],1.5,3.2],ville_neon_cyan:[[0.3,0.85,1],1.4,3.0],ville_neon_rouge:[[1,0.08,0.05],1.6,3.0],
+    ville_neon_ambre:[[1,0.55,0.12],1.4,3.0],ville_fenetre_rame:[[1,0.92,0.8],1.15,2.2],ville_fenetre_rame_loin:[[1,0.9,0.75],0.25,1.8],
+    ville_fenetre_ascenseur:[[1,0.95,0.88],1.2,2.4],ville_neon_signaletique:[[1,1,1],1.0,1.45]};
+  const lights=[],glows=[];let nightK=0;
+  const lit=(m,key)=>{const L=LIGHT[key]||[[1,1,1],1.2,2.4];m.userData.light=L;lights.push(m);m.color.setRGB(...L[0]).multiplyScalar(L[1]+(L[2]-L[1])*nightK);return m;};
+  const OFF=new THREE.MeshBasicMaterial({color:0x222222});
+  const matC=new Map();
+  function matFor(name,vc){
+    const key=name+(vc?'|vc':'');if(matC.has(key))return matC.get(key);let m;
+    if(name.startsWith('ville_neon_')||name.startsWith('ville_fenetre_'))m=lit(new THREE.MeshBasicMaterial(),name);
+    else{const sp=SPEC[name];if(!sp)console.warn('Monorail : matériau inconnu dans le modèle',name);const o=sp||{color:0xcccccc};
+      if(o.glass)m=new THREE.MeshStandardMaterial({color:o.color,roughness:o.roughness??0.05,metalness:0.1,transparent:true,opacity:o.opacity,side:THREE.DoubleSide,depthWrite:false});
+      else{const p={color:o.color,roughness:o.roughness,metalness:o.metalness||0,vertexColors:vc};
+        if(o.map)p.map=T(o.map[0],true,o.map[1]);if(o.normalMap)p.normalMap=T(o.normalMap[0],false,o.normalMap[1]);
+        m=o.phys?new THREE.MeshPhysicalMaterial({...p,clearcoat:o.clearcoat,clearcoatRoughness:o.clearcoatRoughness}):new THREE.MeshStandardMaterial(p);addFill(m);}}
+    if(SPEC[name]&&SPEC[name].glow){m.userData.glow=SPEC[name].glow;glows.push(m);m.emissive.setRGB(1,0.93,0.82).multiplyScalar(m.userData.glow*nightK);}
+    m.name=name;matC.set(key,m);return m;}
+  const isSolid=n=>!(n.startsWith('ville_')||(SPEC[n]&&SPEC[n].glass));
+  // signage sheet of one station: 2 × 4 cells of 1024 × 128 (see blender/monorail.py)
+  const signC=[];
+  function signTex(k){
+    if(signC[k])return signC[k];
+    const name=GARES[k],next=GARES[(k+1)%6];
+    const t=canvasTex(2048,512,(x,w,h)=>{
+      const F=(px,wt=600)=>`${wt} ${px}px Sora, system-ui, sans-serif`,CY='#2bc4e6',BG='#0e1a25';
+      x.fillStyle=BG;x.fillRect(0,0,w,h);
+      const cell=(c,r,fn)=>{x.save();x.translate(c*1024,r*128);x.beginPath();x.rect(0,0,1024,128);x.clip();fn();x.restore();};
+      const logo=(cx,cy,R)=>{x.strokeStyle=CY;x.lineWidth=R*0.22;x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.stroke();
+        x.fillStyle='#fff';x.font=F(R*1.25,700);x.textAlign='center';x.textBaseline='middle';x.fillText('M',cx,cy+R*0.06);};
+      x.textBaseline='middle';
+      cell(0,0,()=>{x.fillStyle=CY;x.fillRect(0,0,16,128);logo(78,64,34);x.fillStyle='#fff';x.textAlign='center';x.font=F(78,650);x.fillText(name.toUpperCase(),560,68);});
+      cell(1,0,()=>{logo(70,64,38);x.fillStyle='#fff';x.textAlign='left';x.font=F(52,650);x.fillText('MONORAIL',130,48);x.fillStyle=CY;x.font=F(34,500);x.fillText('Ligne circulaire · 6 gares',132,96);});
+      cell(0,1,()=>{x.fillStyle='#9fb3c2';x.textAlign='left';x.font=F(34,500);x.fillText('Prochaine gare',36,64);x.fillStyle='#fff';x.font=F(64,650);x.fillText('›  '+next,330,68);});
+      cell(1,1,()=>{x.fillStyle='#fff';x.textAlign='left';x.font=F(50,600);x.fillText('↓  Sortie · Esplanade',36,64);x.fillStyle=CY;x.textAlign='right';x.fillText('⇅  Ascenseurs',990,64);});
+      cell(0,2,()=>{x.fillStyle='#fff';x.fillRect(0,0,1024,128);x.strokeStyle=CY;x.lineWidth=10;x.beginPath();x.moveTo(70,52);x.lineTo(960,52);x.stroke();
+        GARES.forEach((g,i)=>{const px=90+i*164;x.fillStyle=i===k?CY:'#fff';x.strokeStyle='#0e1a25';x.lineWidth=6;x.beginPath();x.arc(px,52,i===k?20:13,0,Math.PI*2);x.fill();x.stroke();
+          x.fillStyle='#0e1a25';x.textAlign='center';x.font=F(i===k?26:22,i===k?700:500);x.fillText(g,px,104);});});
+      cell(1,2,()=>{x.fillStyle='#fff';x.textAlign='left';x.font=F(56,650);x.fillText('Quai',40,66);x.fillStyle=CY;x.font=F(40,500);x.fillText('sens unique  ⟶  '+next,210,68);});
+      cell(0,3,()=>{x.fillStyle='#f2d56b';x.fillRect(0,0,1024,128);x.fillStyle='#14202b';x.textAlign='center';x.font=F(44,650);x.fillText('Ne franchissez pas la ligne lumineuse',512,66);});
+      cell(1,3,()=>{x.fillStyle='#fff';x.textAlign='left';x.font=F(60,650);x.fillText(name,40,66);x.fillStyle='#9fb3c2';x.textAlign='right';x.font=F(36,500);x.fillText('Secteur '+SECTEURS[k],990,68);});
+    });
+    t.flipY=false;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;t.needsUpdate=true;
+    return signC[k]=lit(new THREE.MeshBasicMaterial({map:t}),'ville_neon_signaletique');
+  }
+  // glTF → { node name: [{name: material, geo}] }, geometries in the node frame, merged per material
+  function parts(gltf){
+    gltf.scene.updateMatrixWorld(true);const out={};
+    for(const node of gltf.scene.children){const by=new Map();
+      node.traverse(o=>{if(!o.isMesh)return;const g=o.geometry.clone().applyMatrix4(o.matrixWorld),k=o.material.name;if(!by.has(k))by.set(k,[]);by.get(k).push(g);});
+      out[node.name]=[...by].map(([name,gs])=>({name,geo:gs.length>1?mergeGeometries(gs):gs[0]}));}
+    return out;}
+  const tris=g=>(g.index?g.index.count:g.attributes.position.count)/3;
+  function instGroup(list,n,{ovr=null,shadow=true,cull=true}={}){
+    return list.map(p=>{const m=new THREE.InstancedMesh(p.geo,(ovr&&ovr[p.name])||matFor(p.name,!!p.geo.attributes.color),n);
+      m.castShadow=shadow&&isSolid(p.name);m.receiveShadow=isSolid(p.name);m.frustumCulled=cull;root.add(m);return m;});}
+  const meshGroup=(list,ovr)=>{const g=new THREE.Group();for(const p of list){const m=new THREE.Mesh(p.geo,(ovr&&ovr[p.name])||matFor(p.name,!!p.geo.attributes.color));
+      m.castShadow=m.receiveShadow=isSolid(p.name);g.add(m);}return g;};
+  let trainM=null;
+  function loadModels(){
+    if(model.state!=='attente')return model.ready;
+    model.state='chargement';const t0=performance.now();
+    const draco=new DRACOLoader().setDecoderPath(DRACO),loader=new GLTFLoader().setDRACOLoader(draco);
+    const get=f=>new Promise((ok,ko)=>loader.load(MODELS+f,ok,undefined,ko));
+    model.ready=Promise.all(['voie.glb','rame.glb','gare_ville.glb','gare_campagne.glb'].map(get)).then(([gv,gr,gc,gk])=>{
+      draco.dispose();
+      const P={...parts(gv),...parts(gr),...parts(gc),...parts(gk)};
+      for(const p of[...P.poutre,...P.gare_ville,...P.gare_ville_loin,...P.gare_ville_esplanade,...P.gare_campagne,...P.gare_campagne_loin])bend(p.geo);
+      const stats={triangles:{},ms:0};for(const k in P)stats.triangles[k]=P[k].reduce((a,p)=>a+tris(p.geo),0);
+      // guideway: per stretch, the beam spans and the piers (none under a city station: its frame carries the beam)
+      for(let i=0;i<NP;i++)if(cityPier(i))pierFar(i);
+      for(let c=0;c<NCH;c++){
+        const segs=[],piers=[];
+        for(let j=0;j<NP;j++)if(chunkOf(pierS(j)+LSEG/2)===c)segs.push(j);
+        for(let i=0;i<NP;i++)if(chunkOf(pierS(i))===c&&!cityPier(i))piers.push(i);
+        const near=[];
+        const put=(list,n,fn)=>{for(const m of instGroup(list,n)){for(let j=0;j<n;j++)m.setMatrixAt(j,fn(j));m.computeBoundingSphere();near.push(m);}};
+        put(P.poutre,segs.length,j=>mtx(pierS(segs[j])+LSEG/2,yM,0,1,1,1));
+        const gnd=piers.map(i=>heightAt(pierS(i),yM));
+        put(P.pylone_pied,piers.length,j=>mtx(pierS(piers[j]),yM,gnd[j],1,1,1));
+        put(P.pylone_fut,piers.length,j=>mtx(pierS(piers[j]),yM,gnd[j]+PIED,1,Math.max(0.1,FUT_TOP-gnd[j]-PIED),1));
+        put(P.pylone_tete,piers.length,j=>mtx(pierS(piers[j]),yM,0,1,1,1));
+        lodRegister((c+0.5)*CH,CH/2,R_NEAR,near,far[c]);}
+      // stations: detailed model near, simple volumes far; the procedural stations go away
+      for(const st of ST){
+        const sg=meshGroup([...P['gare_'+st.kind],...(st.kind==='ville'?P.gare_ville_esplanade:[])],{ville_neon_signaletique:signTex(st.k)});
+        const fg=meshGroup(P[`gare_${st.kind}_loin`],{ville_neon_signaletique:signTex(st.k)});
+        for(const g of[sg,fg]){g.matrixAutoUpdate=false;g.matrix.copy(mtx(st.s0,yM,0,1,1,1,st.rot));root.add(g);}
+        // tower entrance, set on the ground (the station itself stays level with the track): origin at the foot of the tower front
+        const f=st.rot?-1:1,ty=st.kind==='ville'?-16.5:-15.4,eg=meshGroup(P[`gare_${st.kind}_entree`],{ville_neon_signaletique:signTex(st.k)});
+        eg.matrixAutoUpdate=false;eg.matrix.copy(mtx(st.s0,yM+f*ty,heightAt(st.s0,yM+f*(ty-0.5)),1,1,1,st.rot));root.add(eg);
+        procStations[st.k].visible=false;lodRegister(st.s0,40,700,[sg,eg],[fg]);
+        // obstacles for the walker: columns, access tower (local x, y → ring s, y)
+        const ob=(x,y,r,h)=>addCirc(st.s0+f*x,yM+f*y,r,h);
+        if(st.kind==='ville'){for(const x of[-24,-8,8,24])for(const y of[-6.4,6.4])ob(x,y,0.45,26);for(const x of[-2.3,2.3])for(const y of[-9,-14])ob(x,y,2.6,31);}
+        else{for(const x of[-24,-12,0,12,24])ob(x,-6,0.45,26);for(const x of[-1.8,1.8])for(const y of[-8.6,-13])ob(x,y,2.2,31);}}
+      // trains: front and rear cars share the model, with the white or the red lamps lit
+      const fr={ville_neon_rouge:OFF},bk={ville_neon_blanc:OFF},o={cull:false};
+      trainM={near:{f:instGroup(P.rame_tete,NT,{...o,ovr:fr}),b:instGroup(P.rame_tete,NT,{...o,ovr:bk}),m:instGroup(P.rame_milieu,NT*(NC-2),o),s:instGroup(P.rame_soufflet,NT*(NC-1),o)},
+              far:{f:instGroup(P.rame_tete_loin,NT,{...o,ovr:fr,shadow:false}),b:instGroup(P.rame_tete_loin,NT,{...o,ovr:bk,shadow:false}),m:instGroup(P.rame_milieu_loin,NT*(NC-2),{...o,shadow:false}),s:[]}};
+      for(const m of[ends,mids,bel,headL])m.visible=false;
+      model.state='pret';stats.ms=Math.round(performance.now()-t0);model.stats=stats;return stats;
+    }).catch(e=>{draco.dispose();model.state='echec';console.warn('Monorail : modèles Blender indisponibles, version procédurale conservée',e);});
+    return model.ready;}
+  function setNight(k){nightK=k;for(const m of lights){const L=m.userData.light;m.color.setRGB(...L[0]).multiplyScalar(L[1]+(L[2]-L[1])*k);}
+    for(const m of glows)m.emissive.setRGB(1,0.93,0.82).multiplyScalar(m.userData.glow*k);}
+
   let lastT=0;
   function update(t){
     const dt=Math.min(0.1,Math.max(0,t-lastT));lastT=t;
+    // the models load once the camera is inside the ring's tube
+    if(model.state==='attente'&&camSeen){const h=FLOOR-Math.hypot(cam.x,cam.z);if(h>-60&&h<450&&Math.abs(cam.y)<260)loadModels();}
     // trains: accelerate, brake for the next station, dwell, leave
     let ie=0,im=0,ib=0;
+    const tm=trainM,cnt={near:{f:0,b:0,m:0,s:0},far:{f:0,b:0,m:0,s:0}};
+    let cs=0,cy=0,ch=0;if(tm){cs=wrap(Math.atan2(cam.z,cam.x)*FLOOR);cy=cam.y;ch=FLOOR-Math.hypot(cam.x,cam.z);}
+    const put=(set,role,m)=>{const L=tm[set][role],i=cnt[set][role]++;for(const x of L)x.setMatrixAt(i,m);};
     for(const tr of trains){
       if(tr.wait>0){tr.wait-=dt;tr.v=0;if(tr.wait<=0)tr.s=wrap(tr.s+1.2);}
       else{let d=1e9;for(const st of stations){let x=dS(st,tr.s);if(x<-1)x+=C;if(x>=-1&&x<d)d=x;}
@@ -129,11 +305,16 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
         if(d<stop)tr.v=Math.max(0.4,tr.v-DEC*dt);else tr.v=Math.min(VMAX,tr.v+ACC*dt);
         if(d<0.35&&tr.v<1.2){tr.v=0;tr.wait=20;}
         tr.s=wrap(tr.s+tr.v*dt);}
+      if(tm){const set=Math.hypot(Math.max(0,Math.abs(dS(cs,tr.s))-carSp*NC/2),cy-yM,ch-top-1.5)<TRAIN_NEAR?'near':'far';
+        for(let c=0;c<NC;c++){const s=tr.s-(c-(NC-1)/2)*carSp;const m=mtx(s,yM,top+0.04,1,1,1,c===NC-1?Math.PI:0);
+          put(set,c===0?'f':c===NC-1?'b':'m',m);if(c<NC-1&&set==='near')put(set,'s',mtx(s-carSp/2,yM,top+0.04,1,1,1));}
+        continue;}
       for(let c=0;c<NC;c++){const s=tr.s-(c-(NC-1)/2)*carSp;const m=mtx(s,yM,top+0.04,1,1,1,c===NC-1?Math.PI:0);
         if(c===0||c===NC-1){ends.setMatrixAt(ie,m);_o.copy(m).multiply(_tr.makeTranslation(LC/2+0.02,1.55,0));headL.setMatrixAt(ie,_o);ie++;}else mids.setMatrixAt(im++,m);
         if(c<NC-1)bel.setMatrixAt(ib++,mtx(s-carSp/2,yM,top+0.04,1,1,1));}
     }
-    ends.instanceMatrix.needsUpdate=mids.instanceMatrix.needsUpdate=bel.instanceMatrix.needsUpdate=headL.instanceMatrix.needsUpdate=true;
+    if(tm){for(const set of['near','far'])for(const role in tm[set])for(const x of tm[set][role]){x.count=cnt[set][role];x.visible=x.count>0;if(x.visible)x.instanceMatrix.needsUpdate=true;}}
+    else ends.instanceMatrix.needsUpdate=mids.instanceMatrix.needsUpdate=bel.instanceMatrix.needsUpdate=headL.instanceMatrix.needsUpdate=true;
     // drones: cruise along the ring, weave, tilt into their motion, spin their rotors
     drones.forEach((d,i)=>{
       const s=wrap(d.s0+d.v*t),y=d.y+Math.sin(t*0.13+d.ph)*7,h=d.h+Math.sin(t*0.37+d.ph)*2.2;
@@ -151,5 +332,6 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
     const on=((t*1.1)%1)<0.08?7:0.05;ledW.material.color.setRGB(on,on,on);
   }
   function nearestTrain(s,y,h){let best=1e9;for(const tr of trains){const ds=Math.max(0,Math.abs(dS(s,tr.s))-carSp*NC/2);best=Math.min(best,Math.hypot(ds,y-yM,h-(top+1.5)));}return best;}
-  return {root,update,nearestTrain,trains,drones};
+  // setNight(k): 0 day → 1 night, for the lights of the models (to call next to interior.setNight)
+  return {root,update,nearestTrain,trains,drones,stations,setNight,loadModels,model};
 }
