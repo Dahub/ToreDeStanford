@@ -3,6 +3,8 @@
 //  Compagnie de Transit d'Ashar · immatriculation CTA-1147
 //
 //  Module ES autonome : buildShip({THREE, ANISO, onProgress}) → {group, update(t), dispose()}
+//  · version détaillée : modèle Blender (blender/astree.py → modeles/astree.glb), substitué par astree-modele.js ;
+//    il reprend les matériaux d'ici (variant) et laisse en place feux, panache et colonne de plasma
 //  · unités : mètres ; axe long = +Z (proue en +Z, tuyère en −Z) ; longueur ≈ 1 000 m
 //  · origine ≈ centre de masse (réservoirs pleins)
 //  · uniquement MeshStandardMaterial (PBR) ; feux, hublots, plasma en émissif HDR (bloom)
@@ -338,15 +340,30 @@ export function buildShip({ THREE, ANISO = 8, onProgress = () => { }, texBase } 
     if (o.det) { const [rx, ry] = o.detRep || [DET, DET]; M.normalMap = photoRep(o.det + '_nor', rx, ry); M.aoMap = photoRep(o.det + '_arl', rx, ry); M.aoMapIntensity = o.ao ?? 0.6; M.normalScale.set(o.ns ?? 1, o.ns ?? 1); }
     else if (o.nor) { M.normalMap = rep(o.nor, ...(o.norRep || mr)); M.normalScale.set(o.ns ?? 1, o.ns ?? 1); }
     if (o.transparent) Object.assign(M, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: true });
-    const U = { uDetA: { value: o.detA ?? 0.9 }, uDetR: { value: o.detR ?? 1 } };
+    // modèle Blender (modeles/astree.glb) : carte cuite sur TEXCOORD_1 (R occlusion, G crasse, B usure), lue dans le shader ;
+    // elle occupe l'emplacement lightMap (canal 1, intensité nulle : n'ajoute pas de lumière) ; couleurs de sommets des détails
+    if (o.lm) { M.lightMap = o.lm; M.lightMapIntensity = 0; }
+    if (o.vc) M.vertexColors = true;
+    const U = { uDetA: { value: o.detA ?? 0.9 }, uDetR: { value: o.detR ?? 1 }, uBk: { value: new THREE.Vector3(...(o.bk || [0.85, 0.75, 0.5])) } };
     M.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
-      sh.fragmentShader = 'uniform float uDetA, uDetR;\n' + sh.fragmentShader
+      sh.fragmentShader = 'uniform float uDetA, uDetR;\nuniform vec3 uBk;\n' + sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 #ifdef USE_AOMAP
   vec3 shipDet = texture2D( aoMap, vAoMapUv ).rgb;
   diffuseColor.rgb *= mix( 1.0, shipDet.b * 2.0, uDetA );
   roughnessFactor = clamp( roughnessFactor * mix( 1.0, 0.55 + shipDet.g * 0.9, uDetR ), 0.04, 1.0 );
+#endif
+#ifdef USE_LIGHTMAP
+  vec3 shipBk = texture2D( lightMap, vLightMapUv ).rgb;
+  diffuseColor.rgb *= mix( 1.0, shipBk.r, uBk.x );
+  diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.36, 0.33, 0.29 ), shipBk.g * uBk.y );
+  roughnessFactor = clamp( roughnessFactor + shipBk.g * 0.18 * uBk.y, 0.04, 1.0 );
+  diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.52, 0.53, 0.55 ), shipBk.b * uBk.z );
+#endif`)
+        .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+#ifdef USE_LIGHTMAP
+  metalnessFactor = mix( metalnessFactor, 0.85, shipBk.b * uBk.z );
 #endif`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 #if defined( USE_BUMPMAP ) && defined( USE_NORMALMAP_TANGENTSPACE )
@@ -358,26 +375,36 @@ export function buildShip({ THREE, ANISO = 8, onProgress = () => { }, texBase } 
 #endif` : o.soft ? `#include <emissivemap_fragment>
   totalEmissiveRadiance *= pow( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 2.5 );` : '#include <emissivemap_fragment>');
     };
-    M.customProgramCacheKey = () => 'astree' + (o.lights ? 'L' : '') + (o.soft ? 'S' : '');
+    M.customProgramCacheKey = () => 'astree' + (o.lights ? 'L' : '') + (o.soft ? 'S' : '') + (o.lm ? 'B' : '') + (o.vc ? 'C' : '');
+    M.userData.uBk = U.uBk;   // force de la carte cuite (occlusion, crasse, usure), réglable
     M.name = o.name || '';
     own.mat.add(M); return M;
   }
-  const MAT = {
-    paint: shipMat({ name: 'peinture', map: tLight.col, bump: tLight.bump, rm: tLight.rm, emi: tLight.emi, emiI: 3.2, det: 'hull', bumpScale: 1.2 }),
-    hab: shipMat({ name: 'habitat', map: tHab.col, bump: tHab.bump, rm: tHab.rm, emi: tHab.emi, emiI: 3.4, det: 'hull', bumpScale: 1.2 }),
-    dark: shipMat({ name: 'machinerie', map: tDark.col, bump: tDark.bump, rm: tDark.rm, emi: tDark.emi, emiI: 4, det: 'worn', bumpScale: 1.0, detA: 0.8 }),
-    livery: shipMat({ name: 'livree', map: tLiv.col, bump: tLiv.bump, rm: tLiv.rm, emi: tLiv.emi, emiI: 3.4, det: 'hull', detRep: [24, 24], bumpScale: 1.0, detA: 0.7 }),
-    foil: shipMat({ name: 'isolant', map: tFoil.col, rm: tFoil.rm, nor: tFoil.nor, macroRep: [4, 4], ns: 0.9, env: 1.6 }),
-    rad: shipMat({ name: 'radiateur', map: tRad.col, macroRep: [2, 1], det: 'ribbed', detRep: [32, 16], rough: 0.62, metal: 0.35, emi: tRad.emi, emiRep: [1, 1], emiCol: [1, 0.2, 0.05], emiI: 0.32, detA: 0.6 }),
-    nozzle: shipMat({ name: 'tuyere', color: 0x9a948c, map: tDark.col, rm: tDark.rm, det: 'worn', side: THREE.DoubleSide, detA: 0.9, rough: 0.8 }),
-    hot: shipMat({ name: 'plasma', color: 0x000000, rough: 1, metal: 0, emiCol: [0.55, 0.72, 1.0], emiI: 5.5, env: 0 }),
-    plasma: shipMat({ name: 'colonne', color: 0x000000, rough: 1, metal: 0, emiCol: [0.62, 0.74, 1.0], emiI: 2, env: 0 }),
-    plume: shipMat({ name: 'panache', color: 0x000000, rough: 1, metal: 0, emi: tPlume, emiCol: [0.45, 0.6, 1.0], emiI: 0, emiRep: [1, 1], env: 0, transparent: true, soft: true, side: THREE.DoubleSide }),
-    lights: shipMat({ name: 'feux', color: 0x000000, rough: 1, metal: 0, emiCol: [1, 1, 1], emiI: 1, env: 0, lights: true }),
-    cargo: shipMat({ name: 'conteneurs', det: 'corrug', detRep: [3, 3], rough: 0.75, metal: 0.25, detA: 1 }),
-    gPaint: shipMat({ name: 'greebles', det: 'hull', detRep: [1, 1], rough: 0.7, metal: 0.25 }),
-    gMetal: shipMat({ name: 'greebles-metal', det: 'worn', detRep: [1, 2], rough: 0.75, metal: 0.7 }),
+  const MO = {
+    paint: { name: 'peinture', map: tLight.col, bump: tLight.bump, rm: tLight.rm, emi: tLight.emi, emiI: 3.2, det: 'hull', bumpScale: 1.2 },
+    hab: { name: 'habitat', map: tHab.col, bump: tHab.bump, rm: tHab.rm, emi: tHab.emi, emiI: 3.4, det: 'hull', bumpScale: 1.2 },
+    dark: { name: 'machinerie', map: tDark.col, bump: tDark.bump, rm: tDark.rm, emi: tDark.emi, emiI: 4, det: 'worn', bumpScale: 1.0, detA: 0.8 },
+    livery: { name: 'livree', map: tLiv.col, bump: tLiv.bump, rm: tLiv.rm, emi: tLiv.emi, emiI: 3.4, det: 'hull', detRep: [24, 24], bumpScale: 1.0, detA: 0.7 },
+    foil: { name: 'isolant', map: tFoil.col, rm: tFoil.rm, nor: tFoil.nor, macroRep: [4, 4], ns: 0.9, env: 1.6 },
+    rad: { name: 'radiateur', map: tRad.col, macroRep: [2, 1], det: 'ribbed', detRep: [32, 16], rough: 0.62, metal: 0.35, emi: tRad.emi, emiRep: [1, 1], emiCol: [1, 0.2, 0.05], emiI: 0.32, detA: 0.6 },
+    nozzle: { name: 'tuyere', color: 0x9a948c, map: tDark.col, rm: tDark.rm, det: 'worn', side: THREE.DoubleSide, detA: 0.9, rough: 0.8 },
+    hot: { name: 'plasma', color: 0x000000, rough: 1, metal: 0, emiCol: [0.55, 0.72, 1.0], emiI: 5.5, env: 0 },
+    plasma: { name: 'colonne', color: 0x000000, rough: 1, metal: 0, emiCol: [0.62, 0.74, 1.0], emiI: 2, env: 0 },
+    plume: { name: 'panache', color: 0x000000, rough: 1, metal: 0, emi: tPlume, emiCol: [0.45, 0.6, 1.0], emiI: 0, emiRep: [1, 1], env: 0, transparent: true, soft: true, side: THREE.DoubleSide },
+    lights: { name: 'feux', color: 0x000000, rough: 1, metal: 0, emiCol: [1, 1, 1], emiI: 1, env: 0, lights: true },
+    cargo: { name: 'conteneurs', det: 'corrug', detRep: [3, 3], rough: 0.75, metal: 0.25, detA: 1 },
+    gPaint: { name: 'greebles', det: 'hull', detRep: [1, 1], rough: 0.7, metal: 0.25 },
+    gMetal: { name: 'greebles-metal', det: 'worn', detRep: [1, 2], rough: 0.75, metal: 0.7 },
   };
+  const MAT = Object.fromEntries(Object.entries(MO).map(([k, o]) => [k, shipMat(o)]));
+  // variante d'un matériau pour le modèle Blender : même rendu, plus la carte cuite (lm) et/ou les couleurs de sommets (vc)
+  const variants = new Map();
+  function variant(key, { lm = null, vc = false } = {}) {
+    const k = key + (lm ? ':lm' : '') + (vc ? ':vc' : '');
+    if (!variants.has(k)) { const m = shipMat({ ...MO[key], name: MO[key].name + (lm ? '-cuit' : '') + (vc ? '-sommets' : ''), lm, vc }); m.fog = MAT[key].fog; variants.set(k, m); }
+    return variants.get(k);
+  }
+
   progress(0.42, 'Géométrie');
 
   // ------------------------------------------------------------------ géométrie
@@ -810,5 +837,7 @@ export function buildShip({ THREE, ANISO = 8, onProgress = () => { }, texBase } 
     group, update, dispose, ready,
     setThrust(x) { thrust = Math.max(0, Math.min(1, x)); },
     stats, materials: MAT, info: SHIP_INFO,
+    // pour le modèle Blender (astree-modele.js) : groupes fixe et tournant, variantes de matériaux, textures à libérer avec le vaisseau
+    parts: { structure, carousel }, variant, adopt(t) { own.tex.add(t); return t; },
   };
 }

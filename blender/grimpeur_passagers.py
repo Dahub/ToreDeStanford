@@ -15,6 +15,9 @@
 import bpy, bmesh, math, os, sys, time
 from mathutils import Vector, Matrix
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # blender -P ne met pas le dossier du script dans sys.path
+import atelier
+from atelier import log, lin
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ROOT = argv[0] if argv else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,19 +25,9 @@ PREV = argv[1] if len(argv) > 1 else None
 OUT = os.path.join(ROOT, 'modeles', 'grimpeur-passagers.json')   # glTF à données intégrées (les artifacts ne servent pas les .glb)
 TEX = int(os.environ.get('GRIMPEUR_TEX', 2048))          # essai rapide : GRIMPEUR_TEX=256
 Q = 0.125 if TEX < 1024 else 1.0                        # échantillons réduits pour l'essai rapide
-T0 = time.time()
-def log(*a): print(f'[{time.time() - T0:6.1f} s]', *a, flush=True)
 
-# ---------------------------------------------------------------- scène vide
-bpy.ops.wm.read_factory_settings(use_empty=True)
-scene = bpy.context.scene
-scene.unit_settings.system = 'METRIC'
-scene.render.engine = 'CYCLES'
-scene.cycles.device = 'CPU'
-
-def lin(h):  # couleur hexadécimale sRGB → linéaire
-    c = [((h >> s) & 255) / 255 for s in (16, 8, 0)]
-    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
+# ---------------------------------------------------------------- scène vide (Cycles sur la carte graphique si possible)
+scene, DEVICE = atelier.scene_vide()
 
 # ---------------------------------------------------------------- matériaux « de cuisson » : couleur, crasse des recoins, usure des arêtes, joints de panneaux
 def bake_mat(name, color, rough, metal, seams=2.4, wear=1.0, grime=1.0, bare=0x8a9096):
@@ -360,26 +353,7 @@ for z in (5.55, -7.55):
 
 # ---------------------------------------------------------------- assemblage : un maillage par groupe, modificateurs appliqués
 log('assemblage')
-def merge(name, objs):
-    objs = [o for o in objs if o.name in bpy.data.objects]
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in objs: o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    with bpy.context.temp_override(active_object=objs[0], selected_objects=objs, selected_editable_objects=objs):
-        bpy.ops.object.convert(target='MESH')
-    objs = [o for o in bpy.context.selected_objects]
-    bpy.context.view_layer.objects.active = objs[0]
-    with bpy.context.temp_override(active_object=objs[0], selected_objects=objs, selected_editable_objects=objs):
-        bpy.ops.object.join()
-    o = bpy.context.view_layer.objects.active; o.name = name; o.data.name = name
-    with bpy.context.temp_override(active_object=o, selected_objects=[o], selected_editable_objects=[o]):
-        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    me = o.data
-    me.shade_smooth()
-    try: me.set_sharp_from_angle(angle=math.radians(48))
-    except Exception as e: log('set_sharp_from_angle indisponible :', e)
-    bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005); bm.to_mesh(me); bm.free()
-    return o
+merge = atelier.merge
 groups = {g: merge(g, L) for g, L in parts.items() if L}
 body = groups['coque']
 for o in groups.values():
@@ -449,27 +423,10 @@ body.data.materials.clear(); body.data.materials.append(fin)
 for p in body.data.polygons: p.material_index = 0
 
 # ---------------------------------------------------------------- export
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-bpy.ops.object.select_all(action='DESELECT')
-for o in groups.values(): o.select_set(True)
 GLB = os.path.join(TMP, 'grimpeur-passagers.glb')
-kw = dict(filepath=GLB, export_format='GLB', use_selection=True, export_apply=True, export_yup=True, export_tangents=True,
-          export_image_format='JPEG', export_jpeg_quality=88, export_cameras=False, export_lights=False)
-try: bpy.ops.export_scene.gltf(**kw)
-except TypeError as e:
-    log('export : option refusée, nouvel essai sans qualité JPEG :', e); kw.pop('export_jpeg_quality'); bpy.ops.export_scene.gltf(**kw)
-# .glb → glTF JSON : le tampon binaire (géométrie et images) devient une donnée base64 dans le JSON
-import json, struct, base64
-with open(GLB, 'rb') as f: raw = f.read()
-assert raw[:4] == b'glTF'
-off, doc, binc = 12, None, b''
-while off < len(raw):
-    ln, typ = struct.unpack_from('<I4s', raw, off); chunk = raw[off + 8: off + 8 + ln]; off += 8 + ln
-    if typ == b'JSON': doc = json.loads(chunk)
-    elif typ == b'BIN\x00': binc = chunk
-doc['buffers'][0]['uri'] = 'data:application/octet-stream;base64,' + base64.b64encode(binc).decode('ascii')
-with open(OUT, 'w', encoding='utf-8') as f: json.dump(doc, f, separators=(',', ':'))
-log('exporté :', OUT, f'{os.path.getsize(OUT) / 1e6:.2f} Mo (glb : {len(raw) / 1e6:.2f} Mo)')
+atelier.export_glb(list(groups.values()), GLB, image_format='JPEG', quality=88, export_tangents=True)
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+atelier.glb_vers_json(GLB, OUT)
 
 # ---------------------------------------------------------------- rendus de contrôle (rubans du câble ajoutés pour le contexte, non exportés)
 if PREV:

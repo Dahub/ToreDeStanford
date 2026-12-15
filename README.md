@@ -37,3 +37,19 @@ puis ouvrir http://localhost:8737
 | `vaisseau/` | Vaisseaux au mouillage (Astrée, Pèlerin, Martinet) et flotte de la Marine Confédérale |
 | `surface/` | Colonie de Port-Ancre sur Ashar IV, chargée au bout de la descente |
 | `tex/`, `surface/tex/`, `vaisseau/tex/` | Textures (CC0) |
+| `blender/` | Modèles générés par script dans Blender : `atelier.py` (commun : rendu sur carte graphique, assemblage, export), `astree.py`, `grimpeur_passagers.py` |
+| `modeles/` | Modèles produits par ces scripts : `astree.glb` + `astree-lumiere.webp`, `grimpeur-passagers.json` |
+
+## Modèles Blender
+
+Blender 5.2 ; la cuisson passe par la carte graphique (OptiX, sinon CUDA ; `ATELIER_DEVICE=CPU` force le processeur).
+
+```
+blender -b --factory-startup -P blender/astree.py -- . [dossier des rendus de contrôle]
+blender -b --factory-startup -P blender/grimpeur_passagers.py -- . [dossier des rendus de contrôle]
+```
+
+L'Astrée (`vaisseau/ship.js`) reste construite en procédural au chargement ; le modèle Blender la remplace
+quand la caméra s'en approche (`vaisseau/astree-modele.js`). Le modèle garde les matériaux de `ship.js`
+(textures tuilées, livrée, hublots) et y ajoute une carte cuite : occlusion, crasse des recoins, usure des arêtes.
+Le `.glb` est compressé en Draco (décodeur chargé depuis le CDN de Three.js).

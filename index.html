@@ -186,6 +186,7 @@ import { buildInterior } from './interior.js';
 import { createWalker } from './walker.js';
 import { buildHub, HUB_PROFILE } from './hub.js';
 import { buildShip } from './vaisseau/ship.js';
+import { createAstreeModel } from './vaisseau/astree-modele.js';
 import { buildShip as buildPelerin } from './vaisseau/pelerin.js';
 import { buildShip as buildMartinet } from './vaisseau/martinet.js';
 import { createFocus } from './vaisseau/focus.js';
@@ -761,6 +762,8 @@ const astree=buildShip({THREE,ANISO});
  astree.group.lookAt(P.clone().add(V3(-Math.sin(a),0.12,Math.cos(a))));scene.add(astree.group);
  astree.group.traverse(o=>{if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.fog=false);});}
 astree.info.focus={center:[0,0,7],radius:520,minDist:30};
+// detailed Blender model (blender/astree.py), loaded on demand (camera within 2.6 km, or the Astrée focused), shown within ~1.8 km
+const astreeModel=createAstreeModel({THREE,ship:astree,ANISO,url:new URL('./modeles/astree.glb',import.meta.url).href,lightUrl:new URL('./modeles/astree-lumiere.webp',import.meta.url).href});
 // ---------- two more ships at anchor, each on its own heading ----------
 // the Pèlerin (2 km) far out beyond the rim, nose raised 30°, clear of the intro's opening shots; the Martinet (500 m) beyond the rim, banked, nose towards the station
 const pelerin=buildPelerin({THREE,ANISO}), martinet=buildMartinet({THREE,ANISO});
@@ -1039,7 +1042,7 @@ function focusOn(k){
   if(mode!=='orbit'||intro)return;
   vAnim=null;blendT=1;F.release();shadowSwap=null;
   if(k<0||!FLEET[k]){fleetK=-1;stationShadow();controls.minDistance=220;F.flyTo(ORBIT0,origin);showCap('Tore de Stanford','5 km de diamètre · un tour en 99 secondes');}
-  else{const S=FLEET[k],f=F.focusInfo(S.ship);fleetK=k;F.focus(S.ship,{dir:shipDir(S.ship)});
+  else{const S=FLEET[k],f=F.focusInfo(S.ship);fleetK=k;F.focus(S.ship,{dir:shipDir(S.ship)});if(S.ship===astree)astreeModel.request();
     shadowSwap={t:1.4,C:F.centerOf(S.ship),rad:f.radius};showCap(S.name,S.sub);}
   setFleetUI();
 }
@@ -1284,6 +1287,7 @@ function frame(){
   navRed.color.setRGB(((t%2)<0.25)?6:0.15,0.3,0.25);
   navWhite.color.setScalar(((t+0.7)%3)<0.12?8:0.2);
   approach.forEach(m=>{const i=m.userData.i;const ph=((t*1.6-i*0.22)%1.6+1.6)%1.6;m.material.color.setScalar(ph<0.18?6:0.25);});
+  {const d=cam.position.distanceTo(astree.group.position);if(d<2600)astreeModel.request();astreeModel.near(d);} // Blender model near, procedural far
   updateShips(t);astree.update(t);pelerin.update(t);martinet.update(t);if(warFleet&&warFleet.group.visible)warFleet.update(t);
   giant.children[0].rotation.y=t*0.01;
   {const st=walker.st;interior.update(t,dt,mode==='ring'?{s:st.s,y:st.y,alt:st.alt-interior.heightAt(st.s,st.y)}:null,mode==='ride'?{s:st.s}:null);}life.update(t);
@@ -1399,7 +1403,7 @@ function navCurrent(){
 }
 const nav=createNav({places:navPlaces()});
 
-window.__tore={seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior};
+window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior};
 resize();
 requestAnimationFrame(frame);
 }
