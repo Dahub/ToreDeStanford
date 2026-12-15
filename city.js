@@ -39,7 +39,9 @@ const CANAL_M=5;                                            // buildings keep th
 // provisional styles (§ 4) : floor height, facade shader style, palette
 export const STYLES={
   corpo:{etage:4.2,st:0},megabloc:{etage:3.4,st:2},conteneurs:{etage:3.2,st:1},ancien:{etage:3.6,st:4},capsules:{etage:3.2,st:3},
-  marche:{etage:4.5,st:1},atelier:{etage:4.5,st:4},antennes:{etage:4.0,st:2},pagode:{etage:4.0,st:6},silo:{etage:3.2,st:2},brutal:{etage:3.4,st:2}};
+  marche:{etage:4.5,st:1},atelier:{etage:4.5,st:4},antennes:{etage:4.0,st:2},pagode:{etage:4.0,st:6},silo:{etage:3.2,st:2},brutal:{etage:3.4,st:2},
+  hotel:{etage:2.6,st:3},galerie:{etage:5.0,st:0}};
+const styleOf=id=>STYLES[id]||STYLES.megabloc;               // a style the catalogue adds later still gets a provisional volume
 const hFree=y=>OFF+Math.sqrt(Math.max(0,TUBE*TUBE-y*y));    // free height under the hull at y
 
 // canal and zone weight tables, 1 m along the ring
@@ -478,7 +480,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
   const pieces=[],D={tech:[],tank:[],mast:[],chim:[],slab:[],sign:[],awn:[]},DC={sign:[],awn:[],slab:[]};
   for(const b of liste){
     const R=rng(b.graine),c=Math.cos(b.rot),n=Math.sin(b.rot),Wd=(lx,lz)=>[b.s+lx*c+lz*n,b.y+lx*n-lz*c];
-    const sty=STYLES[b.style],fl=b.etage,H=b.hauteur,B0=b.base,[ls,ly]=b.emprise,bay=b.style==='corpo'?1.5:1.6+R()*1.4;
+    const sty=styleOf(b.style),fl=b.etage,H=b.hauteur,B0=b.base,[ls,ly]=b.emprise,bay=b.style==='corpo'?1.5:1.6+R()*1.4;
     const tc=TINTS[b.quartier][Math.floor(R()*TINTS[b.quartier].length)],k=0.72+0.33*R(),col=new THREE.Color(tc[0]*k,tc[1]*k,tc[2]*k);
     const seed=R()*100,tint=R(),pal=Math.floor(R()*8);
     const P=(lx,lz,pls,ply,z0,z1,drot=0,st=sty.st)=>{if(pls<3||ply<3||z1-z0<1)return;const [s,y]=Wd(lx,lz);
