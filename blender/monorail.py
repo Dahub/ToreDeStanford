@@ -373,6 +373,10 @@ def build_car(name, end, far=False):
         loft(m, rings, Mn, caps=(False, True), capmat='mono_rame_caisse')
         # feux : blanc (avant) et rouge (arrière) — life.js allume l'un ou l'autre selon le sens de marche
         xf = LC / 2 + 0.012
+        # pare-brise teinté et girouette (bandeau de destination ambre) sur la face avant
+        m.face([(xf - 0.004, -0.86, 0.6), (xf - 0.004, 0.86, 0.6), (xf - 0.004, 0.8, 1.1), (xf - 0.004, -0.8, 1.1)], 'mono_rame_noir')
+        m.face([(xf, -0.5, 1.17), (xf, 0.5, 1.17), (xf, 0.5, 1.37), (xf, -0.5, 1.37)], 'ville_neon_ambre')
+        m.face([(xf - 0.002, -0.55, 1.13), (xf - 0.002, 0.55, 1.13), (xf - 0.002, 0.55, 1.41), (xf - 0.002, -0.55, 1.41)], 'mono_rame_noir')
         for sg in (-1, 1):
             m.face([(xf, sg * 0.42 - 0.17, 0.30), (xf, sg * 0.42 + 0.17, 0.30), (xf, sg * 0.42 + 0.17, 0.42), (xf, sg * 0.42 - 0.17, 0.42)],
                    'ville_neon_blanc')
@@ -401,6 +405,13 @@ def build_car(name, end, far=False):
                 if sg > 0: pts = list(reversed(pts))
                 m.face(pts, 'mono_rame_noir')
             pts = [(d - 0.7, sg * 1.547, 0.93), (d + 0.7, sg * 1.547, 0.93), (d + 0.7, sg * 1.547, 0.95), (d - 0.7, sg * 1.547, 0.95)]
+            if sg > 0: pts = list(reversed(pts))
+            m.face(pts, 'mono_rame_noir')
+    # trappes de visite de la jupe (joints fins entre les portes)
+    for sg in (-1, 1):
+        for xe in (-5.6, -1.2, 1.2, 5.6):
+            if not (x0 + 0.3 < xe < x1 - 0.3): continue
+            pts = [(xe - 0.01, sg * 1.528, -0.66), (xe + 0.01, sg * 1.528, -0.66), (xe + 0.01, sg * 1.532, 0.5), (xe - 0.01, sg * 1.532, 0.5)]
             if sg > 0: pts = list(reversed(pts))
             m.face(pts, 'mono_rame_noir')
     # toit : deux carénages de climatisation, propres
@@ -511,7 +522,7 @@ def tower(m, x0, x1, y0, y1, z_top, levels, nlifts, z_roof):
         z += 4.5
     # façades vitrées (sauf le côté de la gare, y1, ouvert sur la salle et le quai)
     for (pa, pb) in [((x0, y0), (x1, y0)), ((x1, y0), (x1, y1)), ((x0, y1), (x0, y0))]:
-        a = V3((*pa, 0.0)); b = V3((*pb, 0.0)); up = V3((0, 0, z_roof - 0.2))
+        a = V3((*pa, -1.0)); b = V3((*pb, -1.0)); up = V3((0, 0, z_roof + 0.8))
         n = (b - a).cross(V3((0, 0, 1))).normalized() * 0.01
         m.face([a + n, b + n, b + n + up, a + n + up], 'mono_vitre')
         m.face([b - n, a - n, a - n + up, b - n + up], 'mono_vitre')
@@ -741,22 +752,24 @@ def build_gare(kind):
         tx0, tx1, ty0, ty1 = -4.5, 4.5, -16.5, -6.6
         nfl = tower(m, tx0, tx1, ty0, ty1, PLAT, [0.0, ZM, PLAT], 2, PLAT + 3.2)
         box2(m, tx0, tx1, -6.6, -5.55, PLAT - 0.5, PLAT, 'mono_sol_quai')   # passerelle tour → quai
-        quad_sign(m, (0, ty0 - 0.05, 6.0), 6.4, 0.8, (0, -1, 0), (0, 0), back=None)
-        quad_sign(m, (tx1 + 0.03, -10.4, 6.0), 4.8, 0.6, (1, 0, 0), (1, 0), back=None)
-        quad_sign(m, (tx0 - 0.03, -10.4, 6.0), 4.8, 0.6, (-1, 0, 0), (1, 0), back=None)
-        # marquise d'entrée
-        box2(m, -3.5, 3.5, ty0 - 3.0, ty0, 3.6, 3.85, 'mono_acier_blanc')
-        box2(m, -3.3, 3.3, ty0 - 2.8, ty0 - 0.2, 3.58, 3.6, 'ville_neon_blanc')
-        for x in (-3.3, 3.3): cyl(m, (x, ty0 - 2.8, 0), (x, ty0 - 2.8, 3.6), 0.09, 'mono_acier_blanc', 8)
+        quad_sign(m, (tx1 + 0.03, -10.4, 9.0), 4.8, 0.6, (1, 0, 0), (1, 0), back=None)
+        quad_sign(m, (tx0 - 0.03, -10.4, 9.0), 4.8, 0.6, (-1, 0, 0), (1, 0), back=None)
     else:
         tx0, tx1, ty0, ty1 = -3.5, 3.5, -15.4, -6.4
         nfl = tower(m, tx0, tx1, ty0, ty1, PLAT, [0.0, PLAT, PLAT], 1, PLAT + 3.0)
         box2(m, tx0, tx1, -6.4, -5.55, PLAT - 0.5, PLAT, 'mono_sol_quai')
-        quad_sign(m, (0, ty0 - 0.05, 5.0), 4.8, 0.6, (0, -1, 0), (0, 0), back=None)
-        quad_sign(m, (tx1 + 0.03, -9.5, 5.0), 4.0, 0.5, (1, 0, 0), (1, 0), back=None)
-        box2(m, -3.0, 3.0, ty0 - 2.5, ty0, 3.4, 3.6, 'mono_acier_blanc')
-        box2(m, -2.8, 2.8, ty0 - 2.3, ty0 - 0.2, 3.38, 3.4, 'ville_neon_blanc')
-    return m.build(smooth_angle=30)
+        quad_sign(m, (tx1 + 0.03, -9.5, 9.0), 4.0, 0.5, (1, 0, 0), (1, 0), back=None)
+    # entrée de la tour (marquise, enseigne) : pièce à part, origine au pied de la façade (0, ty0, 0), que life.js pose
+    # à la hauteur du terrain (la gare, elle, reste calée sur la voie : à Sous-Bois le sol monte de 1,7 à 4,6 m sous la tour)
+    e = Mesh(f'gare_{kind}_entree')
+    W, D, H = (3.5, 3.0, 3.6) if city else (3.0, 2.5, 3.4)
+    box2(e, -W, W, -D, 0.0, H, H + 0.25, 'mono_acier_blanc')
+    box2(e, -W + 0.2, W - 0.2, -D + 0.2, -0.2, H - 0.02, H, 'ville_neon_blanc')
+    for x in (-W + 0.2, W - 0.2): cyl(e, (x, -D + 0.2, -0.5), (x, -D + 0.2, H), 0.09, 'mono_acier_blanc', 8)
+    quad_sign(e, (0, -0.05, H + 2.0), 6.4 if city else 4.8, 0.8 if city else 0.6, (0, -1, 0), (0, 0), back=None)
+    box2(e, -1.6, 1.6, -0.12, 0.0, 0.0, 2.6, 'mono_alu')        # portes vitrées : cadre
+    box2(e, -1.5, 1.5, -0.14, -0.12, 0.05, 2.5, 'mono_rame_noir')
+    return m.build(smooth_angle=30), e.build(smooth_angle=30), ty0
 
 def build_esplanade():
     m = Mesh('gare_ville_esplanade')
@@ -827,11 +840,13 @@ def build_gare_far(kind, src):
         for x in range(-30, 31, 6): box2(m, x - 0.1, x + 0.1, -5.85, -5.65, PLAT, 31.0, 'mono_acier_blanc')
     return m.build(smooth_angle=30)
 
+ENTREE = {}
 def build_gares():
     out = []
     for kind in ('ville', 'campagne'):
-        g = build_gare(kind)
-        objs = [g]
+        g, ent, ty0 = build_gare(kind)
+        ENTREE[kind] = ty0
+        objs = [g, ent]
         if kind == 'ville':
             e = build_esplanade(); objs.append(e)
         far = build_gare_far(kind, g)
@@ -841,6 +856,7 @@ def build_gares():
         m = Mesh('occ'); prism(m, beam_profile(), -40, 40, 'mono_beton', nseg=1); po = m.build()
         occ.append(po)
         bake_ao(g, occluders=tuple(occ), dist=3.0, lo=0.55)
+        ent.location.y = ty0; bake_ao(ent, occluders=(g,), dist=2.0, lo=0.6); ent.location.y = 0
         if kind == 'ville':
             bake_ao(e, occluders=(g,), dist=12.0, lo=0.6)
         far.location.y = 0
@@ -885,7 +901,9 @@ if PREV:
     train_at(0.0)
     train_at(-150.0)
     for o in (tete_c, mil_c, souf_c): o.hide_render = True
-    gc = [o for o in GARES if o.name == 'gare_campagne'][0]; gc.location.x = 400
+    for o in GARES:
+        if o.name.startswith('gare_campagne'): o.location.x = 400
+        if o.name.endswith('_entree'): o.location.y = ENTREE[o.name.split('_')[1]]
     try: scene.world.use_nodes = True
     except Exception: pass
     wn = scene.world.node_tree.nodes

@@ -53,18 +53,25 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   const V2=a=>a.map(p=>new THREE.Vector2(p[0],p[1]));
   const beamP=V2([[FLOOR-hB,yM-0.62],[FLOOR-hB-1.2,yM-0.62],[FLOOR-hB-1.2,yM+0.62],[FLOOR-hB,yM+0.62],[FLOOR-hB,yM-0.62]]);
   const railP=[-1,1].map(sg=>V2([[FLOOR-hB-0.35,yM+sg*0.63],[FLOOR-hB-0.55,yM+sg*0.63]]));
-  const far=Array.from({length:NCH},()=>[]),farPier=[];   // far[c]: objects of stretch c ; farPier[i]: [mesh, index] of pier i
+  // far version: one instanced mesh per part for the whole ring (a lathe arc per stretch, turned around the axis);
+  // far[c] is a switch that blanks or restores the instances of stretch c (lod.js only sets .visible)
+  const far=[],ZERO=new THREE.Matrix4().makeScale(0,0,0);let pierFar=null;
   {const pierG=mergeGeometries([new THREE.CylinderGeometry(0.42,0.62,1,14).translate(0,0.5,0)]);
    const headG=mergeGeometries([new THREE.BoxGeometry(1.6,0.9,1.5).translate(0,-0.45,0),new THREE.CylinderGeometry(0.75,0.42,0.9,14).translate(0,-1.35,0)]);
+   // lathe arc of stretch 0: the lathe angle φ runs against the ring angle (x = sin φ, z = cos φ); stretch c = arc 0 turned by −c·CH/FLOOR
+   const arc=pts=>new THREE.LatheGeometry(pts,30,Math.PI/2-CH/FLOOR,CH/FLOOR);
+   const beamI=new THREE.InstancedMesh(arc(beamP),conc,NCH),railI=railP.map(rp=>new THREE.InstancedMesh(arc(rp),railM,NCH));
+   for(let c=0;c<NCH;c++){M.makeRotationY(-c*CH/FLOOR);beamI.setMatrixAt(c,M);for(const r of railI)r.setMatrixAt(c,M);}
+   const py=new THREE.InstancedMesh(pierG,conc,NP),hd=new THREE.InstancedMesh(headG,conc,NP);
+   for(let i=0;i<NP;i++){const s=pierS(i),g=Math.max(-3,heightAt(s,yM)-0.3);py.setMatrixAt(i,mtx(s,yM,g,1,hB-1.8-g,1));hd.setMatrixAt(i,mtx(s,yM,hB,1,1,1));addCirc(s,yM,0.65,hB);}
+   const all=[beamI,...railI,py,hd];
+   for(const m of all){m.castShadow=m!==railI[0]&&m!==railI[1];m.receiveShadow=true;m.computeBoundingSphere();m.userData.orig=m.instanceMatrix.array.slice();root.add(m);}
+   const set=(m,i,v)=>{if(v)m.instanceMatrix.array.set(m.userData.orig.subarray(i*16,i*16+16),i*16);else m.setMatrixAt(i,ZERO);m.instanceMatrix.needsUpdate=true;};
    const byC=Array.from({length:NCH},()=>[]);for(let i=0;i<NP;i++)byC[chunkOf(pierS(i))].push(i);
-   for(let c=0;c<NCH;c++){
-     // lathe arc of the stretch: the lathe angle φ runs against the ring angle (x = sin φ, z = cos φ)
-     const ph0=Math.PI/2-(c+1)*CH/FLOOR,pl=CH/FLOOR;
-     const bm=new THREE.Mesh(new THREE.LatheGeometry(beamP,30,ph0,pl),conc);bm.castShadow=bm.receiveShadow=true;root.add(bm);far[c].push(bm);
-     for(const rp of railP){const r=new THREE.Mesh(new THREE.LatheGeometry(rp,30,ph0,pl),railM);root.add(r);far[c].push(r);}
-     const L=byC[c],py=new THREE.InstancedMesh(pierG,conc,L.length),hd=new THREE.InstancedMesh(headG,conc,L.length);
-     L.forEach((i,j)=>{const s=pierS(i),g=Math.max(-3,heightAt(s,yM)-0.3);py.setMatrixAt(j,mtx(s,yM,g,1,hB-1.8-g,1));hd.setMatrixAt(j,mtx(s,yM,hB,1,1,1));addCirc(s,yM,0.65,hB);farPier[i]=[[py,j],[hd,j]];});
-     for(const m of[py,hd]){m.castShadow=m.receiveShadow=true;m.computeBoundingSphere();root.add(m);far[c].push(m);}}}
+   for(let c=0;c<NCH;c++){let vis=true;const items=[[beamI,c],...railI.map(r=>[r,c]),...byC[c].flatMap(i=>[[py,i],[hd,i]])];
+     far.push([{get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,i] of items)set(m,i,v);}}]);}
+   // a pier taken away for good (under a city station, once the models are in)
+   pierFar=i=>{for(const m of[py,hd]){m.userData.orig.set(ZERO.elements,i*16);m.setMatrixAt(i,ZERO);m.instanceMatrix.needsUpdate=true;}};}
 
   // ---------- stations ----------
   // one station per sector, a short walk from its spoke (before it at the lake, whose shore lies beyond)
@@ -194,7 +201,9 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
     m.name=name;matC.set(key,m);return m;}
   const isSolid=n=>!(n.startsWith('ville_')||(SPEC[n]&&SPEC[n].glass));
   // signage sheet of one station: 2 × 4 cells of 1024 × 128 (see blender/monorail.py)
+  const signC=[];
   function signTex(k){
+    if(signC[k])return signC[k];
     const name=GARES[k],next=GARES[(k+1)%6];
     const t=canvasTex(2048,512,(x,w,h)=>{
       const F=(px,wt=600)=>`${wt} ${px}px Sora, system-ui, sans-serif`,CY='#2bc4e6',BG='#0e1a25';
@@ -215,7 +224,7 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
       cell(1,3,()=>{x.fillStyle='#fff';x.textAlign='left';x.font=F(60,650);x.fillText(name,40,66);x.fillStyle='#9fb3c2';x.textAlign='right';x.font=F(36,500);x.fillText('Secteur '+SECTEURS[k],990,68);});
     });
     t.flipY=false;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;t.needsUpdate=true;
-    return lit(new THREE.MeshBasicMaterial({map:t}),'ville_neon_signaletique');
+    return signC[k]=lit(new THREE.MeshBasicMaterial({map:t}),'ville_neon_signaletique');
   }
   // glTF → { node name: [{name: material, geo}] }, geometries in the node frame, merged per material
   function parts(gltf){
@@ -242,8 +251,7 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
       for(const p of[...P.poutre,...P.gare_ville,...P.gare_ville_loin,...P.gare_ville_esplanade,...P.gare_campagne,...P.gare_campagne_loin])bend(p.geo);
       const stats={triangles:{},ms:0};for(const k in P)stats.triangles[k]=P[k].reduce((a,p)=>a+tris(p.geo),0);
       // guideway: per stretch, the beam spans and the piers (none under a city station: its frame carries the beam)
-      const Z=new THREE.Matrix4().makeScale(0,0,0);
-      for(let i=0;i<NP;i++)if(cityPier(i))for(const [m,j] of farPier[i]){m.setMatrixAt(j,Z);m.instanceMatrix.needsUpdate=true;}
+      for(let i=0;i<NP;i++)if(cityPier(i))pierFar(i);
       for(let c=0;c<NCH;c++){
         const segs=[],piers=[];
         for(let j=0;j<NP;j++)if(chunkOf(pierS(j)+LSEG/2)===c)segs.push(j);
@@ -261,9 +269,12 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
         const sg=meshGroup([...P['gare_'+st.kind],...(st.kind==='ville'?P.gare_ville_esplanade:[])],{ville_neon_signaletique:signTex(st.k)});
         const fg=meshGroup(P[`gare_${st.kind}_loin`],{ville_neon_signaletique:signTex(st.k)});
         for(const g of[sg,fg]){g.matrixAutoUpdate=false;g.matrix.copy(mtx(st.s0,yM,0,1,1,1,st.rot));root.add(g);}
-        procStations[st.k].visible=false;lodRegister(st.s0,40,700,[sg],[fg]);
+        // tower entrance, set on the ground (the station itself stays level with the track): origin at the foot of the tower front
+        const f=st.rot?-1:1,ty=st.kind==='ville'?-16.5:-15.4,eg=meshGroup(P[`gare_${st.kind}_entree`],{ville_neon_signaletique:signTex(st.k)});
+        eg.matrixAutoUpdate=false;eg.matrix.copy(mtx(st.s0,yM+f*ty,heightAt(st.s0,yM+f*(ty-0.5)),1,1,1,st.rot));root.add(eg);
+        procStations[st.k].visible=false;lodRegister(st.s0,40,700,[sg,eg],[fg]);
         // obstacles for the walker: columns, access tower (local x, y → ring s, y)
-        const f=st.rot?-1:1,ob=(x,y,r,h)=>addCirc(st.s0+f*x,yM+f*y,r,h);
+        const ob=(x,y,r,h)=>addCirc(st.s0+f*x,yM+f*y,r,h);
         if(st.kind==='ville'){for(const x of[-24,-8,8,24])for(const y of[-6.4,6.4])ob(x,y,0.45,26);for(const x of[-2.3,2.3])for(const y of[-9,-14])ob(x,y,2.6,31);}
         else{for(const x of[-24,-12,0,12,24])ob(x,-6,0.45,26);for(const x of[-1.8,1.8])for(const y of[-8.6,-13])ob(x,y,2.2,31);}}
       // trains: front and rear cars share the model, with the white or the red lamps lit
