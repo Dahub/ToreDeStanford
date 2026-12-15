@@ -80,7 +80,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   const atmo = makeAtmo(THREE);
 
   prog(0.05, 'Textures');
-  const T = loadTextures(THREE, ANISO, new URL('./tex/', import.meta.url).href, own);
+  const T = loadTextures(THREE, ANISO, new URL('../', import.meta.url).href, own);
   const M = makeMaterials(THREE, ANISO, atmo, T, own);
   await tick();
   prog(0.15, 'Colonie');

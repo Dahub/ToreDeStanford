@@ -36,7 +36,7 @@ puis ouvrir http://localhost:8737
 | `audio.js` | Ambiance sonore (coupée par défaut) |
 | `vaisseau/` | Vaisseaux au mouillage (Astrée, Pèlerin, Martinet) et flotte de la Marine Confédérale |
 | `surface/` | Colonie de Port-Ancre sur Ashar IV, chargée au bout de la descente |
-| `tex/`, `surface/tex/`, `vaisseau/tex/` | Textures (CC0) |
+| `tex/`, `vaisseau/tex/` | Textures (CC0), partagées par la station et la colonie |
 | `blender/` | Modèles générés par script dans Blender : `atelier.py` (commun : rendu sur carte graphique, assemblage, export), `astree.py`, `grimpeur_passagers.py` |
 | `modeles/` | Modèles produits par ces scripts : `astree.glb` + `astree-lumiere.webp`, `grimpeur-passagers.json` |
 

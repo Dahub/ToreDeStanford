@@ -7,7 +7,9 @@ import { mulberry32 } from './site.js';
 
 export function loadTextures(THREE, ANISO, base, own) {
   const L = new THREE.TextureLoader(); const ps = [];
-  const ld = (n, srgb) => { let t; ps.push(new Promise(res => { t = L.load(base + n + '.jpg', res, undefined, e => { console.warn('surface : texture manquante', n, e); res(); }); }));
+  // textures partagées avec la station (base = racine du site) : vaisseau/tex (coques), tex/f (façades), tex/g (sols)
+  const dir = n => /_(nor|arl)$/.test(n) ? 'vaisseau/tex/' : /^(concrete_wall_008|rectangular_facade_tiles)$/.test(n) ? 'tex/f/' : 'tex/g/';
+  const ld = (n, srgb) => { let t; ps.push(new Promise(res => { t = L.load(base + dir(n) + n + '.jpg', res, undefined, e => { console.warn('surface : texture manquante', n, e); res(); }); }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     own.tex.add(t); return t; };
   const T = {

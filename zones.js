@@ -18,7 +18,6 @@ export const FROW=21*Math.floor((FLOOR_W-17)/21), NROW=2*FROW/21;
 export const HALF=Math.ceil(FLOOR_W)+18, NY=2*HALF+1, NS=Math.min(4096,Math.round(C/2));
 export const TER_C=Math.round(FLOOR_W)-12, TER_A=Math.round(FLOOR_W)-10;                             // first wall terrace (city / farmland)
 export const LAKE={s:5.5*SEC+400,y:-25,a:330,b:78};
-export const ZONES={city:[0,2*SEC],agri:[2*SEC,4*SEC],nature:[4*SEC,C]};
 export const sm=(a,b,x)=>{let t=(x-a)/(b-a);t=t<0?0:t>1?1:t;return t*t*(3-2*t);};
 export const wrapS=s=>((s%C)+C)%C;
 export const dS=(a,b)=>{let d=a-b;d-=Math.round(d/C)*C;return d;};

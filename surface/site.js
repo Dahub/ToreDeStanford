@@ -148,12 +148,6 @@ function roadBase(x, z) {
   return h;
 }
 
-// normale approchée (pour la pose d'objets)
-export function normalAt(x, z, e = 2) {
-  const hx = heightAt(x + e, z) - heightAt(x - e, z), hz = heightAt(x, z + e) - heightAt(x, z - e);
-  const l = Math.hypot(hx, 2 * e, hz); return [-hx / l, 2 * e / l, -hz / l];
-}
-
 // point le long d'une polyligne (abscisse s en m) → [x, z, angle]
 export function polyLength(pts) { let L = 0; for (let i = 0; i < pts.length - 1; i++) L += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); return L; }
 export function polyAt(pts, s) {
