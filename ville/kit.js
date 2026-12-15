@@ -143,16 +143,18 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
   const [catalogue, mats] = await Promise.all([json('catalogue.json'), json('materiaux/materiaux.json')]);
   const aniso = renderer ? Math.min(anisotropie, renderer.capabilities.getMaxAnisotropy()) : anisotropie;
   const tl = new THREE.TextureLoader();
-  const sources = new Map(), pending = [];
+  const sources = new Map(), copiesDe = new Map();
   function texture(nom, srgb, echelle) {
     let src = sources.get(nom);
-    if (!src) {
-      src = tl.load(url('materiaux/' + nom + '.webp'), undefined, undefined, (e) => console.warn('kit : texture absente', nom, e));
+    if (!src) {   // une image par fichier ; les copies (répétitions différentes) partagent sa source et sont mises à jour au chargement
+      const copies = [];
+      src = tl.load(url('materiaux/' + nom + '.webp'), () => { for (const c of copies) c.needsUpdate = true; }, undefined, (e) => console.warn('kit : texture absente', nom, e));
       src.flipY = false; src.wrapS = src.wrapT = THREE.RepeatWrapping; src.anisotropy = aniso;
       src.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      sources.set(nom, src);
+      copiesDe.set(nom, copies); sources.set(nom, src);
     }
-    const t = src.clone(); t.repeat.set(1 / echelle, 1 / echelle); t.needsUpdate = true;   // même image (source partagée)
+    const t = src.clone(); t.repeat.set(1 / echelle, 1 / echelle);
+    if (src.image) t.needsUpdate = true; else copiesDe.get(nom).push(t);
     return t;
   }
   const reglages = { neonJour: { value: 1.4 }, neonNuit: { value: 7.0 }, fenJour: { value: 0.06 }, fenNuit: { value: 2.4 }, sale: { value: 1.0 } };
