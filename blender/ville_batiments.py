@@ -15,7 +15,7 @@ import bpy, math, os, sys, json, time, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ville_commun as VC
 from ville_commun import Maillage, Facade, facades, Points, V3, UP, mur_perce, vitre, appui, dalle, grille_plane, bande, Fenetres, log, gl
-import atelier
+import atelier as ATL
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 ROOT = argv[0] if argv else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -240,6 +240,658 @@ def brutal(W, D, loin, seed):
     mods.append(M)
     return mods
 
+# ---------------------------------------------------------------- aides communes aux styles suivants
+def boutique(M, F, u0, u1, r, mur='ville_beton_sale', z1=4.4, haut=3.4, kinds=None, ens_d=0.02, d=0.0):
+    """Une baie de rez-de-chaussée commerçant sur [u0,u1] : vitrine, rideau de fer (à moitié baissé), grille, porte."""
+    m = M.m
+    kind = r.choice(kinds or ['vitrine', 'rideau', 'rideau', 'vitrine', 'grille', 'porte'])
+    if kind == 'vitrine': o = (u0 + 0.4, u1 - 0.4, 0.4, haut, 0.1)
+    elif kind in ('rideau', 'grille'): o = (u0 + 0.4, u1 - 0.4, 0.0, haut, 0.05)
+    else: o = (u0 + (u1 - u0) / 2 - 0.6, u0 + (u1 - u0) / 2 + 0.6, 0.0, 2.4, 0.15)
+    mur_perce(m, F, u0, u1, 0, z1, [o], mur, d=d, pas=2, pasz=4)
+    if kind == 'vitrine':
+        vitre(m, F, o[0], o[1], o[2], o[3], d - 0.1, 'ville_fenetre_divers', M.fen)
+    elif kind == 'rideau':
+        down = r.uniform(0.3, 1.0) * haut
+        vitre(m, F, o[0], o[1], 0, haut, d - 0.06, 'ville_fenetre_divers', M.fen)
+        m.quad(F.p(o[0], haut - down, d - 0.04), F.p(o[1], haut - down, d - 0.04), F.p(o[1], haut, d - 0.04), F.p(o[0], haut, d - 0.04), 'ville_rideau',
+               [(0, 0), (o[1] - o[0], 0), (o[1] - o[0], down), (0, down)])
+        bande(m, [F.p(o[0] - 0.05, haut, d + 0.02), F.p(o[1] + 0.05, haut, d + 0.02), F.p(o[1] + 0.05, haut + 0.4, d + 0.02), F.p(o[0] - 0.05, haut + 0.4, d + 0.02)], 6)
+    elif kind == 'grille':
+        vitre(m, F, o[0], o[1], 0, haut, d - 0.3, 'ville_fenetre_divers', M.fen)
+        grille_plane(m, F, o[0], o[1], 0, haut, d - 0.04, 'ville_grillage')
+    else:
+        m.quad(F.p(o[0], 0, d - 0.15), F.p(o[1], 0, d - 0.15), F.p(o[1], 2.4, d - 0.15), F.p(o[0], 2.4, d - 0.15), 'ville_metal_peint')
+    if kind != 'porte':
+        M.pts.prise('enseigne_h', F.p((u0 + u1) / 2, haut + 0.5, d + ens_d), F.n, l=u1 - u0 - 0.6, h=0.9)
+        M.pts.prise('auvent', F.p((u0 + u1) / 2, haut + 0.05, d), F.n, l=u1 - u0 - 0.3)
+    return kind
+
+def rdc_boutiques(M, W, D, HR, r, loin, mur='ville_beton_sale', murs=None, baie=4.0, dalle_mat='ville_beton_sale', debord=0.3, z1=None):
+    m = M.m; z1 = z1 or HR - 0.4
+    dalle(m, W, D, z1, HR, dalle_mat, debord=debord)
+    for F in facades(W, D):
+        n = max(1, int(round(F.L / baie))); b = F.L / n
+        if loin:
+            m.quad(F.p(0, 0, 0), F.p(F.L, 0, 0), F.p(F.L, z1, 0), F.p(0, z1, 0), mur)
+            for i in range(n): vitre(m, F, i * b + 0.4, (i + 1) * b - 0.4, 0.3, 3.2, 0.02, 'ville_fenetre_divers', M.fen)
+            continue
+        for i in range(n):
+            boutique(M, F, i * b, (i + 1) * b, r, mur=r.choice(murs) if murs else mur, z1=z1)
+        M.pts.prise('enseigne_v', F.p(0.5, HR + 0.3, 0.2), F.n, h=6)
+        bande(m, [F.p(-debord, z1, debord + 0.005), F.p(F.L + debord, z1, debord + 0.005), F.p(F.L + debord, HR, debord + 0.005), F.p(-debord, HR, debord + 0.005)], 3)
+    for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, z1, debord), F.n)
+
+def ligne(m, a, b, e, mat):
+    """Barre de section carrée e entre deux points alignés sur un axe (néons, poutres, mains courantes)."""
+    a, b = V3(a), V3(b)
+    lo = V3((min(a.x, b.x) - e / 2, min(a.y, b.y) - e / 2, min(a.z, b.z) - e / 2)); hi = V3((max(a.x, b.x) + e / 2, max(a.y, b.y) + e / 2, max(a.z, b.z) + e / 2))
+    m.box(lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, mat)
+
+def hublot(M, F, uc, zc, s, d, mur, matv, r_in=None, prof=0.12):
+    """Panneau carré s×s (centré en uc, zc, à la distance d) percé d'un hublot octogonal vitré."""
+    m = M.m; ri = r_in or s * 0.32; h = s / 2
+    k = M.fen.k; M.fen.k += 1
+    ins = [(math.cos(i * math.pi / 4) * ri, math.sin(i * math.pi / 4) * ri) for i in range(8)]
+    outs = []
+    for i in range(8):
+        a = i * math.pi / 4; c, sn = math.cos(a), math.sin(a); t = h / max(abs(c), abs(sn))
+        outs.append((c * t, sn * t))
+    for i in range(8):
+        j = (i + 1) % 8
+        m.quad(F.p(uc + outs[i][0], zc + outs[i][1], d), F.p(uc + outs[j][0], zc + outs[j][1], d),
+               F.p(uc + ins[j][0], zc + ins[j][1], d), F.p(uc + ins[i][0], zc + ins[i][1], d), mur)
+        m.quad(F.p(uc + ins[i][0], zc + ins[i][1], d), F.p(uc + ins[j][0], zc + ins[j][1], d),
+               F.p(uc + ins[j][0], zc + ins[j][1], d - prof), F.p(uc + ins[i][0], zc + ins[i][1], d - prof), 'ville_metal_sombre')
+    pts = [F.p(uc + x, zc + y, d - prof) for x, y in ins]
+    m.face(pts, matv, [(k + 0.5 + x / ri * 0.48, 0.5 + y / ri * 0.48) for x, y in ins])
+
+def boite_facade(m, F, u0, u1, z0, z1, d0, d1, mat, skip=('bas',), mt=None):
+    m.box(*_fbox(F, u0, u1, z0, z1, d0, d1), mat, skip=skip, mt=mt)
+
+def cabane(M, cx, cy, sx, sy, z, h, r, mat=None):
+    """Cabane de toit en tôle (« étage ajouté ») : appentis, porte, petite fenêtre."""
+    m = M.m; mat = mat or r.choice(['ville_tole_rouillee', 'ville_tole_ondulee', 'ville_tole_nervuree'])
+    x0, x1, y0, y1 = cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2
+    F = Facade((x0, y0, z), (1, 0, 0), (0, -1, 0), sx)
+    o1 = (sx * 0.2, sx * 0.2 + 0.9, 0, 2.0, 0.05); o2 = (sx * 0.55, sx * 0.55 + 0.9, 1.0, 1.8, 0.05)
+    mur_perce(m, F, 0, sx, 0, h, [o1, o2] if sx > 2.6 else [o1], mat, pas=4, pasz=4)
+    m.quad(F.p(o1[0], 0, -0.05), F.p(o1[1], 0, -0.05), F.p(o1[1], 2.0, -0.05), F.p(o1[0], 2.0, -0.05), 'ville_metal_peint')
+    if sx > 2.6: vitre(m, F, o2[0], o2[1], o2[2], o2[3], -0.05, 'ville_fenetre_logement', M.fen)
+    m.box(x0, y0, z, x1, y1, z + h, mat, skip=('-y', 'bas', 'haut'))
+    hh = h + 0.35   # toit en appentis débordant
+    m.quad(V3((x0 - 0.3, y0 - 0.4, z + hh)), V3((x1 + 0.3, y0 - 0.4, z + hh)), V3((x1 + 0.3, y1 + 0.3, z + h)), V3((x0 - 0.3, y1 + 0.3, z + h)), 'ville_tole_ondulee')
+    m.quad(V3((x0 - 0.3, y1 + 0.3, z + h)), V3((x1 + 0.3, y1 + 0.3, z + h)), V3((x1 + 0.3, y0 - 0.4, z + hh)), V3((x0 - 0.3, y0 - 0.4, z + hh)), 'ville_tole_rouillee')
+    m.face([V3((x0, y0, z + h)), V3((x0, y1, z + h)), V3((x0, y0, z + hh))], mat)
+    m.face([V3((x1, y1, z + h)), V3((x1, y0, z + h)), V3((x1, y0, z + hh))], mat)
+
+# ---------------------------------------------------------------- tour corporative vitrée
+@style(id='corpo', nom='Tour corporative vitrée', quartier='ville', etage=4.2, rdc=6.0,
+       emprises=[(20, 20), (24, 20), (28, 24)], etages=(10, 34), fenetres='ville_fenetre_bureau',
+       teintes=['#e8ecef', '#d0d8e0', '#c8ccd0', '#e0d8cc', '#d8d0e0'], enseignes=1.3)
+def corpo(W, D, loin, seed):
+    H, HR = 4.2, 6.0; mods = []
+    neon = ['ville_neon_cyan', 'ville_neon_violet', 'ville_neon_blanc', 'ville_neon_rose'][seed % 4]
+    # ---- hall vitré double hauteur, en retrait de 0,8 m, poteaux d'angle habillés
+    M = Module('rdc', HR); r = random.Random(seed); m = M.m
+    dalle(m, W, D, HR - 0.5, HR, 'ville_metal_sombre', debord=0.0)
+    for F in facades(W, D, 0.8):
+        n = max(1, int(round(F.L / 4))); b = F.L / n
+        if loin:
+            vitre(m, F, 0, F.L, 0, HR - 0.5, 0, 'ville_fenetre_bureau', M.fen); continue
+        for i in range(n):
+            u0, u1 = i * b, (i + 1) * b
+            vitre(m, F, u0, u1, 0.3, 3.6, -0.02, 'ville_fenetre_bureau', M.fen)
+            vitre(m, F, u0, u1, 3.75, HR - 0.5, -0.02, 'ville_fenetre_bureau', M.fen)
+            boite_facade(m, F, u0 - 0.06, u0 + 0.06, 0, HR - 0.5, -0.02, 0.18, 'ville_metal_sombre', skip=('bas', 'haut'))
+            if r.random() < 0.3:   # rideau de sécurité à moitié baissé
+                dz = r.uniform(1.2, 3.0)
+                m.quad(F.p(u0 + 0.1, 3.6 - dz, 0.05), F.p(u1 - 0.1, 3.6 - dz, 0.05), F.p(u1 - 0.1, 3.6, 0.05), F.p(u0 + 0.1, 3.6, 0.05), 'ville_rideau',
+                       [(0, 0), (u1 - u0, 0), (u1 - u0, dz), (0, dz)])
+        boite_facade(m, F, 0, F.L, 3.6, 3.75, -0.02, 0.15, 'ville_metal_sombre', skip=())
+        boite_facade(m, F, 0, F.L, 0, 0.3, -0.02, 0.1, 'ville_beton_clair', skip=('bas',))
+    for F in facades(W, D):
+        if not loin:
+            boite_facade(m, F, 0.0, 1.2, 0, HR, -1.2, 0.0, 'ville_metal_sombre', skip=('bas', 'haut'))
+            M.pts.prise('enseigne_v', F.p(1.2, HR + 0.5, 0.1), F.n, h=8)
+    F0 = facades(W, D)[0]
+    if not loin:   # marquise d'entrée, néon sous la rive
+        boite_facade(m, F0, F0.L / 2 - 4, F0.L / 2 + 4, 4.4, 4.75, -0.8, 3.0, 'ville_metal_sombre', skip=())
+        ligne(m, F0.p(F0.L / 2 - 3.9, 4.38, 2.9), F0.p(F0.L / 2 + 3.9, 4.38, 2.9), 0.06, neon)
+        M.pts.prise('enseigne_h', F0.p(F0.L / 2, 5.0, 3.0), F0.n, l=7.0, h=1.0)
+    for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, HR - 0.5, 0), F.n)
+    mods.append(M)
+    # ---- étages : mur-rideau (allège opaque, vision, meneaux saillants), variantes à ailettes et persiennes
+    for var in ('a', 'b', 'c'):
+        M = Module('etage', H, var); r = random.Random(seed * 3 + ord(var)); m = M.m
+        for F in facades(W, D):
+            n = max(1, int(round(F.L / 4))); b = F.L / n; np_ = 3 if var != 'c' else 2; pw = b / np_
+            for i in range(n):
+                u0 = i * b
+                m.quad(F.p(u0, 0, 0), F.p(u0 + b, 0, 0), F.p(u0 + b, 0.9, 0), F.p(u0, 0.9, 0), 'ville_vitre')
+                for j in range(np_):
+                    a0 = u0 + j * pw
+                    if loin and j: continue
+                    if var == 'b' and r.random() < 0.12 and not loin:
+                        bande(m, [F.p(a0, 0.9, -0.08), F.p(a0 + pw, 0.9, -0.08), F.p(a0 + pw, H, -0.08), F.p(a0, H, -0.08)], 0, longueur=pw)
+                        continue
+                    vitre(m, F, a0, a0 + (b if loin else pw), 0.9, H, -0.05, 'ville_fenetre_bureau', M.fen)
+                    if not loin: boite_facade(m, F, a0 - 0.04, a0 + 0.04, 0, H, -0.05, 0.14 if j else 0.2, 'ville_metal_sombre', skip=('bas', 'haut'))
+                if var == 'c' and not loin:   # ailettes verticales profondes
+                    boite_facade(m, F, u0 - 0.15, u0 + 0.15, 0, H, 0, 0.9, 'ville_metal_sombre', skip=('bas', 'haut'))
+            if not loin:
+                boite_facade(m, F, 0, F.L, 0.86, 0.94, -0.05, 0.12, 'ville_metal_sombre', skip=())
+                if var == 'a': M.pts.prise('enseigne_v', F.p(0.8, 0.5, 0.25), F.n, h=H * 3)
+        for F in facades(W, D):
+            boite_facade(m, F, -0.35, 0.35, 0, H, -0.35, 0.35, 'ville_metal_sombre', skip=('bas', 'haut'))
+            M.pts.ancre(F.p(F.L / 2, 0, 0.2), F.n)
+        mods.append(M)
+    # ---- étage technique : persiennes en retrait, ligne de néon (repère la nuit)
+    M = Module('trans', H); m = M.m
+    for F in facades(W, D):
+        boite_facade(m, F, 0, F.L, 0, 0.9, -0.3, 0.1, 'ville_metal_sombre', skip=())
+        bande(m, [F.p(0, 0.9, -0.4), F.p(F.L, 0.9, -0.4), F.p(F.L, H, -0.4), F.p(0, H, -0.4)], 0)
+        if not loin:
+            ligne(m, F.p(0, H - 0.08, 0.15), F.p(F.L, H - 0.08, 0.15), 0.08, neon)
+            M.pts.prise('enseigne_g', F.p(F.L / 2, 0.95, 0.15), F.n, l=F.L * 0.75, h=H - 0.3)
+        M.pts.ancre(F.p(F.L / 2, 0.9, 0.1), F.n)
+        boite_facade(m, F, -0.35, 0.35, 0, H, -0.35, 0.35, 'ville_metal_sombre', skip=('bas',))
+    m.quad(V3((-W / 2 + 0.4, -D / 2 + 0.4, H)), V3((W / 2 - 0.4, -D / 2 + 0.4, H)), V3((W / 2 - 0.4, D / 2 - 0.4, H)), V3((-W / 2 + 0.4, D / 2 - 0.4, H)), 'ville_bitume')
+    mods.append(M)
+    # ---- couronne : écran de verre ajouré, mât, équipements, emplacements d'enseignes géantes
+    M = Module('toit', 0.0); r = random.Random(seed + 5); m = M.m
+    m.quad(V3((-W / 2, -D / 2, 0)), V3((W / 2, -D / 2, 0)), V3((W / 2, D / 2, 0)), V3((-W / 2, D / 2, 0)), 'ville_bitume')
+    hc = 4.5
+    for F in facades(W, D):
+        n = max(1, int(round(F.L / 2)))
+        for i in range(n):
+            a0 = i * F.L / n
+            m.quad(F.p(a0 + 0.1, 0, 0), F.p(a0 + F.L / n - 0.1, 0, 0), F.p(a0 + F.L / n - 0.1, hc, 0), F.p(a0 + 0.1, hc, 0), 'ville_vitre')
+            m.quad(F.p(a0 + F.L / n - 0.1, 0, -0.02), F.p(a0 + 0.1, 0, -0.02), F.p(a0 + 0.1, hc, -0.02), F.p(a0 + F.L / n - 0.1, hc, -0.02), 'ville_vitre')
+            if not loin: boite_facade(m, F, a0 - 0.1, a0 + 0.1, 0, hc + 0.3, -0.2, 0.2, 'ville_metal_sombre', skip=('bas',))
+        if not loin:
+            ligne(m, F.p(0, hc + 0.3, 0.1), F.p(F.L, hc + 0.3, 0.1), 0.07, neon)
+            M.pts.prise('enseigne_g', F.p(F.L / 2, 0.3, 0.25), F.n, l=F.L * 0.8, h=hc - 0.6)
+    edicule(M, 0, 0, min(8, W - 8), min(6, D - 8), 0, 3.5, mat='ville_metal_sombre', porte=False)
+    if not loin:
+        m.cyl((0, 0, 3.5), 0.45, 14 + seed % 9, 'ville_metal_sombre', n=6, r2=0.2)
+        for k in range(3): ligne(m, (0, 0.3, 6 + k * 4), (0, 0.3, 6.6 + k * 4), 0.12, 'ville_neon_rouge')
+        prises_toit(M, W, D, 0, r, 3, marge=2.5, exclus=[(0, 0, max(4, min(8, W - 8) / 2 + 1))])
+    M.haut = hc + 0.4
+    mods.append(M)
+    return mods
+
+# ---------------------------------------------------------------- tour à capsules
+@style(id='capsules', nom='Tour à capsules', quartier='ville', etage=3.0, rdc=5.0,
+       emprises=[(12, 12), (16, 16), (20, 16)], etages=(8, 28), trans_tous=7, fenetres='ville_fenetre_logement',
+       teintes=['#e4e0d6', '#d6dcd8', '#e8d8c0', '#c8d0d8', '#d8c8c8', '#c0c8b0'], enseignes=1.0)
+def capsules(W, D, loin, seed):
+    H, HR, P = 3.0, 5.0, 3.6     # P : profondeur de la couronne de capsules autour du noyau
+    Wc, Dc = W - 2 * P, D - 2 * P
+    mods = []
+    M = Module('rdc', HR); r = random.Random(seed); m = M.m
+    rdc_boutiques(M, W, D, HR, r, loin, murs=['ville_beton_sale', 'ville_carrelage', 'ville_beton_strie'], baie=4.0)
+    mods.append(M)
+    for var in ('a', 'b', 'c'):
+        M = Module('etage', H, var); r = random.Random(seed * 5 + ord(var)); m = M.m
+        for F in facades(Wc, Dc):   # noyau, porte de service
+            ops = [] if loin else [(F.L / 2 - 0.45, F.L / 2 + 0.45, 0.2, 2.3, 0.1)]
+            mur_perce(m, F, 0, F.L, 0, H, ops, 'ville_beton_sale', pas=4, pasz=4)
+            if ops: m.quad(F.p(ops[0][0], 0.2, -0.1), F.p(ops[0][1], 0.2, -0.1), F.p(ops[0][1], 2.3, -0.1), F.p(ops[0][0], 2.3, -0.1), 'ville_metal_peint')
+        dalle(m, Wc, Dc, 0, 0.25, 'ville_beton_sale', debord=0.6)
+        # capsules : côtés ±Y sur toute la largeur, côtés ±X sur la longueur du noyau
+        for si, F in enumerate(facades(Wc, Dc)):
+            span = W if si in (0, 2) else Dc
+            n = max(1, int(span // 2.5)); u_start = (F.L - n * 2.5) / 2 + 1.25
+            for k in range(n):
+                if r.random() < 0.1: continue
+                uc = u_start + k * 2.5
+                pd = r.uniform(2.7, P - 0.1) if not loin else P - 0.3
+                z0 = 0.25 + (0 if loin else r.uniform(0, 0.12)); hz = 2.55
+                mat = r.choice(['ville_plastique', 'ville_plastique', 'ville_metal_peint', 'ville_tole_nervuree'])
+                a, b = uc - 1.15, uc + 1.15
+                boite_facade(m, F, a, b, z0, z0 + hz, 0, pd - 0.02, mat, skip=('bas',))
+                if loin:
+                    vitre(m, F, uc - 0.5, uc + 0.5, z0 + 0.8, z0 + 1.8, pd, 'ville_fenetre_logement', M.fen)
+                    continue
+                hublot(M, F, uc, z0 + hz / 2, 2.3, pd, mat, 'ville_fenetre_logement', r_in=0.62)
+                bande(m, [F.p(a, z0 + 0.02, pd + 0.003), F.p(b, z0 + 0.02, pd + 0.003), F.p(b, z0 + 0.13, pd + 0.003), F.p(a, z0 + 0.13, pd + 0.003)], 2, v0=0.2, v1=0.75)
+                if r.random() < 0.4: M.pts.prise('clim', F.p(uc + 0.75, z0 + 0.35, pd), F.n)
+                elif r.random() < 0.25: M.pts.prise('cage', F.p(uc, z0 + 0.4, pd), F.n, l=2.2)
+            if not loin: M.pts.prise('tuyau', F.p(0.3, 0, 0.0), F.n)
+        for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, 0.25, 0), F.n)
+        mods.append(M)
+    # ---- étage de service : coursive en caillebotis autour du noyau, persiennes, gros tuyaux
+    M = Module('trans', H); r = random.Random(seed + 3); m = M.m
+    for F in facades(Wc, Dc):
+        bande(m, [F.p(0, 0.25, 0), F.p(F.L, 0.25, 0), F.p(F.L, H, 0), F.p(0, H, 0)], 0)
+    w, d = W / 2 - 0.3, D / 2 - 0.3
+    m.quad(V3((-w, -d, 0.2)), V3((w, -d, 0.2)), V3((w, d, 0.2)), V3((-w, d, 0.2)), 'ville_caillebotis', [(-w, -d), (w, -d), (w, d), (-w, d)])
+    m.quad(V3((-w, d, 0.19)), V3((w, d, 0.19)), V3((w, -d, 0.19)), V3((-w, -d, 0.19)), 'ville_caillebotis', [(-w, d), (w, d), (w, -d), (-w, -d)])
+    for F in facades(W - 0.6, D - 0.6):
+        m.quad(F.p(0, 0.2, 0), F.p(F.L, 0.2, 0), F.p(F.L, 1.3, 0), F.p(0, 1.3, 0), 'ville_garde_corps', [(0, 0), (F.L, 0), (F.L, 1), (0, 1)])
+        M.pts.ancre(F.p(F.L / 2, 0.2, 0.3), F.n)
+    if not loin:
+        for F in facades(Wc, Dc):   # consoles sous la coursive, gros tuyau
+            for k in range(int(F.L // 3) + 1):
+                u = min(F.L, k * 3.0); boite_facade(m, F, u - 0.12, u + 0.12, -0.3, 0.18, 0, P - 0.3, 'ville_metal_sombre', skip=())
+            m.tube([F.p(0, 2.2, 0.35), F.p(F.L, 2.2, 0.35)], 0.18, 'ville_metal_rouille', n=6)
+    mods.append(M)
+    M = Module('toit', 0.0); r = random.Random(seed + 9); m = M.m
+    toit_plat(M, Wc, Dc, 0, loin=loin)
+    edicule(M, 0, 0, min(3.5, Wc - 1), min(3, Dc - 1), 0, 2.6, mat='ville_beton_sale')
+    if not loin: prises_toit(M, Wc, Dc, 0, r, 1, marge=0.8, exclus=[(0, 0, 1.5)])
+    M.haut = 2.8
+    mods.append(M)
+    return mods
+
+# ---------------------------------------------------------------- immeuble ancien rapiécé
+@style(id='ancien', nom='Immeuble ancien rapiécé', quartier='tous', etage=3.5, rdc=4.5,
+       emprises=[(12, 12), (16, 12), (20, 12)], etages=(3, 10), fenetres='ville_fenetre_logement',
+       teintes=['#d8c8a8', '#c8a888', '#b8b8a8', '#d0b0a0', '#a8b8a8', '#e0d0b8', '#c0a0a8'], enseignes=1.2, couronne=0.55)
+def ancien(W, D, loin, seed):
+    H, HR = 3.5, 4.5; mods = []
+    M = Module('rdc', HR); r = random.Random(seed); m = M.m
+    rdc_boutiques(M, W, D, HR, r, loin, murs=['ville_brique', 'ville_enduit_ecaille', 'ville_carrelage'], baie=4.0, dalle_mat='ville_beton_clair', debord=0.25, z1=HR - 0.35)
+    mods.append(M)
+    for var in ('a', 'b', 'c'):
+        M = Module('etage', H, var); r = random.Random(seed * 11 + ord(var)); m = M.m
+        mur = {'a': 'ville_enduit_ecaille', 'b': 'ville_brique', 'c': 'ville_enduit'}[var]
+        for fi, F in enumerate(facades(W, D)):
+            n = max(1, int(round(F.L / 3.0))); b = F.L / n
+            ops = []; kinds = []
+            for i in range(n):
+                uc = (i + 0.5) * b
+                ops.append((uc - 0.55, uc + 0.55, 0.85, 2.85, 0.28))
+                kinds.append('fen' if loin else r.choices(['fen', 'volets', 'mure', 'tole'], [5, 4, 1, 1])[0])
+            mur_perce(m, F, 0, F.L, 0, H, ops, mur, pas=2.0 if not loin else 6, pasz=H)
+            if loin:
+                for o in ops: vitre(m, F, o[0], o[1], o[2], o[3], -0.1, 'ville_fenetre_logement', M.fen)
+                continue
+            boite_facade(m, F, -0.05, F.L + 0.05, 0, 0.22, 0, 0.08, 'ville_beton_clair', skip=())     # bandeau d'étage
+            for o, kd in zip(ops, kinds):
+                if kd == 'mure':
+                    m.quad(F.p(o[0], o[2], -0.18), F.p(o[1], o[2], -0.18), F.p(o[1], o[3], -0.18), F.p(o[0], o[3], -0.18), 'ville_brique')
+                elif kd == 'tole':
+                    vitre(m, F, o[0], o[1], o[2], o[3], -0.25, 'ville_fenetre_logement', M.fen)
+                    m.quad(F.p(o[0] - 0.12, o[2] - 0.1, 0.03), F.p(o[1] + 0.12, o[2] - 0.1, 0.03), F.p(o[1] + 0.12, o[3] + 0.05, 0.03), F.p(o[0] - 0.12, o[3] + 0.05, 0.03), 'ville_tole_rouillee')
+                else:
+                    vitre(m, F, o[0], o[1], o[2], o[3], -0.25, 'ville_fenetre_logement', M.fen)
+                    appui(m, F, o[0], o[1], o[2], 0, 'ville_beton_clair', saillie=0.1)
+                    boite_facade(m, F, o[0] - 0.12, o[1] + 0.12, o[3], o[3] + 0.28, 0, 0.06, 'ville_beton_clair', skip=('bas',))
+                    if kd == 'volets':
+                        for (a0, a1) in ((o[0] - 0.6, o[0] - 0.04), (o[1] + 0.04, o[1] + 0.6)):
+                            if r.random() < 0.18: continue
+                            m.quad(F.p(a0, o[2], 0.04), F.p(a1, o[2], 0.04), F.p(a1, o[3], 0.04), F.p(a0, o[3], 0.04), 'ville_bois')
+                    if r.random() < 0.35: M.pts.prise('clim', F.p(o[1] + 0.5 if o[1] + 0.9 < F.L else o[0] - 0.5, o[2] - 0.2, 0.0), F.n)
+                    elif r.random() < 0.3: M.pts.prise('cage', F.p((o[0] + o[1]) / 2, o[2] - 0.15, 0.0), F.n, l=1.9)
+                    elif r.random() < 0.3: M.pts.prise('linge', F.p((o[0] + o[1]) / 2, o[3] - 0.2, 0.35), F.n, l=1.6)
+            for _ in range(r.randint(0, 2)):   # rapiéçages de tôle
+                pw, ph = r.uniform(0.8, 2.2), r.uniform(0.6, 1.6); pu = r.uniform(0, F.L - pw); pz = r.uniform(0.3, H - ph - 0.2)
+                if any(pu < o[1] + 0.1 and pu + pw > o[0] - 0.1 and pz < o[3] and pz + ph > o[2] for o in ops): continue
+                m.quad(F.p(pu, pz, 0.025), F.p(pu + pw, pz, 0.025), F.p(pu + pw, pz + ph, 0.025), F.p(pu, pz + ph, 0.025), r.choice(['ville_tole_rouillee', 'ville_metal_peint', 'ville_tole_ondulee']))
+            if fi == 0 and var in ('b', 'c'):   # escalier de secours : palier en caillebotis, garde-corps, volée
+                u0, u1 = F.L * 0.15, F.L * 0.15 + 4.2
+                m.quad(F.p(u0, 0.2, 0), F.p(u1, 0.2, 0), F.p(u1, 0.2, 1.3), F.p(u0, 0.2, 1.3), 'ville_caillebotis', [(u0, 0), (u1, 0), (u1, 1.3), (u0, 1.3)])
+                m.quad(F.p(u0, 0.19, 1.3), F.p(u1, 0.19, 1.3), F.p(u1, 0.19, 0), F.p(u0, 0.19, 0), 'ville_caillebotis', [(u0, 1.3), (u1, 1.3), (u1, 0), (u0, 0)])
+                m.quad(F.p(u0, 0.2, 1.3), F.p(u1, 0.2, 1.3), F.p(u1, 1.25, 1.3), F.p(u0, 1.25, 1.3), 'ville_garde_corps', [(0, 0), (u1 - u0, 0), (u1 - u0, 1), (0, 1)])
+                for uu in (u0, u1): m.quad(F.p(uu, 0.2, 0), F.p(uu, 0.2, 1.3), F.p(uu, 1.25, 1.3), F.p(uu, 1.25, 0), 'ville_garde_corps', [(0, 0), (1.3, 0), (1.3, 1), (0, 1)])
+                s0, s1 = u0 + 0.3, u1 - 0.6
+                m.quad(F.p(s0, 0.2, 0.75), F.p(s1, H + 0.2, 0.75), F.p(s1, H + 0.2, 1.25), F.p(s0, 0.2, 1.25), 'ville_caillebotis', [(0, 0), (4.5, 0), (4.5, 0.5), (0, 0.5)])
+                m.quad(F.p(s0, 0.2, 1.25), F.p(s1, H + 0.2, 1.25), F.p(s1, H + 0.2, 0.75), F.p(s0, 0.2, 0.75), 'ville_caillebotis', [(0, 0.5), (4.5, 0.5), (4.5, 0), (0, 0)])
+                for uu in (u0 + 0.05, u1 - 0.05):
+                    m.box(*_fbox(F, uu - 0.04, uu + 0.04, 0.0, 0.2, 1.22, 1.3), 'ville_metal_sombre')
+                    ligne(m, F.p(uu, 0.2, 1.28), F.p(uu, 0.2, 0.02), 0.05, 'ville_metal_sombre')
+        for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, 0.0, 0.1), F.n)
+        mods.append(M)
+    # ---- surélévation : étage ajouté en tôle, en retrait derrière une terrasse
+    M = Module('trans', 3.0); r = random.Random(seed + 77); m = M.m
+    toit_plat(M, W, D, 0, parapet=0.9, mat_par='ville_beton_clair', loin=loin)
+    for F in facades(W, D):
+        boite_facade(m, F, -0.15, F.L + 0.15, 0.6, 0.9, 0, 0.2, 'ville_beton_clair', skip=())
+    Wi, Di = W - 3.0, D - 3.0
+    for F in facades(Wi, Di):
+        mat = r.choice(['ville_tole_ondulee', 'ville_tole_rouillee', 'ville_tole_nervuree'])
+        n = max(1, int(F.L // 3.5))
+        ops = [((k + 0.5) * F.L / n - 0.5, (k + 0.5) * F.L / n + 0.5, 1.0, 2.1, 0.06) for k in range(n)]
+        mur_perce(m, F, 0, F.L, 0, 2.8, ops, mat, pas=4, pasz=4)
+        for o in ops: vitre(m, F, o[0], o[1], o[2], o[3], -0.06, 'ville_fenetre_logement', M.fen)
+        M.pts.ancre(F.p(F.L / 2, 0, 1.5), F.n)
+        if not loin: M.pts.prise('clim', F.p(ops[0][1] + 0.5, 0.4, 0), F.n)
+    m.quad(V3((-Wi / 2 - 0.4, -Di / 2 - 0.4, 3.0)), V3((Wi / 2 + 0.4, -Di / 2 - 0.4, 3.0)), V3((Wi / 2 + 0.4, Di / 2 + 0.4, 2.8)), V3((-Wi / 2 - 0.4, Di / 2 + 0.4, 2.8)), 'ville_tole_ondulee')
+    m.quad(V3((-Wi / 2 - 0.4, Di / 2 + 0.4, 2.8)), V3((Wi / 2 + 0.4, Di / 2 + 0.4, 2.8)), V3((Wi / 2 + 0.4, -Di / 2 - 0.4, 3.0)), V3((-Wi / 2 - 0.4, -Di / 2 - 0.4, 3.0)), 'ville_tole_rouillee')
+    mods.append(M)
+    M = Module('toit', 1.0); r = random.Random(seed + 13); m = M.m
+    toit_plat(M, W, D, 0, parapet=0.9, mat_par='ville_beton_clair', loin=loin)
+    for F in facades(W, D):
+        boite_facade(m, F, -0.25, F.L + 0.25, 0.55, 0.9, 0, 0.3, 'ville_beton_clair', skip=())   # corniche
+    ex = []
+    if not loin:
+        cx, cy = r.uniform(-W / 2 + 2.5, W / 2 - 2.5), r.uniform(-D / 2 + 2.2, D / 2 - 2.2)
+        cabane(M, cx, cy, r.uniform(2.4, 3.6), r.uniform(2.0, 2.8), 0, 2.2, r); ex.append((cx, cy, 2.2))
+        for _ in range(2):
+            x, y = r.uniform(-W / 2 + 1, W / 2 - 1), r.uniform(-D / 2 + 1, D / 2 - 1)
+            if any((x - a) ** 2 + (y - b) ** 2 < (c + 1) ** 2 for a, b, c in ex): continue
+            m.box(x - 0.35, y - 0.25, 0, x + 0.35, y + 0.25, 1.6, 'ville_brique', skip=('bas',)); ex.append((x, y, 0.6))
+        prises_toit(M, W, D, 0, r, 2 + W // 8, marge=1.5, exclus=ex)
+    M.haut = 3.0
+    mods.append(M)
+    return mods
+
+# ---------------------------------------------------------------- habitat empilé en conteneurs
+COULEURS_CONT = ['rouge', 'bleu', 'vert', 'jaune', 'blanc', 'orange', 'gris', 'rouille']
+def conteneur(M, x0, y0, z0, L, r, loin, cote_ouvert=-1):
+    """Conteneur de L m (6 ou 12) le long de X, 2,44 m de large (Y), 2,6 m de haut, posé sur cales ; fenêtres
+    découpées côté −Y (cote_ouvert = −1) ou +Y."""
+    m = M.m; w, h = 2.44, 2.6
+    c = r.choice(COULEURS_CONT); mat = 'ville_tole_rouillee' if c == 'rouille' else 'ville_conteneur_' + c
+    x1, y1 = x0 + L, y0 + w
+    Fo = Facade((x0, y0, z0), (1, 0, 0), (0, -1, 0), L) if cote_ouvert < 0 else Facade((x1, y1, z0), (-1, 0, 0), (0, 1, 0), L)
+    if loin:
+        m.box(x0, y0, z0, x1, y1, z0 + h, mat, skip=('bas',))
+        for k in range(int(L // 3)): vitre(m, Fo, k * 3 + 0.8, k * 3 + 2.0, 0.9, 1.9, 0.02, 'ville_fenetre_logement', M.fen)
+        return
+    ops = []
+    for k in range(int(L // 3)):
+        if r.random() < 0.6:
+            u = k * 3 + r.uniform(0.4, 1.2); ops.append((u, u + r.uniform(0.9, 1.4), 0.85, 1.95, 0.05))
+    mur_perce(m, Fo, 0, L, 0, h, ops, mat, pas=6, pasz=6)
+    for o in ops:
+        vitre(m, Fo, o[0], o[1], o[2], o[3], -0.05, 'ville_fenetre_logement', M.fen)
+        if r.random() < 0.4: M.pts.prise('clim', Fo.p(o[1] + 0.45, 1.0, 0.0), Fo.n)
+        elif r.random() < 0.25: M.pts.prise('linge', Fo.p((o[0] + o[1]) / 2, 2.2, 0.3), Fo.n, l=1.2)
+    skip = ('bas', '-y') if cote_ouvert < 0 else ('bas', '+y')
+    m.box(x0, y0, z0, x1, y1, z0 + h, mat, skip=skip)
+    bande(m, [V3((x1 + 0.005, y0, z0)), V3((x1 + 0.005, y1, z0)), V3((x1 + 0.005, y1, z0 + h)), V3((x1 + 0.005, y0, z0 + h))], 6, longueur=w)
+    for (x, y) in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
+        m.box(x - 0.08, y - 0.08, z0 - 0.3, x + 0.08, y + 0.08, z0 + h + 0.02, 'ville_metal_sombre', skip=('bas',))
+
+@style(id='conteneurs', nom='Habitat empilé en conteneurs', quartier='bas', etage=2.9, rdc=4.0,
+       emprises=[(12, 8), (16, 12), (20, 12)], etages=(2, 10), fenetres='ville_fenetre_logement',
+       teintes=['#ffffff', '#f0e8e0', '#e0e8f0'], enseignes=0.9)
+def conteneurs(W, D, loin, seed):
+    H, HR = 2.9, 4.0; mods = []
+    M = Module('rdc', HR); r = random.Random(seed); m = M.m
+    rdc_boutiques(M, W, D, HR, r, loin, murs=['ville_beton_sale', 'ville_tole_ondulee', 'ville_metal_peint'], baie=4.0, dalle_mat='ville_beton_sale', debord=0.2, z1=HR - 0.3)
+    mods.append(M)
+    gal = 1.4    # coursive côté +Y
+    nrows = max(1, int((D - gal) // 2.44))
+    for var in ('a', 'b', 'c'):
+        M = Module('etage', H, var); r = random.Random(seed * 13 + ord(var)); m = M.m
+        y = -D / 2
+        for row in range(nrows):
+            x = -W / 2 + (0 if loin else r.uniform(-0.8, 0.6))
+            while x < W / 2 - 3:
+                L = 12.0 if (W / 2 - x >= 12 and r.random() < 0.6) else 6.0
+                if x + L > W / 2 + 1.0: break
+                if r.random() < 0.12 and not loin:   # emplacement vide : terrasse de caillebotis
+                    m.quad(V3((x, y, 0.3)), V3((x + L, y, 0.3)), V3((x + L, y + 2.44, 0.3)), V3((x, y + 2.44, 0.3)), 'ville_caillebotis', [(x, y), (x + L, y), (x + L, y + 2.44), (x, y + 2.44)])
+                else:
+                    conteneur(M, x, y, 0.3, L, r, loin, cote_ouvert=-1 if row == 0 else 1)
+                x += L + (0 if loin else r.choice([0, 0, 0.2, 0.5]))
+            y += 2.44
+        # coursive : caillebotis, garde-corps, volée vers l'étage du dessus
+        yg = D / 2 - gal
+        y0 = -D / 2 + nrows * 2.44
+        if y0 < yg - 0.05: m.quad(V3((-W / 2, y0, 0.3)), V3((W / 2, y0, 0.3)), V3((W / 2, yg, 0.3)), V3((-W / 2, yg, 0.3)), 'ville_bitume')
+        m.quad(V3((-W / 2, yg, 0.3)), V3((W / 2, yg, 0.3)), V3((W / 2, D / 2, 0.3)), V3((-W / 2, D / 2, 0.3)), 'ville_caillebotis', [(-W / 2, yg), (W / 2, yg), (W / 2, D / 2), (-W / 2, D / 2)])
+        m.quad(V3((-W / 2, D / 2, 0.29)), V3((W / 2, D / 2, 0.29)), V3((W / 2, yg, 0.29)), V3((-W / 2, yg, 0.29)), 'ville_caillebotis', [(-W / 2, D / 2), (W / 2, D / 2), (W / 2, yg), (-W / 2, yg)])
+        Fg = facades(W, D)[2]
+        if not loin:
+            m.quad(Fg.p(0, 0.3, 0), Fg.p(Fg.L, 0.3, 0), Fg.p(Fg.L, 1.35, 0), Fg.p(0, 1.35, 0), 'ville_garde_corps', [(0, 0), (Fg.L, 0), (Fg.L, 1), (0, 1)])
+            sx = W / 2 - 1.0 if var != 'b' else -W / 2 + 4.5
+            m.quad(V3((sx - 3.4, D / 2 - 1.1, 0.3)), V3((sx, D / 2 - 1.1, 0.3 + H)), V3((sx, D / 2 - 0.15, 0.3 + H)), V3((sx - 3.4, D / 2 - 0.15, 0.3)), 'ville_caillebotis', [(0, 0), (4.5, 0), (4.5, 1), (0, 1)])
+            m.quad(V3((sx - 3.4, D / 2 - 0.15, 0.3)), V3((sx, D / 2 - 0.15, 0.3 + H)), V3((sx, D / 2 - 1.1, 0.3 + H)), V3((sx - 3.4, D / 2 - 1.1, 0.3)), 'ville_caillebotis', [(0, 1), (4.5, 1), (4.5, 0), (0, 0)])
+            nk = max(1, int(W // 4))
+            for k in range(nk + 1):
+                x = -W / 2 + k * W / nk
+                m.box(x - 0.07, D / 2 - 0.14, 0.0, x + 0.07, D / 2, 0.3, 'ville_metal_sombre')
+            M.pts.prise('tuyau', V3((-W / 2 + 0.2, -D / 2, 0)), (0, -1, 0))
+        for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, 0.3, 0), F.n)
+        mods.append(M)
+    M = Module('toit', 0.0); r = random.Random(seed + 21); m = M.m
+    if not loin:
+        for _ in range(r.randint(1, 2)):   # abris de bâche sur poteaux
+            cx, cy = r.uniform(-W / 2 + 2.5, W / 2 - 2.5), r.uniform(-D / 2 + 2, D / 2 - 2)
+            sx, sy = r.uniform(3, 5), r.uniform(2.4, 3.2)
+            for (x, y) in ((cx - sx / 2, cy - sy / 2), (cx + sx / 2, cy - sy / 2), (cx - sx / 2, cy + sy / 2), (cx + sx / 2, cy + sy / 2)):
+                m.box(x - 0.04, y - 0.04, 0, x + 0.04, y + 0.04, 2.3 if y < cy else 2.0, 'ville_metal_rouille', skip=('bas',))
+            pts = [V3((cx - sx / 2 - 0.3, cy - sy / 2 - 0.3, 2.35)), V3((cx + sx / 2 + 0.3, cy - sy / 2 - 0.3, 2.35)), V3((cx + sx / 2 + 0.3, cy + sy / 2 + 0.3, 1.95)), V3((cx - sx / 2 - 0.3, cy + sy / 2 + 0.3, 1.95))]
+            m.quad(*pts, 'ville_bache'); m.quad(*reversed(pts), 'ville_bache')
+        prises_toit(M, W, D, 0, r, 2, marge=1.5)
+    else:
+        m.quad(V3((-0.1, -0.1, 0)), V3((0.1, -0.1, 0)), V3((0.1, 0.1, 0)), V3((-0.1, 0.1, 0)), 'ville_bitume')
+    M.haut = 2.4
+    mods.append(M)
+    return mods
+
+# ---------------------------------------------------------------- halle de marché couverte
+@style(id='marche', nom='Halle de marché couverte', quartier='bas', etage=4.5, rdc=5.5,
+       emprises=[(24, 16), (32, 20), (40, 24)], etages=(0, 1), fenetres='ville_fenetre_divers',
+       teintes=['#e0dcd0', '#c8d0c8', '#d8c8b0', '#c0ccd8'], enseignes=1.5)
+def marche(W, D, loin, seed):
+    H, HR = 4.5, 5.5; mods = []
+    M = Module('rdc', HR); r = random.Random(seed); m = M.m
+    dalle(m, W, D, HR - 0.45, HR, 'ville_metal_peint', debord=0.4)
+    for F in facades(W, D):
+        n = max(1, int(round(F.L / 4))); b = F.L / n
+        for i in range(n + 1):
+            boite_facade(m, F, i * b - 0.15, i * b + 0.15, 0, HR - 0.45, -0.3, 0.0, 'ville_metal_peint', skip=('bas', 'haut'))
+        if loin:
+            m.quad(F.p(0, 0, -3), F.p(F.L, 0, -3), F.p(F.L, HR - 0.45, -3), F.p(0, HR - 0.45, -3), 'ville_fenetre_divers', M.fen.uv())
+            continue
+        bande(m, [F.p(-0.4, HR - 0.45, 0.405), F.p(F.L + 0.4, HR - 0.45, 0.405), F.p(F.L + 0.4, HR, 0.405), F.p(-0.4, HR, 0.405)], 1)
+        for i in range(n):   # étals : comptoir, fond, bâche inclinée, caisses
+            u0, u1 = i * b + 0.25, (i + 1) * b - 0.25
+            kind = r.choice(['etal', 'etal', 'etal', 'grille', 'vide'])
+            if kind == 'vide': continue
+            if kind == 'grille':
+                mur_perce(m, F, u0, u1, 0, HR - 0.45, [(u0 + 0.2, u1 - 0.2, 0, 3.2, 0.05)], 'ville_tole_nervuree', d=-0.3, pas=4, pasz=4)
+                grille_plane(m, F, u0 + 0.2, u1 - 0.2, 0, 3.2, -0.32, 'ville_grillage')
+                vitre(m, F, u0 + 0.2, u1 - 0.2, 0, 3.2, -1.5, 'ville_fenetre_divers', M.fen)
+                continue
+            boite_facade(m, F, u0, u1, 0, 0.95, -1.6, -0.6, r.choice(['ville_bois', 'ville_metal_peint', 'ville_tole_ondulee']), skip=('bas',))
+            m.quad(F.p(u0, 0, -3.4), F.p(u1, 0, -3.4), F.p(u1, 3.2, -3.4), F.p(u0, 3.2, -3.4), 'ville_fenetre_divers', M.fen.uv())
+            for k in range(r.randint(2, 5)):   # caisses et cageots
+                a = r.uniform(u0, u1 - 0.6); bw = r.uniform(0.4, 0.7)
+                boite_facade(m, F, a, a + bw, 0.95, 0.95 + r.uniform(0.2, 0.45), -1.5, -1.5 + bw * 0.8, 'ville_bois', skip=('bas',))
+            pa, pb = F.p(u0, 3.3, -0.4), F.p(u1, 3.3, -0.4)
+            m.quad(pa, pb, F.p(u1, 2.6, 1.3), F.p(u0, 2.6, 1.3), 'ville_bache', [(0, 0), (u1 - u0, 0), (u1 - u0, 1.8), (0, 1.8)])
+            m.quad(F.p(u0, 2.6, 1.3), F.p(u1, 2.6, 1.3), pb, pa, 'ville_bache', [(0, 1.8), (u1 - u0, 1.8), (u1 - u0, 0), (0, 0)])
+            ligne(m, F.p(u0 + 0.3, 3.25, -1.0), F.p(u1 - 0.3, 3.25, -1.0), 0.05, r.choice(['ville_neon_blanc', 'ville_neon_blanc', 'ville_neon_ambre', 'ville_neon_vert']))
+            M.pts.prise('enseigne_h', F.p((u0 + u1) / 2, 3.75, 0.0), F.n, l=u1 - u0 - 0.2, h=0.8)
+        M.pts.prise('enseigne_v', F.p(0.4, HR + 0.2, 0.45), F.n, h=5)
+        M.pts.ancre(F.p(F.L / 2, HR - 0.45, 0.4), F.n)
+    m.quad(V3((-W / 2 + 0.3, -D / 2 + 0.3, 0.02)), V3((W / 2 - 0.3, -D / 2 + 0.3, 0.02)), V3((W / 2 - 0.3, D / 2 - 0.3, 0.02)), V3((-W / 2 + 0.3, D / 2 - 0.3, 0.02)), 'ville_beton_sale')
+    mods.append(M)
+    M = Module('etage', H, 'a'); r = random.Random(seed + 1); m = M.m
+    for F in facades(W, D):
+        n = max(1, int(round(F.L / 4))); b = F.L / n
+        mur_perce(m, F, 0, F.L, 0, H, [(i * b + 0.3, (i + 1) * b - 0.3, 2.2, 3.8, 0.08) for i in range(n)], 'ville_tole_nervuree', pas=4, pasz=H)
+        for i in range(n): vitre(m, F, i * b + 0.3, (i + 1) * b - 0.3, 2.2, 3.8, -0.08, 'ville_fenetre_divers', M.fen)
+        if not loin:
+            for i in range(n + 1): boite_facade(m, F, i * b - 0.12, i * b + 0.12, 0, H, 0, 0.15, 'ville_metal_peint', skip=('bas', 'haut'))
+            M.pts.prise('enseigne_g', F.p(F.L / 2, 0.4, 0.15), F.n, l=F.L * 0.6, h=1.7)
+        M.pts.ancre(F.p(F.L / 2, 0, 0.15), F.n)
+    mods.append(M)
+    # ---- grande toiture à deux pans, lanterneau vitré
+    M = Module('toit', 0.0); r = random.Random(seed + 2); m = M.m
+    w, d, hp, o = W / 2, D / 2, min(4.0, D * 0.2), 0.9
+    hl = 1.4; lw = min(2.5, d * 0.3); zl = hp * (1 - lw / d)
+    for sgn in (-1, 1):
+        a = V3((-w - o, sgn * (d + o), -0.25)); b = V3((w + o, sgn * (d + o), -0.25)); c = V3((w + o, sgn * lw, zl)); e = V3((-w - o, sgn * lw, zl))
+        if sgn < 0: m.quad(a, b, c, e, 'ville_tole_ondulee'); m.quad(e, c, b, a, 'ville_tole_rouillee')
+        else: m.quad(b, a, e, c, 'ville_tole_ondulee'); m.quad(c, e, a, b, 'ville_tole_rouillee')
+        Fl = Facade((-w, sgn * lw, zl), (1, 0, 0), (0, sgn, 0), 2 * w) if sgn < 0 else Facade((w, sgn * lw, zl), (-1, 0, 0), (0, sgn, 0), 2 * w)
+        nn = max(1, int(2 * w // 2))
+        for k in range(nn): vitre(m, Fl, k * 2 * w / nn + 0.05, (k + 1) * 2 * w / nn - 0.05, 0, hl, 0, 'ville_fenetre_divers', M.fen)
+        if sgn < 0: m.quad(V3((-w - 0.3, -(lw + 0.4), zl + hl)), V3((w + 0.3, -(lw + 0.4), zl + hl)), V3((w + 0.3, 0, zl + hl + 0.6)), V3((-w - 0.3, 0, zl + hl + 0.6)), 'ville_tole_ondulee')
+        else: m.quad(V3((w + 0.3, lw + 0.4, zl + hl)), V3((-w - 0.3, lw + 0.4, zl + hl)), V3((-w - 0.3, 0, zl + hl + 0.6)), V3((w + 0.3, 0, zl + hl + 0.6)), 'ville_tole_ondulee')
+    for sx in (-1, 1):   # pignons
+        x = sx * w
+        for pts in ([V3((x, -d, -0.25)), V3((x, d, -0.25)), V3((x, lw, zl)), V3((x, -lw, zl))],
+                    [V3((x, -lw, zl)), V3((x, lw, zl)), V3((x, lw, zl + hl)), V3((x, -lw, zl + hl))],
+                    [V3((x, -lw - 0.4, zl + hl)), V3((x, lw + 0.4, zl + hl)), V3((x, 0, zl + hl + 0.6))]):
+            m.face(pts if sx > 0 else list(reversed(pts)), 'ville_tole_nervuree')
+    if not loin:
+        for F in facades(W, D)[0:3:2]:
+            M.pts.prise('enseigne_g', F.p(F.L / 2, 0.3, 0.6), F.n, l=F.L * 0.45, h=min(3.0, hp))
+    M.haut = zl + hl + 0.6
+    mods.append(M)
+    return mods
+
+# ---------------------------------------------------------------- atelier industriel
+@style(id='atelier', nom='Atelier industriel', quartier='bas', etage=5.0, rdc=6.0,
+       emprises=[(20, 16), (28, 20), (36, 24)], etages=(0, 2), fenetres='ville_fenetre_divers',
+       teintes=['#d8d4cc', '#c8ccc0', '#c8b8a8', '#b8c4cc'], enseignes=0.7)
+def atelier(W, D, loin, seed):
+    H, HR = 5.0, 6.0; mods = []
+    M = Module('rdc', HR); r = random.Random(seed); m = M.m
+    for fi, F in enumerate(facades(W, D)):
+        n = max(1, int(round(F.L / 4))); b = F.L / n
+        portes = set(r.sample(range(n), min(n, 1 + (fi % 2 == 0) + (n > 6)))) if not loin else set()
+        ops = []
+        for i in range(n):
+            if i in portes: ops.append((i * b + 0.2, (i + 1) * b - 0.2, 0, 4.4, 0.25))
+            else: ops.append((i * b + 0.5, (i + 1) * b - 0.5, 3.6, 5.2, 0.15))
+        mur_perce(m, F, 0, F.L, 1.3, HR, [(o[0], o[1], max(o[2], 1.3), o[3], o[4]) for o in ops], 'ville_tole_nervuree', pas=4, pasz=6)
+        mur_perce(m, F, 0, F.L, 0, 1.3, [(o[0], o[1], 0, 1.3, o[4]) for o in ops if o[2] == 0], 'ville_brique', pas=4, pasz=2)
+        for i, o in enumerate(ops):
+            if i in portes:
+                dz = r.uniform(0.6, 4.4)
+                vitre(m, F, o[0], o[1], 0, 4.4, -0.6, 'ville_fenetre_divers', M.fen)
+                m.quad(F.p(o[0], 4.4 - dz, -0.2), F.p(o[1], 4.4 - dz, -0.2), F.p(o[1], 4.4, -0.2), F.p(o[0], 4.4, -0.2), 'ville_rideau', [(0, 0), (o[1] - o[0], 0), (o[1] - o[0], dz), (0, dz)])
+                bande(m, [F.p(o[0] - 0.2, 4.4, 0.02), F.p(o[1] + 0.2, 4.4, 0.02), F.p(o[1] + 0.2, 4.8, 0.02), F.p(o[0] - 0.2, 4.8, 0.02)], 2, longueur=o[1] - o[0] + 0.4)
+                M.pts.prise('enseigne_h', F.p((o[0] + o[1]) / 2, 5.3, 0.05), F.n, l=o[1] - o[0], h=0.8)
+            else:
+                vitre(m, F, o[0], o[1], o[2], o[3], -0.15, 'ville_fenetre_divers', M.fen)
+                if not loin and r.random() < 0.4: M.pts.prise('clim', F.p((o[0] + o[1]) / 2, 2.2, 0.0), F.n)
+        if not loin:
+            for i in range(n + 1): boite_facade(m, F, i * b - 0.25, i * b + 0.25, 0, HR, 0, 0.25, 'ville_brique', skip=('bas', 'haut'))
+            boite_facade(m, F, -0.1, F.L + 0.1, 1.2, 1.35, 0, 0.12, 'ville_beton_clair', skip=())
+            m.tube([F.p(0.3, 2.9, 0.45), F.p(F.L - 0.3, 2.9, 0.45)], 0.16, r.choice(['ville_metal_rouille', 'ville_metal_peint']), n=6)
+            if fi % 2: m.tube([F.p(0.3, 3.25, 0.4), F.p(F.L - 0.3, 3.25, 0.4)], 0.1, 'ville_metal_peint', n=6)
+            M.pts.prise('tuyau', F.p(1.0, 0, 0.25), F.n)
+        M.pts.ancre(F.p(F.L / 2, HR - 0.5, 0.25), F.n)
+    dalle(m, W, D, HR - 0.25, HR, 'ville_beton_sale', debord=0.1)
+    m.quad(V3((-W / 2, -D / 2, 0.02)), V3((W / 2, -D / 2, 0.02)), V3((W / 2, D / 2, 0.02)), V3((-W / 2, D / 2, 0.02)), 'ville_beton_sale')
+    mods.append(M)
+    M = Module('etage', H, 'a'); r = random.Random(seed + 1); m = M.m
+    for F in facades(W, D):
+        n = max(1, int(round(F.L / 4))); b = F.L / n
+        ops = [(i * b + 0.3, (i + 1) * b - 0.3, 1.6, 3.6, 0.1) for i in range(n)]
+        mur_perce(m, F, 0, F.L, 0, H, ops, r.choice(['ville_tole_nervuree', 'ville_tole_ondulee']), pas=4, pasz=H)
+        for o in ops: vitre(m, F, o[0], o[1], o[2], o[3], -0.1, 'ville_fenetre_divers', M.fen)
+        if not loin:
+            for i in range(n + 1): boite_facade(m, F, i * b - 0.15, i * b + 0.15, 0, H, 0, 0.2, 'ville_metal_peint', skip=('bas', 'haut'))
+            M.pts.prise('enseigne_g', F.p(F.L / 2, 3.8, 0.2), F.n, l=F.L * 0.5, h=1.1)
+        M.pts.ancre(F.p(F.L / 2, 0, 0.2), F.n)
+    mods.append(M)
+    # ---- toit en sheds (dents de scie vitrées), cheminées
+    M = Module('toit', 0.0); r = random.Random(seed + 2); m = M.m
+    n = max(2, int(W // 6)); sw = W / n; hs = 2.4
+    for k in range(n):
+        x0, x1 = -W / 2 + k * sw, -W / 2 + (k + 1) * sw
+        m.quad(V3((x0, -D / 2, 0)), V3((x1, -D / 2, hs)), V3((x1, D / 2, hs)), V3((x0, D / 2, 0)), 'ville_tole_nervuree')
+        F = Facade((x1, D / 2, 0), (0, -1, 0), (1, 0, 0), D)
+        nn = max(1, int(D // 2.5))
+        for j in range(nn): vitre(m, F, j * D / nn + 0.08, (j + 1) * D / nn - 0.08, 0.2, hs - 0.1, 0, 'ville_fenetre_divers', M.fen)
+        m.quad(F.p(0, 0, 0), F.p(D, 0, 0), F.p(D, 0.2, 0), F.p(0, 0.2, 0), 'ville_metal_peint')
+        for y in (-D / 2, D / 2):
+            pts = [V3((x0, y, 0)), V3((x1, y, 0)), V3((x1, y, hs))]
+            m.face(pts if y < 0 else list(reversed(pts)), 'ville_tole_nervuree')
+    if not loin:
+        for _ in range(r.randint(1, 3)):
+            x, y = r.uniform(-W / 2 + 2, W / 2 - 2), r.uniform(-D / 2 + 2, D / 2 - 2); hc = r.uniform(9, 18); rc = r.uniform(0.5, 0.9)
+            mat = r.choice(['ville_brique', 'ville_metal_rouille', 'ville_metal_peint'])
+            m.cyl((x, y, 0), rc, hc, mat, n=10, caps=False, r2=rc * 0.85)
+            m.cyl((x, y, hc - 0.6), rc * 0.95, 0.5, 'ville_metal_sombre', n=10, caps=False)
+            m.cyl((x, y, hc * 0.35), rc * 1.05, 0.4, 'ville_bandes', n=10, caps=False)
+        prises_toit(M, W, D, hs, r, 2, marge=2.0)
+    M.haut = hs + 0.2
+    mods.append(M)
+    return mods
+
+# ---------------------------------------------------------------- pagode-néon
+NEONS_PAGODE = ['ville_neon_rose', 'ville_neon_cyan', 'ville_neon_ambre', 'ville_neon_violet', 'ville_neon_rouge']
+def avant_toit(M, W, D, z, saillie, chute, neon, toitm, loin):
+    """Jupe de toit inclinée autour d'un étage, coins relevés, néon le long de la rive."""
+    m = M.m
+    for F in facades(W, D):
+        a, b = F.p(0, z, 0), F.p(F.L, z, 0)
+        c2, e2 = F.p(F.L, z - chute, saillie), F.p(0, z - chute, saillie)
+        c, e = c2 + F.t * saillie + UP * 0.35, e2 - F.t * saillie + UP * 0.35
+        m.face([e2, c2, b, a], toitm); m.face([a, b, c2, e2], 'ville_bois_laque')
+        m.face([e2, e, a], toitm); m.face([b, c, c2], toitm)
+        m.face([a, e, e2], 'ville_bois_laque'); m.face([c2, c, b], 'ville_bois_laque')
+        if not loin:
+            ligne(m, e2 + F.n * 0.03, c2 + F.n * 0.03, 0.07, neon)
+            m.tube([c2 + F.n * 0.03, c + F.n * 0.03], 0.04, neon, n=4); m.tube([e2 + F.n * 0.03, e + F.n * 0.03], 0.04, neon, n=4)
+
+@style(id='pagode', nom='Pagode-néon', quartier='tous', etage=4.0, rdc=5.0,
+       emprises=[(12, 12), (16, 16), (20, 20)], etages=(3, 9), fenetres='ville_fenetre_divers',
+       teintes=['#e8d8c0', '#d8c8b0', '#e0ccc0', '#d0d8c8'], enseignes=1.6)
+def pagode(W, D, loin, seed):
+    H, HR = 4.0, 5.0; mods = []
+    toitm = 'ville_toit_laque_vert' if seed % 2 else 'ville_toit_laque_rouge'
+    M = Module('rdc', HR); r = random.Random(seed); m = M.m
+    Wi, Di = W - 2.0, D - 2.0
+    for F in facades(Wi, Di):
+        n = max(1, int(round(F.L / 3))); b = F.L / n
+        if loin:
+            m.quad(F.p(0, 0, 0), F.p(F.L, 0, 0), F.p(F.L, HR, 0), F.p(0, HR, 0), 'ville_enduit')
+            for i in range(n): vitre(m, F, i * b + 0.4, (i + 1) * b - 0.4, 0.3, 3.0, 0.02, 'ville_fenetre_divers', M.fen)
+            continue
+        for i in range(n):
+            boutique(M, F, i * b, (i + 1) * b, r, mur='ville_enduit', z1=HR, haut=3.0, kinds=['vitrine', 'vitrine', 'rideau', 'porte'], ens_d=1.0)
+    for F in facades(W, D):   # colonnes laquées
+        n = max(1, int(round(F.L / 4)))
+        if not loin:
+            for i in range(n + 1):
+                u = min(max(i * F.L / n, 0.25), F.L - 0.25)
+                boite_facade(m, F, u - 0.25, u + 0.25, 0, HR, -0.75, -0.25, 'ville_bois_laque', skip=('bas',))
+        M.pts.prise('enseigne_v', F.p(0.6, HR, 0.0), F.n, h=7)
+        M.pts.ancre(F.p(F.L / 2, HR - 0.3, 0.0), F.n)
+    dalle(m, W, D, HR - 0.3, HR, 'ville_bois_laque', debord=-0.1)
+    avant_toit(M, W, D, HR - 0.3, 1.4, 0.7, NEONS_PAGODE[seed % 5], toitm, loin)
+    mods.append(M)
+    for var in ('a', 'b'):
+        M = Module('etage', H, var); r = random.Random(seed * 17 + ord(var)); m = M.m
+        neon = NEONS_PAGODE[(seed + ord(var)) % 5]
+        for F in facades(Wi, Di):
+            n = max(1, int(round(F.L / 2.6))); b = F.L / n
+            ops = [(i * b + 0.45, (i + 1) * b - 0.45, 1.0, 3.0, 0.2) for i in range(n)]
+            mur_perce(m, F, 0, F.L, 0, H, ops, 'ville_enduit', pas=3 if not loin else 8, pasz=H)
+            for o in ops:
+                vitre(m, F, o[0], o[1], o[2], o[3], -0.2, 'ville_fenetre_divers' if var == 'a' else 'ville_fenetre_logement', M.fen)
+                if not loin:
+                    for k in range(1, 4):   # croisillons
+                        uu = o[0] + (o[1] - o[0]) * k / 4
+                        boite_facade(m, F, uu - 0.025, uu + 0.025, o[2], o[3], -0.2, -0.12, 'ville_bois_laque', skip=('bas', 'haut'))
+            if not loin and var == 'b':   # balcon de bois tout autour
+                m.quad(F.p(0, 0.15, 0), F.p(F.L, 0.15, 0), F.p(F.L, 0.15, 0.9), F.p(0, 0.15, 0.9), 'ville_bois')
+                m.quad(F.p(0, 0.15, 0.9), F.p(F.L, 0.15, 0.9), F.p(F.L, 1.1, 0.9), F.p(0, 1.1, 0.9), 'ville_garde_corps', [(0, 0), (F.L, 0), (F.L, 1), (0, 1)])
+            if not loin: M.pts.prise('enseigne_v', F.p(0.4, 0.6, 1.0), F.n, h=H * 2)
+        for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, 0, -0.9), F.n)
+        for F in facades(Wi, Di):
+            boite_facade(m, F, -0.2, 0.2, 0, H, -0.2, 0.2, 'ville_bois_laque', skip=('bas', 'haut'))
+        dalle(m, Wi, Di, H - 0.3, H, 'ville_bois_laque', debord=0.2)
+        avant_toit(M, Wi + 0.4, Di + 0.4, H - 0.3, 1.3, 0.7, neon, toitm, loin)
+        mods.append(M)
+    # ---- toit en pavillon, épi et anneaux de néon
+    M = Module('toit', 0.0); r = random.Random(seed + 4); m = M.m
+    w, d, hp = Wi / 2 + 0.8, Di / 2 + 0.8, min(Wi, Di) * 0.45
+    apex = V3((0, 0, hp)); base = [V3((-w, -d, 0)), V3((w, -d, 0)), V3((w, d, 0)), V3((-w, d, 0))]
+    for i in range(4): m.face([base[i], base[(i + 1) % 4], apex], toitm)
+    m.face(list(reversed(base)), 'ville_bois_laque')
+    if not loin:
+        m.cyl((0, 0, hp - 0.3), 0.18, 5.5, 'ville_metal_peint', n=6, r2=0.05)
+        for k in range(3): m.cyl((0, 0, hp + 0.8 + k * 1.2), 0.5 - k * 0.12, 0.12, NEONS_PAGODE[(seed + k) % 5], n=8)
+    M.haut = hp + 6
+    mods.append(M)
+    return mods
+
+
 def _fbox(F, u0, u1, z0, z1, d0, d1):
     """Pavé aligné sur une façade (u, z, d) → coordonnées min/max Blender (les façades sont alignées sur X ou Y)."""
     ps = [F.p(u, z, d) for u in (u0, u1) for z in (z0, z1) for d in (d0, d1)]
@@ -304,7 +956,7 @@ def generer(sid):
     return entry
 
 if __name__ == '__main__':
-    scene, dev = atelier.scene_vide()
+    scene, dev = ATL.scene_vide()
     os.makedirs(OUT, exist_ok=True)
     cat = json.load(open(CAT, encoding='utf-8')) if os.path.exists(CAT) else {'version': 1, 'styles': []}
     T = {}

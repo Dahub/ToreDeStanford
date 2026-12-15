@@ -589,9 +589,16 @@ MATERIAUX = {
     'ville_fenetre_divers':   dict(carte='fenetres', echelle=1.0, rangs=[3, 1], emission='fenetre', rugo=0.12, metal=0.1, allumees=0.6),
     'ville_fenetre_mixte':    dict(carte='fenetres', echelle=1.0, rangs=[0, 4], emission='fenetre', rugo=0.12, metal=0.1, allumees=0.55),
 }
+for k, c in {'rouge': '#9a3a2a', 'bleu': '#2f5878', 'vert': '#456a42', 'jaune': '#c09a30', 'blanc': '#d0ccc0', 'orange': '#b8602c', 'gris': '#7a7e80'}.items():
+    MATERIAUX['ville_conteneur_' + k] = P('conteneur', 1.94, rugo=1.0, metal=0.4, teinte=0.12, couleur=c)
+MATERIAUX['ville_toit_laque_rouge'] = P('tole_nervuree', 2.0, rugo=0.8, metal=0.3, teinte=0.1, couleur='#8a2a20')
+MATERIAUX['ville_toit_laque_vert'] = P('tole_nervuree', 2.0, rugo=0.8, metal=0.3, teinte=0.1, couleur='#2e5a48')
+MATERIAUX['ville_bois_laque'] = P('bois', 2.0, rugo=0.7, teinte=0.1, couleur='#a0402e')
 NEONS = {'rose': '#ff2d8a', 'cyan': '#18e0ff', 'ambre': '#ffaa22', 'vert': '#36ff7a', 'violet': '#9a4dff', 'rouge': '#ff2a2a',
          'blanc': '#f4f0ff', 'bleu': '#2a6bff', 'jaune': '#ffe83a'}
 for k, c in NEONS.items(): MATERIAUX['ville_neon_' + k] = dict(couleur=c, emission='neon', rugo=0.4, metal=0.0, teinte=0.0)
+MATERIAUX['ville_neon_affiche'] = dict(carte='affiches', echelle=1.0, emission='affiche', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.45)   # réclames (atlas rendu par ville_rajouts.py)
+MATERIAUX['ville_neon_panneau'] = dict(couleur='#f2ece0', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.32)   # caissons lumineux (grandes surfaces)   # réclames (atlas rendu par ville_rajouts.py)
 
 if __name__ == '__main__':
     t0 = time.time()

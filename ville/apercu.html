@@ -68,12 +68,12 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.
 composer.addPass(bloom); composer.addPass(new OutputPass());
 
 // ---- lumière : jour gris et diffus (la ville sous la coque), nuit sombre et bleutée
-const soleil = new THREE.DirectionalLight(0xfff2e0, 4.2);
-soleil.position.set(-120, 260, 90); soleil.castShadow = true;
+const soleil = new THREE.DirectionalLight(0xfff2e0, 5.0);
+soleil.position.set(-90, 300, 60); soleil.castShadow = true;
 soleil.shadow.mapSize.set(4096, 4096); Object.assign(soleil.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 10, far: 900 });
 soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.6;
 scene.add(soleil, soleil.target);
-const ciel = new THREE.HemisphereLight(0xc8d4e0, 0x6a6660, 1.6); scene.add(ciel);
+const ciel = new THREE.HemisphereLight(0xc8d4e0, 0x7a7670, 2.4); scene.add(ciel);
 const fond = { jour: new THREE.Color(0x9aa7b2), nuit: new THREE.Color(0x05070c) };
 scene.fog = new THREE.Fog(0x9aa7b2, 300, 2400);
 
@@ -131,11 +131,16 @@ const VUES = {
 function vue(nom) {
   etat.vue = nom; const [p, t] = VUES[nom]; cam.position.set(...p); controls.target.set(...t); controls.update(); boutons();
 }
+// regarder le bâtiment i depuis la rue, à d mètres de sa façade, œil à h m (dx : décalage le long de la rue)
+function voir(i, d = 10, h = 1.7, dx = 0, cible = 6) {
+  const b = bats[i], D = b.emprise[1], sens = Math.sign(b.y) || 1, zf = b.y - sens * D / 2;
+  cam.position.set(b.s + dx, h, zf - sens * d); controls.target.set(b.s, cible, zf); controls.update(); etat.vue = 'bat'; boutons();
+}
 function setNuit(k) {
   etat.nuit = k; kit.nuit.value = k;
   scene.background = fond.jour.clone().lerp(fond.nuit, Math.min(1, k * 1.15)); scene.fog.color.copy(scene.background);
-  soleil.intensity = 4.2 * (1 - k) + 0.04; ciel.intensity = 1.6 * (1 - k) + 0.12 * k; ciel.color.set(0xc8d4e0).lerp(new THREE.Color(0x3a4a78), k);
-  scene.environmentIntensity = 0.5 * (1 - k) + 0.06 * k;
+  soleil.intensity = 5.0 * (1 - k) + 0.04; ciel.intensity = 2.4 * (1 - k) + 0.14 * k; ciel.color.set(0xc8d4e0).lerp(new THREE.Color(0x3a4a78), k);
+  scene.environmentIntensity = 0.9 * (1 - k) + 0.06 * k;
   bloom.threshold = 2.6 * (1 - k) + 1.7 * k; bloom.strength = 0.55 + 0.2 * k;
   document.getElementById('nuit').value = k; boutons();
 }
@@ -152,7 +157,7 @@ document.getElementById('nuit').oninput = (e) => setNuit(Number(e.target.value))
 document.getElementById('ancres').onchange = (e) => ancresG.visible = e.target.checked;
 addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 
-setNuit(etat.nuit); vue(etat.vue); lod(etat.lod);
+setNuit(etat.nuit); if (Q.has('bat')) voir(Number(Q.get('bat')), Number(Q.get('d') ?? 10)); else vue(etat.vue); lod(etat.lod);
 chargement.remove(); document.getElementById('panneau').hidden = false;
 
 // ---- statistiques
@@ -171,12 +176,13 @@ function majStats() {
     `image       ${info.calls} appels, ${(info.triangles / 1e6).toFixed(2)} M tris\n` +
     `fps         ${fps}`;
 }
-window.apercu = { kit, v, bats, setNuit, vue, lod, renderer, scene, cam, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
+window.apercu = { kit, v, bats, setNuit, vue, voir, lod, renderer, scene, cam, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
 
+renderer.info.autoReset = false;
 renderer.setAnimationLoop(() => {
-  controls.update();
+  renderer.info.reset(); controls.update();
   if (etat.lod === 'auto') v.distance(cam.position, 180);
-  soleil.target.position.copy(controls.target); soleil.position.copy(controls.target).add(new THREE.Vector3(-120, 260, 90));
+  soleil.target.position.copy(controls.target); soleil.position.copy(controls.target).add(new THREE.Vector3(-90, 300, 60));
   composer.render();
   n++; const t = performance.now(); if (t - tf > 1000) { fps = Math.round(n * 1000 / (t - tf)); n = 0; tf = t; majStats(); }
 });

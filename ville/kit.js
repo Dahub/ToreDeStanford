@@ -43,22 +43,23 @@ const hashP = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 3
 const GLSL_HASH = `float kitH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`;
 
 function creerMateriau(nom, def, K) {
-  const em = def.emission, fen = em === 'fenetre', neon = em === 'neon', vitre = !!def.vitre, cut = def.decoupe;
+  const em = def.emission, fen = em === 'fenetre', aff = em === 'affiche', neon = em === 'neon' || aff, vitre = !!def.vitre, cut = def.decoupe;
   const m = new THREE.MeshStandardMaterial({ roughness: def.rugo ?? 0.9, metalness: def.metal ?? 0 });
   m.name = nom;
   if (def.couleur) m.color.set(def.couleur);
-  if (def.carte) {
+  if (aff) { m.emissiveMap = K.texture(def.carte + '_c', true, 1); m.emissive.set(0xffffff); m.color.set(0x0c0c0e); }
+  else if (def.carte) {
     m.map = K.texture(def.carte + '_c', true, fen || def.bandes ? 1 : def.echelle);
     if (!fen) { m.normalMap = K.texture(def.carte + '_n', false, def.bandes ? 1 : def.echelle); m.normalScale.set(def.normale ?? 1, def.normale ?? 1); }
   }
   if (cut) { m.alphaTest = cut; m.side = THREE.DoubleSide; }
-  if (neon) { m.emissive.set(def.couleur); m.color.set(def.couleur).multiplyScalar(0.35); }
+  if (neon && !aff) { m.emissive.set(def.couleur); m.color.set(def.couleur).multiplyScalar(0.35); }
   if (fen) m.emissive.set(0xffffff);
   const U = {
     uNuit: K.nuit, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale,
     uUsure: { value: new THREE.Color(def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6) },
     uNeonJour: K.reglages.neonJour, uNeonNuit: K.reglages.neonNuit, uFenJour: K.reglages.fenJour, uFenNuit: K.reglages.fenNuit,
-    uRangs: { value: new THREE.Vector2(...(def.rangs || [0, 4])) }, uAllumees: { value: def.allumees ?? 0.55 },
+    uRangs: { value: new THREE.Vector2(...(def.rangs || [0, 4])) }, uAllumees: { value: def.allumees ?? 0.55 }, uIntens: { value: def.intensite ?? 1 },
   };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
@@ -71,7 +72,7 @@ function creerMateriau(nom, def, K) {
           vSeed = floor(fract(dot(instanceMatrix[3].xyz, vec3(0.01031, 0.01137, 0.00973))) * 997.0);
         #endif`);
     let frag = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform float uNuit, uTeinte, uSale, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees;
+        uniform float uNuit, uTeinte, uSale, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
         uniform vec3 uUsure; uniform vec2 uRangs; uniform sampler2D tCoul;
         varying vec3 vUs; varying vec2 vUvM; varying float vSeed;
         ${GLSL_HASH}`);
@@ -115,7 +116,7 @@ function creerMateriau(nom, def, K) {
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * rA, 0.04, 1.0);`);
       if (neon) frag = frag.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance *= mix(uNeonJour, uNeonNuit, uNuit);`);
+        totalEmissiveRadiance *= mix(uNeonJour, uNeonNuit, uNuit) * uIntens;`);
     }
     sh.fragmentShader = frag;
   };
@@ -302,6 +303,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
       reste--;
       poser(varCourante, 0, rotEt); z += varCourante.h;
     }
+    if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans')); z += mods('trans')[0].h; }   // surélévation
     const toit = choisir('toit'); poser(toit); info.hauteur = z + (toit.haut ?? toit.h);
     sortie.push(info);
   }
