@@ -29,10 +29,10 @@
 //  Ajouts de la vague 2 (rien de l'existant ne change) :
 //  · el.style est cherché par id puis par alias du catalogue (`alias: ['megabloc']`) ;
 //  · el.quartier accepte aussi les valeurs du plan, 'Ville' et 'Bas-Quartiers' (tout ce qui commence par « bas ») ;
-//  · option construire(…, { empiler: true }) (défaut false : tout est posé au sol, comme en vague 1) : un élément empilé
-//    (plan.batiments : sur = indice du bâtiment porteur, base = pied selon le plan) est posé sur la dalle de toit RÉELLE
-//    de son porteur dans le kit, si le porteur est construit dans le même appel (passer tout plan.batiments, dans
-//    l'ordre) ; sinon à el.base. Le pied est passé à place(s, y, pied, rot). v.batiments[i].base = pied retenu (m),
+//  · el.base (m) : pied du bâtiment, passé à place(s, y, el.base ?? 0, rot) (0 sans base : bâtiments au sol, comme en vague 1) ;
+//    option construire(…, { empiler: true }) : un élément empilé (sur = indice du porteur dans bats) est posé sur la
+//    dalle de toit RÉELLE de son porteur dans le kit, plus haute que le base du plan, si le porteur est construit dans
+//    le même appel (passer tout plan.batiments, dans l'ordre) ; sinon à el.base. v.batiments[i].base = pied retenu (m),
 //    v.batiments[i].toit = hauteur de la dalle de toit au-dessus du pied (m) ;
 //  · retraits des tours limités aux emprises d'au moins 40 % de la surface ;
 //  · nouveaux types de prises : ecran (écrans géants), relais (antennes de relais), trottoir (poubelles, caisses, distributeurs).
@@ -261,7 +261,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     const C = chunks.get(ch);
     const pick = choisirEmprise(sd, ...(el.emprise || sd.emprises[0].taille));
     const rot = (el.rot || 0) + (pick.tourne ? Math.PI / 2 : 0);
-    const base = !empiler ? 0 : (el.sur != null && dalleToit.has(el.sur)) ? dalleToit.get(el.sur) : (el.base || 0);
+    const base = (empiler && el.sur != null && dalleToit.has(el.sur)) ? dalleToit.get(el.sur) : (el.base || 0);
     const B = place(el.s, el.y, base, rot);
     const teinte = new THREE.Color(R.choix(sd.teintes || ['#ffffff'])).offsetHSL(R.entre(-0.03, 0.03), R.entre(-0.08, 0.08), R.entre(-0.06, 0.04));
     const info = { element: el, style: sd.id, emprise: pick.e.taille, rot, base, etages: 0, hauteur: 0, ancres: [], tris: { proche: 0, loin: 0 }, instances: 0 };
