@@ -28,9 +28,17 @@ export function buildInterior(ctx){
   // ramp: a stair flight seen by the walker as an inclined plane from (sa,ha) to (sb,hb), sa<sb
   function addRamp(sa,sb,y0,y1,ha,hb){const len=sb-sa,m=wrapS(sa+len/2);const o={t:2,m,hs:len/2,y0,y1,ha,hb,h:Math.max(ha,hb),b:Math.min(ha,hb)-0.3};
     for(let k=Math.floor((m-len/2)/16);k<=Math.floor((m+len/2)/16);k++)grid[wk(k)].push(o);}
-  const topH=(o,s)=>o.t===2?o.ha+(o.hb-o.ha)*Math.min(1,Math.max(0,(dS(s,o.m)+o.hs)/(2*o.hs))):o.h;
+  // oriented ramp (city walkways and stairs, any direction): rectangle centred on (s, y), axis (ux, uy), half length hl,
+  // half width hw, rising from ha at −hl to hb at +hl; b: its underside (the walker passes below); mur: a solid block
+  // (a building), kept at the walker's full radius instead of the few centimetres of a ramp's edge
+  function addPente(as,ay,bs,by,hw,ha,hb,b=Math.min(ha,hb)-0.3,mur=false){const ds=bs-as,dy=by-ay,L=Math.hypot(ds,dy)||1e-6,s=wrapS(as+ds/2);
+    const o={t:3,s,y:ay+dy/2,ux:ds/L,uy:dy/L,hl:L/2,hw,ha,hb,h:Math.max(ha,hb),b,mur},es=Math.abs(o.ux)*o.hl+Math.abs(o.uy)*hw;
+    for(let k=Math.floor((s-es)/16);k<=Math.floor((s+es)/16);k++)grid[wk(k)].push(o);return o;}
+  const locP=(o,s,y)=>{const a=dS(s,o.s),c=y-o.y;return [a*o.ux+c*o.uy,-a*o.uy+c*o.ux];};
+  const topH=(o,s,y)=>o.t===2?o.ha+(o.hb-o.ha)*Math.min(1,Math.max(0,(dS(s,o.m)+o.hs)/(2*o.hs)))
+    :o.t===3?o.ha+(o.hb-o.ha)*Math.min(1,Math.max(0,(locP(o,s,y)[0]+o.hl)/(2*o.hl))):o.h;
   function each(s,fn){const k=Math.floor(wrapS(s)/16);for(let i=-1;i<=1;i++)for(const o of grid[wk(k+i)])if(fn(o))return true;return false;}
-  function hit(o,s,y,rad){if(o.t!==1)return Math.abs(dS(s,o.m))<o.hs+rad&&y>o.y0-rad&&y<o.y1+rad;return Math.hypot(dS(s,o.s),y-o.y)<o.r+rad;}
+  function hit(o,s,y,rad){if(o.t===3){const [u,v]=locP(o,s,y);return Math.abs(u)<o.hl+rad&&Math.abs(v)<o.hw+rad;}if(o.t!==1)return Math.abs(dS(s,o.m))<o.hs+rad&&y>o.y0-rad&&y<o.y1+rad;return Math.hypot(dS(s,o.s),y-o.y)<o.r+rad;}
   const free=(s,y,r)=>!each(s,o=>hit(o,s,y,r));
   // obstacles that older versions of the monorail leave on the city station forecourts (§ 3), still declared by life.js:
   // the piers the station's frame replaced (r 0.65 on the track axis, within ±37 m) and the old access tower (r 2.2 at
@@ -41,11 +49,11 @@ export function buildInterior(ctx){
         if((Math.abs(o.r-0.65)<1e-6&&Math.abs(dy)<0.01&&Math.abs(d)<37)||(Math.abs(o.r-2.2)<1e-6&&Math.abs(dy+6.5)<0.01&&Math.abs(d-34)<0.5)){L.splice(i,1);gone.add(o);break;}}}
     return gone.size;}
   const world={C,L:C/24,
-    groundAt(s,y,h){let g=heightAt(s,y);each(s,o=>{const oh=topH(o,s);if(oh<=h+0.6&&oh>g&&hit(o,s,y,0))g=oh;return false;});return g;},
+    groundAt(s,y,h){let g=heightAt(s,y);each(s,o=>{const oh=topH(o,s,y);if(oh<=h+0.6&&oh>g&&hit(o,s,y,0))g=oh;return false;});return g;},
     blocked(s,y,h,rad,walk){
       const g=heightAt(s,y);if(g>h+1.1)return true;
-      if(walk&&g<WATER-0.6&&!each(s,o=>Math.abs(topH(o,s)-h)<0.7&&hit(o,s,y,0)))return true;
-      return each(s,o=>h+0.6<topH(o,s)&&h>o.b-1.7&&hit(o,s,y,o.t===2?Math.min(rad,0.1):rad));
+      if(walk&&g<WATER-0.6&&!each(s,o=>Math.abs(topH(o,s,y)-h)<0.7&&hit(o,s,y,0)))return true;
+      return each(s,o=>h+0.6<topH(o,s,y)&&h>o.b-1.7&&hit(o,s,y,o.t===2||(o.t===3&&!o.mur)?Math.min(rad,0.1):rad));
     },
     inCanal:()=>false,
     inTube:(rho,y)=>Math.hypot(rho-R,y)<TUBE-6
@@ -53,7 +61,7 @@ export function buildInterior(ctx){
 
   // ---------- terrain, water, grass ----------
   const plan=planCity();
-  cityCollide(plan,addRect);
+  cityCollide(plan,addPente);
   const terrain=buildTerrain({parent:root,ANISO,fillU,hook:(s,y,o)=>cityGround(s,y,o,plan)});
   const flora=createFlora({ANISO,addCirc});
   const lathe=(pts,segs=720,s0=null,s1=null)=>s0===null?new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),segs)
@@ -192,7 +200,7 @@ export function buildInterior(ctx){
   }
 
   // ---------- city ----------
-  const city=buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canvasTex,T,fillU,rnd});
+  const city=buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd});
   buildCanal({root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,rnd});
   city.facadeMesh(terraceHomes);
   {const box=new THREE.BoxGeometry(1,1,1).translate(0,0.5,0),propMeshes=[];

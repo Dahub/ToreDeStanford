@@ -323,19 +323,12 @@ export function planCity(){
   return {batiments,liens,axes,dist,NS,NY,ds,streetD,nGround};
 }
 
-// collisions: an oriented footprint from `bottom` to `top`, as axis-aligned strips along the ring (2 m wide when turned)
-function collideObb(addRect,o,top,bottom){const out=[];
-  if(Math.abs(Math.sin(2*Math.atan2(o.uy,o.ux)))<0.03){const [s0,s1,y0,y1]=bbox(o);out.push(addRect(s0,s1,y0,y1,top,bottom));return out;}
-  const cs=corners(o),[s0,s1]=bbox(o);
-  for(let a=s0;a<s1;a+=2){const b2=Math.min(s1,a+2);let lo=1e9,hi=-1e9;
-    for(let k=0;k<4;k++){const p=cs[k],q=cs[(k+1)%4];if(p[0]>=a&&p[0]<=b2){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1]);}
-      for(const x of[a,b2])if((p[0]-x)*(q[0]-x)<0){const t=(x-p[0])/(q[0]-p[0]),yy=p[1]+t*(q[1]-p[1]);lo=Math.min(lo,yy);hi=Math.max(hi,yy);}}
-    if(hi>lo)out.push(addRect(a,b2,lo,hi,top,bottom));}
-  return out;}
+// collisions: an oriented footprint from `bottom` to `top`, as one oriented block of the collision world (addPente)
+function collideObb(addPente,o,top,bottom){return [addPente(o.s-o.ux*o.hx,o.y-o.uy*o.hx,o.s+o.ux*o.hx,o.y+o.uy*o.hx,o.hz,top,top,bottom,true)];}
 // footprints of the ground buildings, at their planned height; plan.rects[i] keeps them so that the assembly can
 // replace them by the real tiers of the kit buildings (setbacks, roof level)
-export function cityCollide(plan,addRect){plan.rects=[];
-  for(let i=0;i<plan.nGround;i++){const b=plan.batiments[i];plan.rects[i]=collideObb(addRect,obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1]),b.hauteur,-5);}
+export function cityCollide(plan,addPente){plan.rects=[];
+  for(let i=0;i<plan.nGround;i++){const b=plan.batiments[i];plan.rects[i]=collideObb(addPente,obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1]),b.hauteur,-5);}
 }
 
 // ground hook used while the terrain is sampled: sidewalks, worn paving, contact shade, grime
@@ -452,7 +445,7 @@ const NEON=[0xff2a8a,0x22e0ff,0xffd23a,0x3aff7a,0x9a4dff,0xff3b2f,0xf4f4ff,0xff8
 const FABRIC=[0xc23b2e,0x2f6d8a,0xd9a43a,0x3d6e3a,0x7a3a6b,0xd8d2c4,0x1f2a33].map(c=>new THREE.Color(c));
 const TINTS={Ville:[[0.62,0.66,0.72],[0.52,0.56,0.6],[0.7,0.68,0.66],[0.46,0.52,0.6],[0.6,0.6,0.62]],
   'Bas-Quartiers':[[0.82,0.64,0.5],[0.72,0.6,0.5],[0.58,0.66,0.6],[0.8,0.52,0.42],[0.66,0.62,0.56],[0.5,0.6,0.66]]};
-export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canvasTex,T,fillU,rnd}){
+export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd}){
   const FAC=['red_brick_03','brick_wall_001','white_stucco','painted_plaster_wall','hinoki_planks','large_sandstone_blocks','concrete_wall_008','rectangular_facade_tiles','white_sandstone_blocks_02'];
   const ph=new THREE.DataArrayTexture(new Uint8Array(4*FAC.length).fill(170),1,1,FAC.length);ph.needsUpdate=true;
   const U={uNight:{value:0},tWall:{value:T('tex/g/grey_plaster_02_diff.jpg',true)},tFac:{value:ph}};
@@ -603,7 +596,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
     let assemblage=null;
     // street lamps under a low deck go (the links are only final once fitted to the kit buildings)
     const Z0=new THREE.Matrix4().makeScale(0,0,0),lampes={pts:lampPts,cacher(i){pole.setMatrixAt(i,Z0);head.setMatrixAt(i,Z0);pole.instanceMatrix.needsUpdate=head.instanceMatrix.needsUpdate=true;lampObs[i].h=-1e3;}};
-    const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,free,attente,lampes,...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;}));
+    const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;}));
     return {facadeMesh,loadTextures,U,assembler,setNight(k){U.uNight.value=k;sU.value=k;lampMat.color.setRGB(2.0+k*3.5,2.1+k*3.8,2.3+k*4.2);},
       footprints(){return lampPts.map(p=>({s:p[0],y:p[1],r:0.8,k:0.2}));}};
   }
@@ -616,7 +609,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
 // fitted to the real buildings (setbacks, roof levels) and drawn with the modular pieces of
 // modeles/ville/passerelles/passerelles.glb (blender/ville_passerelles.py), repeated along each span; the walker can
 // use them (decks as stepped strips, railings as rows of posts).
-const PAS=250,R_PROCHE=420,R_PASS=520;
+const PAS=250,PAS_LOIN=1000,R_PROCHE=420,R_PASS=520;
 let BUDGET=60000;   // triangles of a near kit building (modules first, then the add-ons up to this cap)
 export const reglerBudget=b=>{BUDGET=b;};
 const P3=(s,y,h,v=new THREE.Vector3())=>{const f=s/FLOOR;return v.set(Math.cos(f)*(FLOOR-h),y,Math.sin(f)*(FLOOR-h));};
@@ -679,7 +672,7 @@ function fusionLoin(bm,parent,tronconDe,proxies){const M=new THREE.Matrix4(),p=n
     if(!pr){let vis=true;const L=[];pr={L,get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,I] of L)for(const i of I)m.setVisibleAt(i,v);}};proxies.set(ch,pr);}
     pr.L.push([bm,ids]);}}
 
-async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,free,attente,lampes,ANISO=8,register,onEtape=null}){
+async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,ANISO=8,register,onEtape=null}){
   const t0=performance.now(),yieldUI=()=>new Promise(r=>setTimeout(r,0)),B=plan.batiments,K=kitStyles();
   const {chargerKit}=await import('./ville/kit.js');
   const kit=await chargerKit({nuit:U.uNight,fill:fillU,anisotropie:ANISO});
@@ -690,15 +683,16 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,free,attent
   // module heights (anchors give the floor level; the module height gives the next one)
   const modH=new Map();for(const sd of kit.catalogue.styles)for(const e of sd.emprises)for(const L of Object.values(e.modules))for(const m of L)modH.set(m.nom,m.h);
   const toitDe=id=>{const k=K.find(k=>k.id===id);return k?k.emp[0].toit:{h:0,haut:0};};
-  // ---- buildings. Far versions: ONE BatchedMesh per material for the whole city (a stretch shows or hides its own
-  // instances), so that the distant city costs a few draw calls instead of one per material and stretch; near versions:
+  // ---- buildings. Far versions: one BatchedMesh per material and per km (a stretch of PAS m shows or hides its own
+  // instances in it), so that the distant city costs few draw calls while the frustum still drops the kilometres out of
+  // sight (drawing every far instance of the city each frame cost ~3 M triangles); near versions:
   // one BatchedMesh per material and stretch of PAS m, built stretch by stretch (the main thread breathes in between)
   const OB=[],gridB=hashGrid(24);for(let i=0;i<plan.nGround;i++){const b=B[i];if(!b.kit)continue;OB[i]=obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1]);const [s0,s1,y0,y1]=bbox(OB[i]);gridB.add(i,s0-3,s1+3,y0-3,y1+3);}
   const groupe=new THREE.Group();groupe.name='ville-kit';root.add(groupe);
   const idx=[];for(let i=0;i<plan.nGround;i++)if(B[i].kit)idx.push(i);idx.sort((a,b)=>B[a].s-B[b].s);
   const elem=i=>{const b=B[i];return {s:b.s,y:b.y,rot:b.rot,style:b.style,emprise:b.emprise_kit||b.emprise,etages:b.etages,graine:b.graine,quartier:b.quartier==='Ville'?'ville':'bas'};};
   const infos=[],place=(s,y,h,rot)=>mtx(s,y,h,1,1,1,rot).clone(),st={batiments:0,instances:0,appels:{proche:0,loin:0},tris:{proche:0,loin:0}};
-  const loin=kit.construire(idx.map(elem),{place,troncon:1e7,ombres:false,loin:true,batch:true}),proxies=new Map();
+  const loin=kit.construire(idx.map(elem),{place,troncon:PAS_LOIN,ombres:false,loin:true,batch:true}),proxies=new Map();
   for(const t of loin.troncons){for(const m of t.proche)m.dispose();
     for(const m of t.loin)fusionLoin(m,groupe,(s,y)=>{const i=chercheBat(s,y);return i<0?Math.floor(s/PAS):Math.floor(B[i].s/PAS);},proxies);}
   st.appels.loin=loin.troncons.reduce((a,t)=>a+t.loin.length,0);st.tris.loin=loin.stats().tris.loin;await yieldUI();
@@ -717,8 +711,8 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,free,attent
     T[i]=[{h0:b.base,h1:b.base+b.hauteur,o:obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1])}];roof[i]=b.base+b.hauteur;}
   for(let i=plan.nGround;i<B.length;i++)roof[B[i].sur]=Math.max(roof[B[i].sur],roof[i]);
   // collisions of the kit buildings: one footprint per tier (a setback is a terrace), the plan's footprint goes away
-  for(let i=0;i<plan.nGround;i++){if(!B[i].kit||!infos[i])continue;for(const o of plan.rects[i]||[])o.h=-1e3;
-    const t=T[i];t.forEach((x,k)=>{const o=obb(x.o.s,x.o.y,Math.atan2(x.o.uy,x.o.ux),2*x.o.hx-0.2,2*x.o.hz-0.2);collideObb(addRect,o,k===t.length-1?roof[i]:x.h1,k?x.h0-0.3:-5);});}
+  for(let i=0;i<plan.nGround;i++){if(!B[i].kit||!infos[i])continue;for(const o of plan.rects[i]||[])o.h=o.ha=o.hb=-1e3;
+    const t=T[i];t.forEach((x,k)=>{const o=obb(x.o.s,x.o.y,Math.atan2(x.o.uy,x.o.ux),2*x.o.hx-0.2,2*x.o.hz-0.2);collideObb(addPente,o,k===t.length-1?roof[i]:x.h1,k?x.h0-0.3:-5);});}
   // ---- links fitted to the real facades: each end slides along the link onto the facade of its tier (setbacks), links
   // above the real roofs or no longer facing their building are dropped
   const tierAt=(i,h)=>h<=roof[i]-2.4?T[i].find(t=>h>=t.h0-0.6&&h<=t.h1+0.3):null;
@@ -741,7 +735,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,free,attent
   // ---- walkways: Blender pieces along the spans, near and far versions per stretch
   const P=await piecesP;let stP=null;
   if(P){stP=poserPasserelles({root,liens,geos:P[0],D:P[1],register,free,addCirc});}
-  collisionsLiens(liens,addRect,addCirc);
+  collisionsLiens(liens,addPente,addCirc);
   let lampesOtees=0;
   if(lampes){const L=lampes.pts.map((p,i)=>[p[0],p[1],i]).sort((a,b)=>a[0]-b[0]);
     for(const l of liens){if(Math.min(l.a.h,l.b.h)>8)continue;const s0=Math.min(l.a.s,l.b.s)-l.largeur,s1=Math.max(l.a.s,l.b.s)+l.largeur;
@@ -782,10 +776,11 @@ function poserPasserelles({root,liens,geos,D,register,free,addCirc}){
       if(!reservedAt(ms,my,1)&&!inEsplanade(ms,my,1)&&free(ms,my,0.9)){UP3(ms,Y);const Xh=X.clone().addScaledVector(Y,-X.dot(Y)).normalize();
         const m=new THREE.Matrix4().makeBasis(Xh,Y,new THREE.Vector3().crossVectors(Xh,Y)).setPosition(P3(ms,my,0,q)).multiply(S.makeScale(1,mh/D.pilier.haut,1));
         add(ch,D.pilier.nom,m,c);addCirc(ms,my,0.6,mh);nPil++;}}}
-  // near: one BatchedMesh per material and stretch; far: one per material for the whole city, toggled per stretch
+  // near: one BatchedMesh per material and stretch; far: one per material and km, toggled per stretch
   let appels=0,tris=0;const proxies=new Map(),parMat=new Map();
-  for(const [ch,C] of chunks)for(const [n,L] of C.loin)for(const part of geos.get(n)){if(!parMat.has(part.materiau))parMat.set(part.materiau,[]);parMat.get(part.materiau).push({part,L,ch});}
-  for(const [mat,liste] of parMat){let nv=0,ni=0,nI=0;const seen=new Map();
+  for(const [ch,C] of chunks)for(const [n,L] of C.loin)for(const part of geos.get(n)){const key=part.materiau.uuid+':'+Math.floor(ch*PAS/PAS_LOIN);
+    if(!parMat.has(key))parMat.set(key,[]);parMat.get(key).push({part,L,ch});}
+  for(const liste of parMat.values()){const mat=liste[0].part.materiau;let nv=0,ni=0,nI=0;const seen=new Map();
     for(const {part,L} of liste){if(!seen.has(part)){seen.set(part,-1);nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index?part.geometrie.index.count:0;}nI+=L.length;}
     const bm=new THREE.BatchedMesh(nI,nv,Math.max(ni,1),mat);bm.name=mat.name+':passerelles:loin';bm.sortObjects=false;bm.perObjectFrustumCulled=false;
     for(const {part,L,ch} of liste){let gid=seen.get(part);if(gid<0){gid=bm.addGeometry(part.geometrie);seen.set(part,gid);}const ids=[];
@@ -799,19 +794,18 @@ function poserPasserelles({root,liens,geos,D,register,free,addCirc}){
     register((ch+0.5)*PAS,PAS/2,R_PASS,proche,proxies.has(ch)?[proxies.get(ch)]:[]);}
   return {segments:nSeg,piliers:nPil,appels,tris};}
 
-// walkable links: decks as strips rising at most 0.3 m (the walker steps up to 0.6 m), railings as rows of posts
-// (0.5 m apart: closer than the walker's 0.7 m), left open where a street stair arrives on the side of a link
-function collisionsLiens(liens,addRect,addCirc){
+// walkable links: each deck and each stair flight is one oriented ramp of the collision world (interior.js addPente:
+// the walker's height follows it continuously, as on the farm stairs), a stair with a short landing at its head; railings
+// are rows of posts 0.5 m apart (closer than the walker's 0.7 m), left open where a street stair arrives beside a link
+function collisionsLiens(liens,addPente,addCirc){
   const tops=new Map();liens.forEach(l=>{if(l.lien!==undefined){const hi=l.a.h>l.b.h?l.a:l.b;if(!tops.has(l.lien))tops.set(l.lien,[]);tops.get(l.lien).push([hi.s,hi.y,l.largeur]);}});
   let n=0;
   liens.forEach((l,li)=>{const stair=l.type==='escalier',[a,b]=stair&&l.a.h>l.b.h?[l.b,l.a]:[l.a,l.b];
     const ds=b.s-a.s,dy=b.y-a.y,L=Math.hypot(ds,dy),dh=b.h-a.h,ux=ds/L,uy=dy/L,nx=-uy,ny=ux,w=l.largeur;
-    const k=Math.max(1,Math.ceil(Math.max(L/(stair?0.5:1.0),Math.abs(dh)/0.3)));
-    for(let i=0;i<k;i++){const t=(i+0.5)/k,cs=a.s+ds*t,cy=a.y+dy*t,h=stair?a.h+dh*(i+1)/k:a.h+dh*t;
-      const hl=L/k/2+(stair&&i===k-1?0.4:0.05),hw=w/2-0.05,es=Math.abs(ux)*hl+Math.abs(nx)*hw,ey=Math.abs(uy)*hl+Math.abs(ny)*hw;
-      addRect(cs-es,cs+es,cy-ey,cy+ey,h,h-0.45);n++;}
+    if(stair){addPente(a.s,a.y,b.s,b.y,w/2-0.05,a.h,b.h,a.h-0.3);addPente(b.s-ux*0.05,b.y-uy*0.05,b.s+ux*0.55,b.y+uy*0.55,w/2-0.05,b.h,b.h,b.h-0.45);n+=2;}
+    else{addPente(a.s,a.y,b.s,b.y,w/2-0.05,a.h,b.h,Math.min(a.h,b.h)-0.45);n++;}
     const gaps=tops.get(li)||[],np=Math.max(1,Math.ceil(L/0.5));
-    for(const e of[-1,1])for(let i=0;i<=np;i++){const t=i/np;if(stair&&t>0.97)continue;
+    for(const e of[-1,1])for(let i=0;i<=np;i++){const t=i/np;if(stair&&(t>0.97||a.h+dh*t<0.6))continue;   // a stair's foot is open on its sides
       const ps=a.s+ds*t+nx*e*(w/2),py=a.y+dy*t+ny*e*(w/2),h=a.h+dh*t;
       if(gaps.some(g=>Math.hypot(ps-g[0],py-g[1])<g[2]/2+0.7))continue;
       addCirc(ps,py,0.08,h+1.05,h-0.3);n++;}});
