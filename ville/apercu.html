@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kit de bâtiments : aperçu d'une rue</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0d10; color: #d8dde2; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #panneau { position: fixed; top: 12px; left: 12px; background: rgba(12, 14, 18, 0.82); border: 1px solid #2a3038; border-radius: 6px;
+    padding: 10px 12px; width: 250px; }
+  #panneau h1 { font-size: 14px; margin: 0 0 8px; font-weight: 600; }
+  #panneau .ligne { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; align-items: center; }
+  #panneau button { background: #1c2128; color: #d8dde2; border: 1px solid #343c46; border-radius: 4px; padding: 4px 8px; cursor: pointer; font: inherit; }
+  #panneau button.actif { background: #2f4b66; border-color: #4f7ba3; }
+  #panneau label { display: flex; gap: 6px; align-items: center; }
+  #panneau input[type=range] { flex: 1; }
+  #stats { font: 12px/1.45 ui-monospace, monospace; white-space: pre; color: #aab4bd; margin-top: 6px; }
+  #chargement { position: fixed; inset: 0; display: grid; place-items: center; font-size: 15px; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="chargement">Chargement du kit…</div>
+<div id="panneau" hidden>
+  <h1>Kit de bâtiments : rue d'exemple</h1>
+  <div class="ligne"><span>Heure</span>
+    <button data-nuit="0">Jour</button><button data-nuit="0.5">Soir</button><button data-nuit="1">Nuit</button></div>
+  <div class="ligne"><label for="nuit">Nuit</label><input id="nuit" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <div class="ligne"><span>Vue</span>
+    <button data-vue="rue">Rue</button><button data-vue="detail">À 10 m</button><button data-vue="survol">Survol</button><button data-vue="loin">De loin</button></div>
+  <div class="ligne"><span>Détail</span>
+    <button data-lod="auto">Auto</button><button data-lod="proche">Proche</button><button data-lod="loin">Lointain</button></div>
+  <div class="ligne"><label><input id="ancres" type="checkbox"> Ancres des passerelles</label></div>
+  <div id="stats"></div>
+</div>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { chargerKit, hasard } from './kit.js';
+
+const Q = new URLSearchParams(location.search);
+// ---- rendu : mêmes réglages que l'intérieur de l'anneau dans index.html (tonalité neutre, exposition 0,74, bloom)
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.74;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 6000);
+const controls = new OrbitControls(cam, renderer.domElement); controls.enableDamping = true;
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, cam));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.55, 2.6);
+{ const m = bloom.materialHighPassFilter, k = 'vec4 texel = texture2D( tDiffuse, vUv );';
+  if (m.fragmentShader.includes(k)) { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
+composer.addPass(bloom); composer.addPass(new OutputPass());
+
+// ---- lumière : jour gris et diffus (la ville sous la coque), nuit sombre et bleutée
+const soleil = new THREE.DirectionalLight(0xfff2e0, 4.2);
+soleil.position.set(-120, 260, 90); soleil.castShadow = true;
+soleil.shadow.mapSize.set(4096, 4096); Object.assign(soleil.shadow.camera, { left: -260, right: 260, top: 260, bottom: -260, near: 10, far: 900 });
+soleil.shadow.bias = -0.0004; soleil.shadow.normalBias = 0.6;
+scene.add(soleil, soleil.target);
+const ciel = new THREE.HemisphereLight(0xc8d4e0, 0x6a6660, 1.6); scene.add(ciel);
+const fond = { jour: new THREE.Color(0x9aa7b2), nuit: new THREE.Color(0x05070c) };
+scene.fog = new THREE.Fog(0x9aa7b2, 300, 2400);
+
+// ---- sol : chaussée et trottoirs (matériau simple, hors kit)
+const tl = new THREE.TextureLoader();
+const solTex = tl.load('../modeles/ville/materiaux/bitume_c.webp'); solTex.wrapS = solTex.wrapT = THREE.RepeatWrapping; solTex.repeat.set(400, 400); solTex.colorSpace = THREE.SRGBColorSpace; solTex.anisotropy = 8;
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: solTex, roughness: 0.92, color: 0x9a9a98 }));
+sol.position.set(300, 0, 0); sol.receiveShadow = true; scene.add(sol);
+
+const etat = { nuit: Number(Q.get('nuit') ?? 0), lod: Q.get('lod') || 'auto', vue: Q.get('vue') || 'rue' };
+const chargement = document.getElementById('chargement');
+let kit, v, ancresG;
+try {
+  kit = await chargerKit({ renderer, onEtape: (i, n) => chargement.textContent = `Chargement du kit… ${i}/${n}` });
+} catch (e) { chargement.textContent = 'Erreur : ' + e.message; throw e; }
+
+// ---- la rue : deux rangées face à face le long de x (une chaussée de 14 m), une troisième rangée en fond
+const styles = kit.styles();
+const bats = [];
+const R = hasard(Number(Q.get('graine') ?? 2077));
+const rangee = (y0, sens, x0, x1, quart, hautF = 1) => {
+  let x = x0, i = 0;
+  while (x < x1) {
+    const sid = styles[(bats.length + (sens > 0 ? 0 : 3)) % styles.length], sd = kit.style(sid);
+    const e = R.choix(sd.emprises).taille;
+    const et = Math.round(R.entre(sd.etages_min, Math.min(sd.etages_max, sd.etages_min + (sd.etages_max - sd.etages_min) * 0.55 * hautF)));
+    const ls = e[0];
+    bats.push({ s: x + ls / 2, y: y0 + sens * e[1] / 2, rot: sens > 0 ? 0 : Math.PI, style: sid, emprise: e, etages: et, graine: Math.floor(R() * 1e9), quartier: sd.quartier === 'bas' ? 'bas' : 'ville' });
+    x += ls + R.choix([0, 2, 4, 6]); i++;
+  }
+};
+rangee(9, 1, 0, 420, 'ville');
+rangee(-9, -1, 4, 420, 'ville');
+rangee(70, 1, -40, 520, 'ville', 1.6);
+rangee(-70, -1, -40, 520, 'ville', 1.6);
+const t0 = performance.now();
+v = kit.construire(bats, { troncon: 120 });
+const tAssemble = performance.now() - t0;
+scene.add(v.groupe);
+
+// ancres : petites flèches (normale sortante)
+ancresG = new THREE.Group(); ancresG.visible = false; scene.add(ancresG);
+for (const b of v.batiments) for (const a of b.ancres) {
+  if (a.h > 60) continue;
+  ancresG.add(new THREE.ArrowHelper(a.normale, a.position, 2.5, 0xff3366, 0.8, 0.5));
+}
+
+// ---- vues
+const VUES = {
+  rue: [[8, 2.2, 0], [80, 14, 0]],
+  detail: [[30, 1.7, -2], [36, 6, 12]],
+  survol: [[-60, 120, -160], [160, 20, 0]],
+  loin: [[-700, 300, -900], [200, 40, 0]],
+};
+function vue(nom) {
+  etat.vue = nom; const [p, t] = VUES[nom]; cam.position.set(...p); controls.target.set(...t); controls.update(); boutons();
+}
+function setNuit(k) {
+  etat.nuit = k; kit.nuit.value = k;
+  scene.background = fond.jour.clone().lerp(fond.nuit, Math.min(1, k * 1.15)); scene.fog.color.copy(scene.background);
+  soleil.intensity = 4.2 * (1 - k) + 0.04; ciel.intensity = 1.6 * (1 - k) + 0.12 * k; ciel.color.set(0xc8d4e0).lerp(new THREE.Color(0x3a4a78), k);
+  scene.environmentIntensity = 0.5 * (1 - k) + 0.06 * k;
+  bloom.threshold = 2.6 * (1 - k) + 1.7 * k; bloom.strength = 0.55 + 0.2 * k;
+  document.getElementById('nuit').value = k; boutons();
+}
+function lod(n) { etat.lod = n; if (n !== 'auto') v.niveau(n); boutons(); }
+function boutons() {
+  document.querySelectorAll('[data-nuit]').forEach(b => b.classList.toggle('actif', Math.abs(Number(b.dataset.nuit) - etat.nuit) < 0.01));
+  document.querySelectorAll('[data-vue]').forEach(b => b.classList.toggle('actif', b.dataset.vue === etat.vue));
+  document.querySelectorAll('[data-lod]').forEach(b => b.classList.toggle('actif', b.dataset.lod === etat.lod));
+}
+document.querySelectorAll('[data-nuit]').forEach(b => b.onclick = () => setNuit(Number(b.dataset.nuit)));
+document.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => vue(b.dataset.vue));
+document.querySelectorAll('[data-lod]').forEach(b => b.onclick = () => lod(b.dataset.lod));
+document.getElementById('nuit').oninput = (e) => setNuit(Number(e.target.value));
+document.getElementById('ancres').onchange = (e) => ancresG.visible = e.target.checked;
+addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+
+setNuit(etat.nuit); vue(etat.vue); lod(etat.lod);
+chargement.remove(); document.getElementById('panneau').hidden = false;
+
+// ---- statistiques
+const st = v.stats();
+const parBat = v.batiments.map(b => b.tris);
+const moy = (k) => Math.round(parBat.reduce((a, t) => a + t[k], 0) / parBat.length), max = (k) => Math.max(...parBat.map(t => t[k]));
+let fps = 0, n = 0, tf = performance.now();
+function majStats() {
+  const info = renderer.info.render;
+  document.getElementById('stats').textContent =
+    `styles      ${styles.length} (${styles.join(', ')})\n` +
+    `bâtiments   ${st.batiments}, instances ${st.instances}\n` +
+    `chargement  ${kit.ms} ms, assemblage ${Math.round(tAssemble)} ms\n` +
+    `tris/bât.   proche moy ${moy('proche')} max ${max('proche')}\n` +
+    `            loin   moy ${moy('loin')} max ${max('loin')}\n` +
+    `image       ${info.calls} appels, ${(info.triangles / 1e6).toFixed(2)} M tris\n` +
+    `fps         ${fps}`;
+}
+window.apercu = { kit, v, bats, setNuit, vue, lod, renderer, scene, cam, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  if (etat.lod === 'auto') v.distance(cam.position, 180);
+  soleil.target.position.copy(controls.target); soleil.position.copy(controls.target).add(new THREE.Vector3(-120, 260, 90));
+  composer.render();
+  n++; const t = performance.now(); if (t - tf > 1000) { fps = Math.round(n * 1000 / (t - tf)); n = 0; tf = t; majStats(); }
+});
+</script>
+</body>
+</html>
