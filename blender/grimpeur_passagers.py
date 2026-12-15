@@ -139,7 +139,7 @@ MAT = {
     'noir':    bake_mat('marquage_noir', 0x141618, 0.55, 0.05, seams=0, wear=0.8),
     'jaune':   bake_mat('peinture_jaune', 0xc9a21c, 0.5, 0.05, seams=0, wear=1.2),
     'pv':      bake_mat('cellules', 0x1c2740, 0.22, 0.3, seams=0.9, wear=0.0, grime=0.3, bare=0x1c2740),
-    'siege':   bake_mat('sieges', 0x3d4f63, 0.7, 0.0, seams=0, wear=0.0, grime=0.3),
+    'siege':   bake_mat('sieges', 0x55708e, 0.78, 0.0, seams=0, wear=0.0, grime=0.25),
     'sol':     bake_mat('sol_cabine', 0x6e6a64, 0.6, 0.05, seams=1.2, wear=0.0, grime=0.5),
 }
 GLASS = flat_mat('vitrage', (0.55, 0.66, 0.72, 1), alpha=0.22, rough=0.04, metal=0.6)
@@ -158,11 +158,11 @@ def _obj(name, me, mat, group='coque', bevel=0.0, seg=2):
         b = o.modifiers.new('biseau', 'BEVEL'); b.width = bevel; b.segments = seg; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(35)
     parts[group].append(o); return o
 
-def box(sx, sy, sz, loc, mat, bevel=0.06, rot=(0, 0, 0), group='coque', name='boite'):
+def box(sx, sy, sz, loc, mat, bevel=0.06, rot=(0, 0, 0), group='coque', name='boite', seg=2):
     me = bpy.data.meshes.new(name); bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0); bmesh.ops.scale(bm, vec=(sx, sy, sz), verts=bm.verts)
     bm.to_mesh(me); bm.free()
-    o = _obj(name, me, mat, group, bevel if min(sx, sy, sz) > bevel * 2.5 else 0)
+    o = _obj(name, me, mat, group, bevel if min(sx, sy, sz) > bevel * 2.5 else 0, seg)
     o.rotation_euler = rot; o.location = loc; return o
 
 def cyl(r, depth, loc, mat, axis='Z', n=24, bevel=0.03, group='coque', r2=None, name='cylindre'):
@@ -241,8 +241,19 @@ for k in range(8):
         for row in range(2):
             for i in range(5):
                 c = nrm * (17.6 + row * 2.1) + tg * ((i - 2) * 1.6)
-                box(0.55, 0.5, 0.45, (c.x, c.y, zf + 0.42), MAT['siege'], bevel=0, rot=(0, 0, yaw), name='assise')
-                b = c - nrm * 0.3; box(0.12, 0.5, 0.85, (b.x, b.y, zf + 0.95), MAT['siege'], bevel=0, rot=(0, -0.18, yaw), name='dossier')
+                if zf < 0:  # pont bas : vu seulement de loin, à travers la verrière
+                    box(0.55, 0.5, 0.45, (c.x, c.y, zf + 0.42), MAT['siege'], bevel=0, rot=(0, 0, yaw), name='assise')
+                    b = c - nrm * 0.3; box(0.12, 0.5, 0.85, (b.x, b.y, zf + 0.95), MAT['siege'], bevel=0, rot=(0, -0.18, yaw), name='dossier')
+                    continue
+                # pont haut (celui du visiteur à l'arrivée dans la colonie) : pied central, coussin, dossier incliné, appui-tête, accoudoirs
+                cyl(0.07, 0.32, (c.x, c.y, zf + 0.16), MAT['gris'], n=8, bevel=0, name='pied')
+                box(0.62, 0.62, 0.05, (c.x, c.y, zf + 0.02), MAT['gris'], bevel=0, rot=(0, 0, yaw), name='platine')
+                box(0.52, 0.5, 0.13, (c.x, c.y, zf + 0.4), MAT['siege'], bevel=0.04, seg=1, rot=(0, 0, yaw), name='coussin')
+                b = c - nrm * 0.29; box(0.1, 0.5, 0.62, (b.x, b.y, zf + 0.75), MAT['siege'], bevel=0.035, seg=1, rot=(0, -0.22, yaw), name='dossier')
+                h = c - nrm * 0.37; box(0.09, 0.3, 0.17, (h.x, h.y, zf + 1.16), MAT['siege'], bevel=0.03, seg=1, rot=(0, -0.22, yaw), name='appui_tete')
+                for sd in (1, -1):
+                    a_ = c + tg * (sd * 0.29); box(0.44, 0.06, 0.05, (a_.x, a_.y, zf + 0.62), MAT['gris'], bevel=0, rot=(0, 0, yaw), name='accoudoir')
+                    a2 = c + tg * (sd * 0.29) + nrm * 0.12; box(0.04, 0.04, 0.2, (a2.x, a2.y, zf + 0.5), MAT['gris'], bevel=0, rot=(0, 0, yaw), name='montant_accoudoir')
         for rr in (16.0, 19.0):
             c = nrm * rr; box(0.5, 6.5, 0.06, (c.x, c.y, zf + 4.1 if zf < 0 else 4.95), GLOW, bevel=0, rot=(0, 0, yaw), group='interieur', name='bandeau')
     # sol du pont bas (dessus de la coque basse) : rien à ajouter ; marquages extérieurs sur la bande basse

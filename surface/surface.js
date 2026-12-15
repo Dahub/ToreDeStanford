@@ -85,7 +85,9 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   await tick();
   prog(0.15, 'Colonie');
   const plan = { lights: [], pads: [], marks: [], disturb: [], tracks: [], obst: [] };
-  const anc = buildAnchor(THREE, M, own, lowEnd, plan, heightAt); scene.add(anc.group);
+  const anc = buildAnchor(THREE, M, own, lowEnd, plan, heightAt, atmo); scene.add(anc.group);
+  // le grimpeur passagers détaillé doit être en place avant l'arrivée (la caméra s'y assoit) ; 8 s au plus
+  await Promise.race([anc.paxReady, new Promise(r => setTimeout(r, 8000))]);
   const colony = buildColony(THREE, M, own, lowEnd, plan); scene.add(colony.group);
   await tick();
   prog(0.35, 'Carte du site');
@@ -213,7 +215,10 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
 
   // ---------------------------------------------------------------- arrivée en cabine
   // le visiteur est assis dans l'anneau vitré du grimpeur passagers, côté sud (vers la ville)
-  const outward = V3(-0.74, 0, 0.67).normalize(), endY = ANCH.deck, SEAT_R = PAX_R - 3.5;
+  // regard vers le sud-ouest, face au centre d'une face vitrée de l'anneau octogonal du grimpeur
+  const outward = V3(-1, 0, 1).normalize(), endY = ANCH.deck, SEAT_R = PAX_R - 3.5;
+  // la place : un siège à côté du centre de la face (au centre se dresse un montant de la verrière)
+  const seatAt = y => anc.paxCabin(y).addScaledVector(outward, SEAT_R).add(V3(-outward.z, 0, outward.x).multiplyScalar(1.6));
   function endArrival() { arrival = null; cabinLamp.intensity = 0; }
   let arrival = null;
   // profil réel : freinage constant depuis la vitesse annoncée v0 jusqu'à l'arrêt au quai (durée réelle Tr = 2·D/v0),
@@ -239,7 +244,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     arrive(Number.isFinite(ctx.altitude) ? ctx.altitude : startAlt, Number.isFinite(ctx.speed) ? ctx.speed : 0);
   }
   function skipArrival() { if (!arrival) return; endArrival();
-    camera.position.copy(anc.paxCabin(endY)).addScaledVector(outward, SEAT_R); goTo('tour', 3.2); }
+    camera.position.copy(seatAt(endY)); goTo('tour', 3.2); }
 
   // ---------------------------------------------------------------- temps, tempête
   let simT = ((hour % 4) + 4) % 4 * 3600, scale = timeScale, stormTarget = 0, storm = 0, lastSun = null;
@@ -280,8 +285,8 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     if (arrival) {
       if (arrival.t < arrival.dur) arrival.t += dt; else arrival.hold += dt;
       const y = cabAlt(arrival); arrival.speed = arrival.v0 * (1 - Math.min(1, arrival.t / arrival.dur)); arrival.prevY = y; arrY = y;
-      const seat = anc.paxCabin(y).addScaledVector(outward, SEAT_R);
-      cabinLamp.position.copy(seat).add(V3(0, 4, -3)); cabinLamp.intensity = 30 + 40 * night;
+      const seat = seatAt(y);
+      cabinLamp.position.copy(seat).add(V3(0, 2.4, -3)); cabinLamp.intensity = 30 + 40 * night;
       // regard guidé tant que le visiteur ne touche pas : vers la colonie en contrebas, puis vers l'horizon à l'approche
       if (!ctl.look.touched) { const u = Math.min(1, arrival.t / arrival.dur); ctl.look.pitch = THREE.MathUtils.lerp(-0.35, -1.05, THREE.MathUtils.smoothstep(u, 0.08, 0.55)) + 0.85 * THREE.MathUtils.smoothstep(u, 0.8, 1.0); }
       ctl.applyLook(seat);

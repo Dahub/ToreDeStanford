@@ -12,6 +12,8 @@
 //  Repère : origine au pied de la tour, y au zénith, +x est, +z sud.
 // ============================================================================
 import { Batch } from './materiaux.js';
+import { fogify } from './ciel.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from './site.js';
 
 export const ANCH = { deck: 30, plat: 155, col: 48, colTop: 330, strut: 50, rib: 10, ribW: 5, gap: 190 };
@@ -20,10 +22,12 @@ export const RIBBONS = [[ANCH.rib, 0, 'z'], [-ANCH.rib, 0, 'z'], [0, ANCH.rib, '
 export const BAYS = [{ id: 'nord', x: 0, z: -275 }, { id: 'est', x: 275, z: 0 }];
 export const PAX_BAY = { x: 0, z: 275 };
 export const FREIGHT_H = 140, PAX_H = 40, PAX_FLOOR = 8, PAX_R = 23;
+// grimpeur passagers détaillé (modeles/grimpeur-passagers.json, le même que côté station) : plancher du pont supérieur
+export const PAX_FLOOR_M = 20.8;
 
 const TILES = { beton: 6, betonmur: 10, blanc: 5, gris: 4, tole: 4, orange: 4, jaune: 4, sombre: 3, radiateur: 3, bandes: 3, fenetres: 16, fenetresB: 16, panneaux: 8, dalles: 5, ruban: 6 };
 
-export function buildAnchor(THREE, M, own, lowEnd, plan, H) {
+export function buildAnchor(THREE, M, own, lowEnd, plan, H, atmo = null) {
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const D = ANCH.deck, rnd = mulberry32(5150);
   const group = new THREE.Group(); group.name = 'ancrage';
@@ -232,6 +236,21 @@ export function buildAnchor(THREE, M, own, lowEnd, plan, H) {
   const freightProto = freightModel();
   const climbers = BAYS.map((bay, i) => { const g = freightProto.clone(); g.name = 'grimpeur-fret-' + bay.id; group.add(g); return { g, bay, phase: i * 120 }; });
   const pax = paxModel(); pax.name = 'grimpeur-passagers'; group.add(pax);
+  // le modèle détaillé remplace la version simplifiée dès qu'il est chargé (paxReady : vrai s'il est en place)
+  let paxModelOn = false;
+  const paxReady = new Promise(done => new GLTFLoader().load(new URL('../modeles/grimpeur-passagers.json', import.meta.url).href, gltf => {
+    const g = gltf.scene; g.name = 'grimpeur-passagers-detail'; g.position.y = PAX_H / 2; // modèle centré : sa base est à y = 0
+    const glassD = new THREE.MeshStandardMaterial({ color: 0x8fa2b0, roughness: 0.04, metalness: 0.5, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 });
+    own.mat.add(glassD); if (atmo) fogify(glassD, atmo);
+    g.traverse(o => { if (!o.isMesh) return; let top = o; while (top.parent && top.parent !== g) top = top.parent; const part = top.name;
+      own.geo.add(o.geometry);
+      if (part.startsWith('vitrage')) { o.material = glassD; o.renderOrder = 2; o.userData.noAO = true; return; }
+      if (part.startsWith('flash')) { o.material = flashMat; return; }
+      const m = o.material; own.mat.add(m); for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) if (m[k]) own.tex.add(m[k]);
+      if (atmo) fogify(m, atmo);
+      if (part.startsWith('coque')) o.castShadow = o.receiveShadow = true; else o.userData.noAO = true; });
+    pax.clear(); pax.add(g); paxModelOn = true; done(true);
+  }, undefined, e => { console.warn('grimpeur passagers : version simplifiée conservée', e); done(false); }));
   // conteneurs : 12 par grimpeur, plus un dans chaque ascenseur de chargement, plus le stock des baies
   const COLS = [0x8a4a2a, 0x9a5634, 0x6e6c68, 0x7b3e26, 0x84827c, 0xa0603a].map(c => new THREE.Color(c));
   const contGeo = new THREE.BoxGeometry(1, 1, 1); own.geo.add(contGeo);
@@ -303,8 +322,9 @@ export function buildAnchor(THREE, M, own, lowEnd, plan, H) {
     return { top, sky };
   }
   // position de la caméra dans l'anneau de cabine du grimpeur passagers
-  const paxCabin = (y) => V3(0, y + PAX_FLOOR + 1.65, 0);
-  return { group, update, pax, paxCabin, climbers, cable, ANCH };
+  // (modèle détaillé : assis au premier rang du pont supérieur ; version simplifiée : debout sur son plancher)
+  const paxCabin = (y) => V3(0, y + (paxModelOn ? PAX_FLOOR_M + 1.2 : PAX_FLOOR + 1.65), 0);
+  return { group, update, pax, paxCabin, paxReady, climbers, cable, ANCH };
 }
 
 function mergeSimple(THREE, list) {
