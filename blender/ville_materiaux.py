@@ -47,6 +47,14 @@ PHOTO = {
     'bitume':          ('asphalt_03', 1024),             # toitures-terrasses, 2 m
 }
 
+UA = {'User-Agent': 'Mozilla/5.0 (texture-fetch)'}   # client générique : l'agent par défaut de urllib reçoit un 403
+def _get(url, timeout):
+    return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout)
+
+# matériaux teintés (par bâtiment ou par variante) dont la photo est franchement colorée : part de neutralisation, gris visé
+NEUTRE = {'conteneur': (1.0, 0xbdb9b2), 'tole_nervuree': (1.0, 0xc4c2bc), 'metal_peint': (0.8, 0xbab6ae), 'enduit_ecaille': (0.75, 0xd6d0c4),
+          'enduit': (0.5, 0xd8d2c8)}
+
 def fetch(asset, kind, res):
     """Télécharge (une fois) la carte 'Diffuse' | 'nor_gl' | 'Rough' d'un asset Poly Haven, en jpg."""
     k = '1k' if res <= 1024 else '2k'
@@ -55,12 +63,12 @@ def fetch(asset, kind, res):
     if os.environ.get('VILLE_TELECHARGER') != '1': return None   # hors ligne : repli sur les textures du dépôt / procédurales
     if not hasattr(fetch, 'files'): fetch.files = {}
     if asset not in fetch.files:
-        with urllib.request.urlopen(f'https://api.polyhaven.com/files/{asset}', timeout=60) as r:
+        with _get(f'https://api.polyhaven.com/files/{asset}', 60) as r:
             fetch.files[asset] = json.loads(r.read().decode('utf-8'))
     url = fetch.files[asset][kind][k]['jpg']['url']
     assert url.startswith('https://dl.polyhaven.org/'), url
     log('téléchargement', url)
-    with urllib.request.urlopen(url, timeout=120) as r, open(path + '.part', 'wb') as f: f.write(r.read())
+    with _get(url, 120) as r, open(path + '.part', 'wb') as f: f.write(r.read())
     os.replace(path + '.part', path)
     return path
 
@@ -312,6 +320,10 @@ def photos():
             log(f'{carte} : repli ({REPLI_SRC[carte]}) {time.time() - t:.1f} s'); continue
         SOURCES[carte] = f'Poly Haven « {asset} » (CC0)'
         d = load_np(paths[0], res)
+        if carte in NEUTRE:   # photo colorée d'un matériau teinté : ramenée vers un gris clair, détail conservé
+            k, base = NEUTRE[carte]; l = _lum(d)
+            d[..., :3] = _mix(d[..., :3], (l / max(float(l.mean()), 1e-3))[..., None] * _col(base), k)
+            SOURCES[carte] += f', neutralisée à {int(k * 100)} %'
         r = load_np(paths[1], res)
         n = load_np(paths[2], res)
         c = d.copy(); c[..., 3] = r[..., 0]
