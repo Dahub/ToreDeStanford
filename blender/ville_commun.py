@@ -59,6 +59,8 @@ class Maillage:
     def box(s, x0, y0, z0, x1, y1, z1, m, skip=(), mt=None, mb=None):
         """Pavé aligné. skip ⊂ {'haut','bas','+x','-x','+y','-y'} ; mt / mb : matériaux du dessus / dessous."""
         P = lambda x, y, z: V3((x, y, z))
+        if x0 > x1 + 1e-6 or y0 > y1 + 1e-6 or z0 > z1 + 1e-6:   # garde-fou des petites emprises (dimension négative)
+            raise ValueError(f'{s.name} : pavé retourné {(x0, y0, z0)} → {(x1, y1, z1)}')
         if '-y' not in skip: s.quad(P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1), m)
         if '+y' not in skip: s.quad(P(x1, y1, z0), P(x0, y1, z0), P(x0, y1, z1), P(x1, y1, z1), m)
         if '+x' not in skip: s.quad(P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), P(x1, y0, z1), m)
