@@ -9,7 +9,7 @@ export const LS=FLOOR_W/84, CS=C/7935.6;                     // lateral / along-
 export const MONO_Y=-Math.round(24.5*LS);
 const N=n=>Math.max(1,Math.round(n*CS));                     // keep noise feature sizes on the longer ring
 // six sectors, each centred on its spoke: spoke k stands at s=(k+0.5)*SEC
-export const SECTORS=['Ville','Village','Champs','Vignes','Forêt','Lac'];
+export const SECTORS=['Ville','Bas-Quartiers','Champs','Vignes','Forêt','Lac'];
 export const spokeS=k=>(k+0.5)*SEC;
 export const sectorAt=s=>Math.floor(((s%C)+C)%C/SEC)%6;
 // agricultural parcels span +-FROW across the floor
@@ -47,7 +47,7 @@ export function lakeE(s,y){const a=dS(s,LAKE.s)/LAKE.a,b=(y-LAKE.y)/LAKE.b;retur
 // sandy beach at the +s end of the lake
 export function beachW(s,y){const u=dS(s,LAKE.s)/LAKE.a;if(u<0.5)return 0;const e=lakeE(s,y);return sm(0.55,0.72,u)*(1-sm(1.3,1.55,e))*sm(0.55,0.8,e);}
 export function towerD(s,y){const k=Math.round(wrapS(s)/SEC-0.5);return Math.hypot(dS(s,(k+0.5)*SEC),y);}
-// blend weights of the second ambiance of each zone: Village (city), Vignes (farmland), Lac (nature)
+// blend weights of the second ambiance of each zone: Bas-Quartiers (city), Vignes (farmland), Lac (nature)
 export const vil=s=>{s=wrapS(s);return sm(0.85*SEC,1.15*SEC,s);};
 export const vig=s=>{s=wrapS(s);return sm(2.85*SEC,3.15*SEC,s);};
 export const lac=s=>{s=wrapS(s);return sm(4.85*SEC,5.15*SEC,s);};
@@ -92,7 +92,8 @@ export function forestD(s,y){
   f*=sm(1.4,2.2,lakeE(s,y))*sm(10,16,dr)*sm(16,30,towerD(s,y));
   return f*z.n;
 }
-export function cityPark(s,y){return sm(0.18,0.34,fbm(s,y+40,N(70),30,2));}
+// rare waste lots left to grass and scrub in the dense city
+export function cityPark(s,y){return sm(0.42,0.52,fbm(s,y+40,N(70),30,2));}
 
 // full sample: height, slope, splat weights (8 layers), grass density, crop type/cover, tint
 // layers: 0 grass 1 forest floor 2 rock 3 sand/dirt 4 soil 5 paving 6 riverbed 7 meadow
