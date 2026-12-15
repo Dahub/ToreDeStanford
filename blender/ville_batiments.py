@@ -393,8 +393,8 @@ def corpo(W, D, loin, seed):
     for F in facades(W, D):
         boite_facade(m, F, 0, F.L, 0, 0.9, -0.3, 0.1, 'ville_metal_sombre', skip=())
         bande(m, [F.p(0, 0.9, -0.4), F.p(F.L, 0.9, -0.4), F.p(F.L, H, -0.4), F.p(0, H, -0.4)], 0)
+        ligne(m, F.p(0, H - 0.08, 0.15), F.p(F.L, H - 0.08, 0.15), 0.08 if not loin else 0.14, neon)
         if not loin:
-            ligne(m, F.p(0, H - 0.08, 0.15), F.p(F.L, H - 0.08, 0.15), 0.08, neon)
             M.pts.prise('enseigne_g', F.p(F.L / 2, 0.95, 0.15), F.n, l=F.L * 0.75, h=H - 0.3)
         M.pts.ancre(F.p(F.L / 2, 0.9, 0.1), F.n)
         boite_facade(m, F, -0.35, 0.35, 0, H, -0.35, 0.35, 'ville_metal_sombre', skip=('bas',))
@@ -411,8 +411,8 @@ def corpo(W, D, loin, seed):
             m.quad(F.p(a0 + 0.1, 0, 0), F.p(a0 + F.L / n - 0.1, 0, 0), F.p(a0 + F.L / n - 0.1, hc, 0), F.p(a0 + 0.1, hc, 0), 'ville_vitre')
             m.quad(F.p(a0 + F.L / n - 0.1, 0, -0.02), F.p(a0 + 0.1, 0, -0.02), F.p(a0 + 0.1, hc, -0.02), F.p(a0 + F.L / n - 0.1, hc, -0.02), 'ville_vitre')
             if not loin: boite_facade(m, F, a0 - 0.1, a0 + 0.1, 0, hc + 0.3, -0.2, 0.2, 'ville_metal_sombre', skip=('bas',))
+        ligne(m, F.p(0, hc + 0.3, 0.1), F.p(F.L, hc + 0.3, 0.1), 0.07 if not loin else 0.14, neon)
         if not loin:
-            ligne(m, F.p(0, hc + 0.3, 0.1), F.p(F.L, hc + 0.3, 0.1), 0.07, neon)
             M.pts.prise('enseigne_g', F.p(F.L / 2, 0.3, 0.25), F.n, l=F.L * 0.8, h=hc - 0.6)
     edicule(M, 0, 0, min(8, W - 8), min(6, D - 8), 0, 3.5, mat='ville_metal_sombre', porte=False)
     if not loin:
@@ -826,8 +826,8 @@ def avant_toit(M, W, D, z, saillie, chute, neon, toitm, loin):
         m.face([e2, c2, b, a], toitm); m.face([a, b, c2, e2], 'ville_bois_laque')
         m.face([e2, e, a], toitm); m.face([b, c, c2], toitm)
         m.face([a, e, e2], 'ville_bois_laque'); m.face([c2, c, b], 'ville_bois_laque')
+        ligne(m, e2 + F.n * 0.03, c2 + F.n * 0.03, 0.07 if not loin else 0.12, neon)   # aussi au loin : la silhouette de nuit
         if not loin:
-            ligne(m, e2 + F.n * 0.03, c2 + F.n * 0.03, 0.07, neon)
             m.tube([c2 + F.n * 0.03, c + F.n * 0.03], 0.04, neon, n=4); m.tube([e2 + F.n * 0.03, e + F.n * 0.03], 0.04, neon, n=4)
 
 @style(id='pagode', nom='Pagode-néon', quartier='tous', etage=4.0, rdc=5.0,
