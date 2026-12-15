@@ -6,6 +6,13 @@ Three.js 0.170 (chargé depuis un CDN), sans étape de compilation. Système, pl
 
 Version en ligne : https://claude.ai/artifact/96gP1RqBznWd6JoeS7R4kM
 
+## Cloner
+
+Les fichiers binaires (modèles 3D, textures) sont stockés en [Git LFS](https://git-lfs.com) : installer Git LFS
+(`git lfs install`) avant de cloner, sinon les modèles et textures arrivent sous forme de pointeurs de quelques octets.
+Un déploiement automatique qui ne récupère pas les fichiers LFS (c'est le cas de Railway depuis GitHub) servira ces
+pointeurs : déployer depuis un dossier local où les fichiers sont présents.
+
 ## Lancer en local
 
 Les modules JavaScript doivent être servis en HTTP (pas en `file://`) :
