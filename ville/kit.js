@@ -1,15 +1,17 @@
 // ============================================================================
 //  Kit de bâtiments de la ville (docs/ville-cyberpunk.md § 4-7) : charge le catalogue, les matériaux partagés et les
-//  modules Blender, et assemble des bâtiments à partir des éléments de plan.batiments, en InstancedMesh.
+//  modules Blender, et assemble des bâtiments à partir des éléments de plan.batiments ; rendu instancié (BatchedMesh par matériau et par tronçon).
 //  Aucune dépendance au reste du diorama (city.js, interior.js…) : la pose sur l'anneau est injectée (`place`).
 //
-//  const kit = await chargerKit({ renderer, nuit, anisotropie, styles, rajouts: true });
-//  const v = kit.construire(batiments, { place, troncon: 250, ombres: true, loin: true });
+//  const kit = await chargerKit({ renderer, nuit, fill, anisotropie, styles, rajouts: true, base });
+//  const v = kit.construire(batiments, { place, troncon: 250, ombres: true, loin: true, batch: true, budget: 60000 });
+//      budget : triangles d'un bâtiment proche ; les rajouts sont dosés puis plafonnés pour ne pas le dépasser
 //      batiments : [{ s, y, rot, style, emprise: [ls, ly], etages, graine, quartier }]
 //      place(s, y, h, rot) → THREE.Matrix4 : repère du pied du bâtiment (X le long de l'anneau, Y vers le haut,
 //          Z axial) ; défaut : plan, x = s, y = h, z = y, rotation rot autour de Y.
 //  v.groupe                → THREE.Group (contient tous les tronçons)
-//  v.troncons[i]           → { s, demi, proche: [InstancedMesh], loin: [InstancedMesh] } (à donner à lod.register)
+//  v.troncons[i]           → { s, demi, proche: [BatchedMesh], loin: [BatchedMesh] } (à donner à lod.register) :
+//                            une BatchedMesh par matériau et par tronçon (option batch: false → InstancedMesh par module)
 //  v.batiments[i]          → { style, emprise, rot, etages, hauteur, ancres: [{ nom, position, normale, h }],
 //                              tris: { proche, loin }, instances }
 //  v.stats()               → { batiments, instances, appels: { proche, loin }, tris: { proche, loin } }
@@ -17,6 +19,8 @@
 //  v.dispose()
 //  kit.nuit                → { value } : 0 jour → 1 nuit (uniforme partagée par tous les matériaux du kit ;
 //                            passer l'uniforme uNight du diorama dans chargerKit({ nuit }) pour les lier)
+//  chargerKit({ fill })    → uniforme de lumière d'appoint du diorama (fillU d'index.html) : ajoutée ici comme le fait
+//                            addFill ; NE PAS appeler addFill sur les matériaux du kit (il écraserait leur onBeforeCompile)
 //  kit.reglages            → { neonJour, neonNuit, fenJour, fenNuit, sale } : uniformes de réglage (value)
 //  kit.catalogue, kit.materiaux (Map nom → THREE.Material), kit.geometries (Map nom → [{ geometrie, materiau }])
 //  kit.styles()            → [id…] ; kit.style(id) → entrée du catalogue
@@ -56,7 +60,7 @@ function creerMateriau(nom, def, K) {
   if (neon && !aff) { m.emissive.set(def.couleur); m.color.set(def.couleur).multiplyScalar(0.35); }
   if (fen) m.emissive.set(0xffffff);
   const U = {
-    uNuit: K.nuit, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale,
+    uNuit: K.nuit, uFill: K.fill, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale,
     uUsure: { value: new THREE.Color(def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6) },
     uNeonJour: K.reglages.neonJour, uNeonNuit: K.reglages.neonNuit, uFenJour: K.reglages.fenJour, uFenNuit: K.reglages.fenNuit,
     uRangs: { value: new THREE.Vector2(...(def.rangs || [0, 4])) }, uAllumees: { value: def.allumees ?? 0.55 }, uIntens: { value: def.intensite ?? 1 },
@@ -65,23 +69,27 @@ function creerMateriau(nom, def, K) {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-        attribute vec3 color; varying vec3 vUs; varying vec2 vUvM; varying float vSeed;`)
+        attribute vec3 color; varying vec3 vUs; varying vec2 vUvM; flat varying float vSeed;`)
       .replace('#include <uv_vertex>', `#include <uv_vertex>
         vUs = color; vUvM = uv; vSeed = 0.0;
         #ifdef USE_INSTANCING
           vSeed = floor(fract(dot(instanceMatrix[3].xyz, vec3(0.01031, 0.01137, 0.00973))) * 997.0);
+        #endif`)
+      .replace('#include <batching_vertex>', `#include <batching_vertex>
+        #ifdef USE_BATCHING
+          vSeed = floor(fract(dot(batchingMatrix[3].xyz, vec3(0.01031, 0.01137, 0.00973))) * 997.0);
         #endif`);
     let frag = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform float uNuit, uTeinte, uSale, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
+        uniform float uNuit, uFill, uTeinte, uSale, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
         uniform vec3 uUsure; uniform vec2 uRangs; uniform sampler2D tCoul;
-        varying vec3 vUs; varying vec2 vUvM; varying float vSeed;
+        varying vec3 vUs; varying vec2 vUvM; flat varying float vSeed;
         ${GLSL_HASH}`);
     if (fen) {
       frag = frag.replace('#include <map_fragment>', `
         float rA = 1.0;
         vec2 luv = vec2(fract(vUvM.x), clamp(vUvM.y, 0.02, 0.98));
-        float wid = floor(vUvM.x);
-        float h1 = kitH(vec2(wid, vSeed)), h2 = kitH(vec2(wid * 1.7 + 3.1, vSeed + 11.0)), h3 = kitH(vec2(wid * 0.37 + 7.3, vSeed * 1.9 + 5.0));
+        float wid = floor(vUvM.x), sd = floor(vSeed + 0.5);
+        float h1 = kitH(vec2(wid, sd)), h2 = kitH(vec2(wid * 1.7 + 3.1, sd + 11.0)), h3 = kitH(vec2(wid * 0.37 + 7.3, sd * 1.9 + 5.0));
         vec2 cell = vec2(floor(h1 * 4.0), uRangs.x + floor(h2 * uRangs.y));
         vec4 room = texture2D(map, (cell + clamp(luv, 0.015, 0.985)) / 4.0);
         float lit = step(h3, uAllumees);
@@ -117,6 +125,8 @@ function creerMateriau(nom, def, K) {
         roughnessFactor = clamp(roughnessFactor * rA, 0.04, 1.0);`);
       if (neon) frag = frag.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance *= mix(uNeonJour, uNeonNuit, uNuit) * uIntens;`);
+      else frag = frag.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * uFill;`);   // même lumière d'appoint que addFill (index.html)
     }
     sh.fragmentShader = frag;
   };
@@ -126,7 +136,7 @@ function creerMateriau(nom, def, K) {
 }
 
 // ---------------------------------------------------------------- chargement
-export async function chargerKit({ renderer = null, nuit = { value: 0 }, anisotropie = 8, styles = null, rajouts = true, base = BASE, onEtape = null } = {}) {
+export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = { value: 0 }, anisotropie = 8, styles = null, rajouts = true, base = BASE, onEtape = null } = {}) {
   const t0 = performance.now();
   const url = (p) => new URL(p, base).href;
   const json = async (p) => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`kit : ${p} (${r.status})`); return r.json(); };
@@ -146,7 +156,7 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, anisotr
     return t;
   }
   const reglages = { neonJour: { value: 1.4 }, neonNuit: { value: 7.0 }, fenJour: { value: 0.06 }, fenNuit: { value: 2.4 }, sale: { value: 1.0 } };
-  const K = { nuit, reglages, texture, coulures: null };
+  const K = { nuit, fill, reglages, texture, coulures: null };
   K.coulures = texture('coulures', false, 1);
   const materiaux = new Map();
   for (const [nom, def] of Object.entries(mats.materiaux)) materiaux.set(nom, creerMateriau(nom, def, K));
@@ -198,7 +208,7 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, anisotr
 }
 
 // ---------------------------------------------------------------- assemblage
-const DENS = { clim: 0.42, cage: 0.22, enseigne_h: 0.75, enseigne_v: 0.16, enseigne_g: 0.55, toit: 0.75, tuyau: 0.45, linge: 0.35 };
+const DENS = { clim: 0.42, cage: 0.22, enseigne_h: 0.75, enseigne_v: 0.16, enseigne_g: 0.55, toit: 0.75, tuyau: 0.45, linge: 0.35, auvent: 0.35, cables: 0.45 };
 const placeDefaut = (s, y, h, rot) => new THREE.Matrix4().makeRotationY(rot).setPosition(s, h, y);
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _Y = new THREE.Vector3(0, 1, 0);
 
@@ -212,7 +222,7 @@ function choisirEmprise(sd, ls, ly) {
   return best;
 }
 
-function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true } = {}) {
+function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, batch = true, budget = 60000 } = {}) {
   const groupe = new THREE.Group(); groupe.name = 'ville-kit';
   const raj = kit.catalogue.rajouts?.modeles?.filter(r => kit.geometries.has(r.nom)) || [];
   const parType = {};
@@ -261,9 +271,10 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
         const p = new THREE.Vector3(...a.p).applyMatrix4(M), nrm = new THREE.Vector3(...a.n).transformDirection(M);
         info.ancres.push({ nom: `${mod.nom}#${i}`, position: p, normale: nrm, h: z + a.p[1] });
       }
-      rajouts(mod, M, rotMod);
+      poses.push([mod, M, rotMod]);
       return M;
     };
+    const poses = []; let kDens = 1;
     const rajouts = (mod, M, rotMod) => {
       for (const pr of (mod.prises || [])) {
         const cands = parType[pr.type]; if (!cands) continue;
@@ -271,14 +282,16 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
           const key = pr.p.join(',') + rotMod;
           if (!tuyaux.has(key)) tuyaux.set(key, R() < dens('tuyau') ? R.choix(cands) : null);
           const t = tuyaux.get(key); if (!t) continue;
+          if (info.tris.proche + kit.tris(t.nom) > budget) continue;
           ajoute(t.nom, M.clone().multiply(local(pr, mod.h / (t.h || 1))), col.set(R.choix(['#8a8a84', '#5a6066', '#7a5a40'])), false);
           continue;
         }
-        if (R() > dens(pr.type)) continue;
+        if (R() > dens(pr.type) * kDens) continue;
         const ok = cands.filter(r => (!pr.l || !r.l || r.l <= pr.l + 0.01) && (!pr.h || !r.h || r.h <= pr.h + 0.01) && (!pr.r || !r.r || r.r <= pr.r + 0.01));
         if (!ok.length) continue;
         const r = R.choix(ok);
         const c = col.set(R.choix(r.teintes || ['#d8d4cc', '#a8b0b4', '#c8bca8', '#8a9098', '#e0dcd4'])).clone();
+        if (info.tris.proche + kit.tris(r.nom) > budget) continue;
         ajoute(r.nom, M.clone().multiply(local(pr)), c, !!r.loin);
       }
     };
@@ -305,26 +318,57 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     }
     if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans')); z += mods('trans')[0].h; }   // surélévation
     const toit = choisir('toit'); poser(toit); info.hauteur = z + (toit.haut ?? toit.h);
+    // rajouts dosés pour tenir le budget de triangles (modules d'abord, puis rajouts au prorata, plafond strict)
+    let est = 0;
+    for (const [mod] of poses) for (const pr of (mod.prises || [])) {
+      const c = parType[pr.type]; if (!c) continue;
+      est += (pr.type === 'tuyau' ? 0.5 : dens(pr.type)) * c.reduce((a, r) => a + kit.tris(r.nom), 0) / c.length;
+    }
+    kDens = Math.max(0, Math.min(1, (budget - info.tris.proche) / Math.max(1, est)));
+    for (const [mod, M, rotMod] of poses) rajouts(mod, M, rotMod);
     sortie.push(info);
   }
 
-  // instanciation par tronçon
+  // instanciation par tronçon : une BatchedMesh par matériau (géométries partagées, une instance par pose) → un appel
+  // de rendu par matériau et par tronçon ; repli en InstancedMesh (un appel par module et matériau) si `batch: false`
   const troncons = [];
   let appelsP = 0, appelsL = 0, triP = 0, triL = 0, inst = 0;
   for (const [ch, C] of [...chunks.entries()].sort((a, b) => a[0] - b[0])) {
     const t = { s: (ch + 0.5) * troncon, demi: troncon / 2, proche: [], loin: [] };
-    for (const niv of ['proche', 'loin']) for (const [nom, L] of C[niv]) {
-      for (const part of kit.geometries.get(nom)) {
-        const im = new THREE.InstancedMesh(part.geometrie, part.materiau, L.length);
-        im.name = nom;
-        L.forEach((x, i) => { im.setMatrixAt(i, x.m); im.setColorAt(i, x.c); });
-        im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-        im.computeBoundingSphere(); im.computeBoundingBox?.();
-        const k = part.materiau.userData.kit || {};
-        im.castShadow = ombres && !k.cut && !k.fen && niv === 'proche'; im.receiveShadow = ombres;
-        im.visible = niv === 'proche';
-        t[niv].push(im); groupe.add(im);
-        if (niv === 'proche') { appelsP++; triP += part.tris * L.length; inst += L.length; } else { appelsL++; triL += part.tris * L.length; }
+    for (const niv of ['proche', 'loin']) {
+      const parMat = new Map();   // matériau → [{ part, L }]
+      for (const [nom, L] of C[niv]) for (const part of kit.geometries.get(nom)) {
+        if (!parMat.has(part.materiau)) parMat.set(part.materiau, []);
+        parMat.get(part.materiau).push({ part, L, nom });
+      }
+      for (const [mat, liste] of parMat) {
+        const k = mat.userData.kit || {};
+        let objs = [];
+        if (batch) {
+          let nv = 0, ni = 0, nInst = 0;
+          for (const { part, L } of liste) { nv += part.geometrie.attributes.position.count; ni += part.geometrie.index ? part.geometrie.index.count : 0; nInst += L.length; }
+          const bm = new THREE.BatchedMesh(nInst, nv, Math.max(ni, 1), mat);
+          bm.name = mat.name + ':' + niv + ':' + ch; bm.sortObjects = false;
+          for (const { part, L } of liste) {
+            const gid = bm.addGeometry(part.geometrie);
+            for (const x of L) { const id = bm.addInstance(gid); bm.setMatrixAt(id, x.m); bm.setColorAt(id, x.c); }
+          }
+          bm.computeBoundingBox(); bm.computeBoundingSphere();
+          objs = [bm];
+        } else {
+          for (const { part, L, nom } of liste) {
+            const im = new THREE.InstancedMesh(part.geometrie, mat, L.length); im.name = nom;
+            L.forEach((x, i) => { im.setMatrixAt(i, x.m); im.setColorAt(i, x.c); });
+            im.computeBoundingSphere(); objs.push(im);
+          }
+        }
+        for (const o of objs) {
+          o.castShadow = ombres && !k.cut && !k.fen && !k.neon && niv === 'proche'; o.receiveShadow = ombres;
+          o.visible = niv === 'proche';
+          t[niv].push(o); groupe.add(o);
+        }
+        const tri = liste.reduce((a, { part, L }) => a + part.tris * L.length, 0), n = liste.reduce((a, { L }) => a + L.length, 0);
+        if (niv === 'proche') { appelsP += objs.length; triP += tri; inst += n; } else { appelsL += objs.length; triL += tri; }
       }
     }
     troncons.push(t);

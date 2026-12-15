@@ -150,6 +150,7 @@ def brutal(W, D, loin, seed):
         # bandeau de rive de l'auvent (support d'enseignes)
         for F in facades(W, D):
             bande(m, [F.p(0, HR - 0.6, 0.01), F.p(F.L, HR - 0.6, 0.01), F.p(F.L, HR - 0.45, 0.01), F.p(0, HR - 0.45, 0.01)], 3)
+            M.pts.prise('cables', F.p(F.L / 2, HR - 0.7, 0.03), F.n, l=F.L)
     for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, HR - 0.6, 0), F.n)
     mods.append(M)
 
@@ -279,6 +280,7 @@ def rdc_boutiques(M, W, D, HR, r, loin, mur='ville_beton_sale', murs=None, baie=
         for i in range(n):
             boutique(M, F, i * b, (i + 1) * b, r, mur=r.choice(murs) if murs else mur, z1=z1)
         M.pts.prise('enseigne_v', F.p(0.5, HR + 0.3, 0.2), F.n, h=6)
+        M.pts.prise('cables', F.p(F.L / 2, z1 - 0.15, debord + 0.02), F.n, l=F.L)
         bande(m, [F.p(-debord, z1, debord + 0.005), F.p(F.L + debord, z1, debord + 0.005), F.p(F.L + debord, HR, debord + 0.005), F.p(-debord, HR, debord + 0.005)], 3)
     for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, z1, debord), F.n)
 
