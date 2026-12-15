@@ -8,7 +8,8 @@
 //      budget : triangles d'un bâtiment proche ; les rajouts sont dosés puis plafonnés pour ne pas le dépasser
 //      batiments : [{ s, y, rot, style, emprise: [ls, ly], etages, graine, quartier }]
 //      place(s, y, h, rot) → THREE.Matrix4 : repère du pied du bâtiment (X le long de l'anneau, Y vers le haut,
-//          Z axial) ; défaut : plan, x = s, y = h, z = y, rotation rot autour de Y.
+//          Z local = −y station à rot = 0, comme mtx() d'interior.js) ; défaut : plan au même sens que mtx :
+//          x = s, y = h, z = −y, rotation rot autour de Y (le X local suit (cos rot, sin rot) dans (s, y)).
 //  v.groupe                → THREE.Group (contient tous les tronçons)
 //  v.troncons[i]           → { s, demi, proche: [BatchedMesh], loin: [BatchedMesh] } (à donner à lod.register) :
 //                            une BatchedMesh par matériau et par tronçon (option batch: false → InstancedMesh par module)
@@ -211,7 +212,7 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
 
 // ---------------------------------------------------------------- assemblage
 const DENS = { clim: 0.42, cage: 0.22, enseigne_h: 0.75, enseigne_v: 0.16, enseigne_g: 0.55, toit: 0.75, tuyau: 0.45, linge: 0.35, auvent: 0.35, cables: 0.45 };
-const placeDefaut = (s, y, h, rot) => new THREE.Matrix4().makeRotationY(rot).setPosition(s, h, y);
+const placeDefaut = (s, y, h, rot) => new THREE.Matrix4().makeRotationY(rot).setPosition(s, h, -y);   // même orientation que mtx()
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1), _Y = new THREE.Vector3(0, 1, 0);
 
 function choisirEmprise(sd, ls, ly) {

@@ -101,7 +101,7 @@ const rangee = (y0, sens, x0, x1, quart, hautF = 1) => {
     const e = R.choix(sd.emprises).taille;
     const et = Math.round(R.entre(sd.etages_min, Math.min(sd.etages_max, sd.etages_min + (sd.etages_max - sd.etages_min) * 0.55 * hautF)));
     const ls = e[0];
-    bats.push({ s: x + ls / 2, y: y0 + sens * e[1] / 2, rot: sens > 0 ? Math.PI : 0, style: sid, emprise: e, etages: et, graine: Math.floor(R() * 1e9), quartier: sd.quartier === 'bas' ? 'bas' : 'ville' });
+    bats.push({ s: x + ls / 2, y: y0 + sens * e[1] / 2, rot: sens > 0 ? 0 : Math.PI, style: sid, emprise: e, etages: et, graine: Math.floor(R() * 1e9), quartier: sd.quartier === 'bas' ? 'bas' : 'ville' });
     x += ls + R.choix([0, 2, 4, 6]); i++;
   }
 };
@@ -133,7 +133,7 @@ function vue(nom) {
 }
 // regarder le bâtiment i depuis la rue, à d mètres de sa façade, œil à h m (dx : décalage le long de la rue)
 function voir(i, d = 10, h = 1.7, dx = 0, cible = 6) {
-  const b = bats[i], D = b.emprise[1], sens = Math.sign(b.y) || 1, zf = b.y - sens * D / 2;
+  const b = bats[i], D = b.emprise[1], sens = -(Math.sign(b.y) || 1), zf = -b.y - sens * D / 2;   // monde : z = −y (comme mtx)
   cam.position.set(b.s + dx, h, zf - sens * d); controls.target.set(b.s, cible, zf); controls.update(); etat.vue = 'bat'; boutons();
 }
 function setNuit(k) {

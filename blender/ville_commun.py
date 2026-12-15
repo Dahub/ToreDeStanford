@@ -1,8 +1,9 @@
 # ============================================================================
 #  VILLE — outils communs du kit de bâtiments (importé par ville_batiments.py et ville_rajouts.py)
 #
-#  Repère Blender du kit (docs/ville-cyberpunk.md § 2) : +X → +s (le long de l'anneau), −Y → +y (axial), +Z → haut,
-#  en mètres ; origine d'un module au centre de son emprise, à sa base. Export glTF Y-up : (x, y, z) Blender → (x, z, −y).
+#  Repère Blender du kit : +X → +s (le long de l'anneau), +Y → +y (axial, à rot = 0 ; corrige le § 2), +Z → haut,
+#  en mètres ; origine d'un module au centre de son emprise, à sa base. Export glTF Y-up : (x, y, z) Blender → (x, z, −y) ;
+#  le +Z glTF est le +Z local de mtx()/frameAt (interior.js), qui pointe vers −y station à rot = 0.
 #
 #  · Maillage(nom)              : constructeur (faces, matériaux ville_*, UV en mètres par projection, UV explicites)
 #  · Façade                     : repère d'une façade (origine, tangente, normale sortante) pour poser murs et baies
@@ -133,7 +134,7 @@ class Facade:
 def facades(W, D, inset=0.0):
     """Les quatre façades d'une emprise W (X) × D (Y), centrée ; inset = retrait du plan de mur."""
     w, d = W / 2 - inset, D / 2 - inset
-    return [Facade((-w, -d, 0), (1, 0, 0), (0, -1, 0), 2 * w),   # face −Y (vers +y station)
+    return [Facade((-w, -d, 0), (1, 0, 0), (0, -1, 0), 2 * w),   # face −Y Blender = +Z glTF (vers −y station à rot = 0) : façade principale
             Facade((w, -d, 0), (0, 1, 0), (1, 0, 0), 2 * d),     # face +X
             Facade((w, d, 0), (-1, 0, 0), (0, 1, 0), 2 * w),     # face +Y
             Facade((-w, d, 0), (0, -1, 0), (-1, 0, 0), 2 * d)]   # face −X
