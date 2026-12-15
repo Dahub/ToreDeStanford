@@ -17,20 +17,29 @@ import * as THREE from 'three';
 import { chunkify } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {canalStairs,bridgeS} from './canal.js';
-import {C,SEC,OFF,TUBE,MONO_Y,zoneW,riverY,riverHalf,towerD,cityPark,fbm,sm,wrapS,NS,NY,HALF,TER_C,spokeS} from './zones.js';
+import {C,FLOOR,SEC,OFF,TUBE,MONO_Y,zoneW,riverY,riverHalf,towerD,cityPark,fbm,sm,wrapS,NS,NY,HALF,TER_C,spokeS} from './zones.js';
 
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+// catalogue of the building kit (modeles/ville/catalogue.json, § 4 and § 7): read before the plan, which picks the styles,
+// floor counts and heights of the buildings from it. Without it (file missing), the city keeps its provisional volumes.
+export const CATALOGUE=await fetch(new URL('./modeles/ville/catalogue.json',import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);
 export const CT0=55,CT1=2*SEC-55;
 export const YM=TER_C-20;                                   // |y| limit of the built area (128 m)
 export const QUARTIERS=['Ville','Bas-Quartiers'];
 export const GARES=[spokeS(0)+0.13*SEC,spokeS(1)+0.13*SEC]; // city stations (life.js)
-export const ESPLANADE={ds:60,dy:30};                       // clear station forecourts: ±60 m along the ring, ±30 m across the track
+// clear station forecourts (§ 3, emprise of gare_ville.glb): ±60 m along the ring, from y − MONO_Y = −40 to +7.3 m across
+export const ESPLANADE={ds:60,y0:-40,y1:7.3};
+export const inEsplanade=(s,y,m=0)=>{const d=y-MONO_Y;if(d<ESPLANADE.y0-m||d>ESPLANADE.y1+m)return false;for(const g of GARES)if(Math.abs(s-g)<ESPLANADE.ds+m)return true;return false;};
+// monorail piers (copy of life.js: NP = 316 evenly spaced, pierS(i) = i·C/316 + 7, none within ±37 m of a city station);
+// footing 2.6 × 2.6 m (voie.glb), head 2.5 m wide up to 26 m: low links keep PILE_CLR m from their axis, plus half their width
+export const PILES=[];{const NP=316;for(let i=0;i<NP;i++){const s=i*C/NP+7;if(!GARES.some(g=>Math.abs(s-g)<37))PILES.push(s);}}
+const PILE_CLR=2.8,PILE_TOP=27.5;
 const MONO_CLR=10;                                          // buildings stay this far from the track axis
 const CANAL_M=5;                                            // buildings keep the quays free: canal half-width + 5 m (§ 3: at least + 4)
 // provisional styles (§ 4) : floor height, facade shader style, palette
 export const STYLES={
   corpo:{etage:4.2,st:0},megabloc:{etage:3.4,st:2},conteneurs:{etage:3.2,st:1},ancien:{etage:3.6,st:4},capsules:{etage:3.2,st:3},
-  marche:{etage:4.5,st:1},atelier:{etage:4.5,st:4},antennes:{etage:4.0,st:2},pagode:{etage:4.0,st:6},silo:{etage:3.2,st:2}};
+  marche:{etage:4.5,st:1},atelier:{etage:4.5,st:4},antennes:{etage:4.0,st:2},pagode:{etage:4.0,st:6},silo:{etage:3.2,st:2},brutal:{etage:3.4,st:2}};
 const hFree=y=>OFF+Math.sqrt(Math.max(0,TUBE*TUBE-y*y));    // free height under the hull at y
 
 // canal and zone weight tables, 1 m along the ring
@@ -43,7 +52,7 @@ function lut(){if(LUT)return LUT;const n=Math.ceil(2*SEC)+3,ry=new Float32Array(
 export function reservedAt(s,y,canal=4){const L=lut();
   if(s<CT0||s>CT1||Math.abs(y)>YM||L.zc(s)<0.97)return 1;
   if(Math.abs(y-MONO_Y)<MONO_CLR)return 2;
-  for(const g of GARES)if(Math.abs(s-g)<ESPLANADE.ds&&Math.abs(y-MONO_Y)<ESPLANADE.dy)return 3;
+  if(inEsplanade(s,y))return 3;
   if(towerD(s,y)<40)return 4;
   if(Math.abs(y-L.ry(s))<L.rh(s)+canal)return 5;
   return 0;}
@@ -75,6 +84,44 @@ function hashGrid(G){const m=new Map(),k=(i,j)=>i*64+j+32;let mark=new Uint32Arr
     each(s0,s1,y0,y1,fn){stamp++;for(let i=Math.floor(s0/G);i<=Math.floor(s1/G);i++)for(let j=Math.floor(y0/G);j<=Math.floor(y1/G);j++){const L=m.get(k(i,j));if(!L)continue;
       for(let n=0;n<L.length;n++){const it=L[n];if(mark[it]===stamp)continue;mark[it]=stamp;if(fn(it))return true;}}return false;}};}
 const bbox=o=>{const r=Math.abs(o.hx*o.ux)+Math.abs(o.hz*o.zx),q=Math.abs(o.hx*o.uy)+Math.abs(o.hz*o.zy);return [o.s-r,o.s+r,o.y-q,o.y+q];};
+// ray (p + n·t) entering footprint o: distance and normal of the face hit
+function rayIn(o,ps,py,nx,ny){const [lx,lz]=toLoc(o,ps,py),dx=nx*o.ux+ny*o.uy,dz=nx*o.zx+ny*o.zy;let t0=-1e9,t1=1e9,ax=null;
+  for(const [p,d,h,k] of[[lx,dx,o.hx,0],[lz,dz,o.hz,1]]){if(Math.abs(d)<1e-6){if(Math.abs(p)>h)return null;continue;}
+    let a=(-h-p)/d,b=(h-p)/d;if(a>b)[a,b]=[b,a];if(a>t0){t0=a;ax=[k,d>0?-1:1];}t1=Math.min(t1,b);}
+  if(t0>t1||t0<0)return null;const nn=ax[0]===0?[o.ux*ax[1],o.uy*ax[1]]:[o.zx*ax[1],o.zy*ax[1]];return {t:t0,n:nn};}
+
+// ---------- kit styles ----------
+// A building takes a style of the catalogue only if one of its footprints is exactly the plot (or the plot turned by 90°):
+// the kit never stretches a module, and a smaller one would leave the links of the plan hanging. Plots that no style
+// covers yet (8 m deep ones above all) keep their provisional volume; as soon as the catalogue lists a footprint, the
+// plots of that size take it, with no change here.
+// Affinity of the provisional styles of the plan for the styles of the kit (the rest weighs 0.15)
+const AFF={corpo:{corpo:3,brutal:1,capsules:0.4},megabloc:{brutal:3,capsules:1,corpo:0.5},conteneurs:{conteneurs:3,capsules:1,ancien:0.5},
+  ancien:{ancien:3,conteneurs:0.6,pagode:0.4},capsules:{capsules:3,conteneurs:1,brutal:0.6},marche:{marche:3,atelier:1,ancien:0.3},
+  atelier:{atelier:3,marche:0.6,conteneurs:0.6},antennes:{capsules:1.5,corpo:1.5,brutal:1},pagode:{pagode:3,ancien:0.5},silo:{brutal:2,atelier:1,capsules:1}};
+let KIT=null;
+const mod0=(e,role)=>(e.modules[role]||[])[0]||{h:0,haut:0};
+export function kitStyles(){if(KIT||!CATALOGUE)return KIT;
+  KIT=CATALOGUE.styles.map(sd=>({id:sd.id,q:sd.quartier,et:sd.etage,min:sd.etages_min??0,
+    emp:sd.emprises.map(e=>({W:e.taille[0],D:e.taille[1],max:Math.max(1,e.etages_max??sd.etages_max),rdc:mod0(e,'rdc').h,toit:mod0(e,'toit')}))}));
+  return KIT;}
+// floor count n (current floors, without ground floor and roof, as the kit counts them) and style for a plot of height H.
+// Exact footprints first; failing that, a clean fallback: a kit footprint at most RETRAIT m shorter on each side of the
+// plot, centred in it (the extra ground becomes pavement; links are fitted to the real facades at assembly).
+const RETRAIT=4;
+function empriseKit(k,ls,ly){let best=null;
+  for(const e of k.emp)for(const [W,D] of[[e.W,e.D],[e.D,e.W]]){const mx=ls-W,mz=ly-D;if(mx<-0.01||mz<-0.01||mx>RETRAIT+0.01||mz>RETRAIT+0.01)continue;
+    const g=mx+mz;if(!best||g<best.g)best={e,g,taille:[W,D]};}
+  return best;}
+function kitPour(b,H,cap,R){const K=kitStyles();if(!K)return null;const [ls,ly]=b.emprise,bas=b.quartier!=='Ville',aff=AFF[b.style]||{};let tot=0;const c=[];
+  for(const k of K){const m=empriseKit(k,ls,ly);if(!m)continue;const e=m.e;
+    const h=n=>e.rdc+n*k.et+e.toit.h,top=n=>h(n)+Math.max(0,e.toit.haut-e.toit.h);if(top(k.min)>cap)continue;
+    let n=Math.round((H-e.rdc-e.toit.h)/k.et);n=Math.max(k.min,Math.min(e.max,n));while(n>k.min&&top(n)>cap)n--;
+    const miss=Math.abs(h(n)-H)/Math.max(10,H),w=(aff[k.id]??0.15)*((k.q==='tous'||(k.q==='bas')===bas)?1.5:0.6)*Math.exp(-3*miss);
+    const wf=w*(m.g?0.35:1);c.push({k,e,n,w:wf,taille:m.taille});tot+=wf;}
+  // an exact footprint wins over a smaller one whenever there is one
+  if(c.some(o=>o.taille[0]===ls&&o.taille[1]===ly)){for(const o of c)if(o.taille[0]!==ls||o.taille[1]!==ly){tot-=o.w;o.w=0;}}
+  if(!c.length)return null;let x=R()*tot;for(const o of c){x-=o.w;if(x<=0)return o;}return c[c.length-1];}
 
 // ---------- plan ----------
 export function planCity(){
@@ -93,7 +140,7 @@ export function planCity(){
     for(let i=0;i<RNS;i++){const s=RS0+i;if(s<CT0+0.8||s>CT1-0.8||L.zc(s-1)<0.97||L.zc(s+1)<0.97)continue;const ry=L.ry(s),rh=L.rh(s)+CANAL_M;for(let q=0;q<LG.length;q++)ly[q]=LG[q].y(s);
       const gare=GARES.some(g=>Math.abs(s-g)<ESPLANADE.ds+0.8),near=Math.abs(s-spokeS(Math.round(s/SEC-0.5)))<42;
       for(let j=0;j<RNY;j++){const y=RY0+j;if(Math.abs(y)>YM-0.8||Math.abs(y-MONO_Y)<MONO_CLR+0.8||Math.abs(y-ry)<rh)continue;
-        if(gare&&Math.abs(y-MONO_Y)<ESPLANADE.dy+0.8)continue;if(near&&towerD(s,y)<40.8)continue;
+        if(gare&&y-MONO_Y>ESPLANADE.y0-0.8&&y-MONO_Y<ESPLANADE.y1+0.8)continue;if(near&&towerD(s,y)<40.8)continue;
         let b=0,ok=true;for(let q=0;q<ly.length;q++){const d=y-ly[q];if(Math.abs(d)<LG[q].hw+0.8){ok=false;break;}if(d>0)b++;}if(!ok)continue;
         const k=crossIdx(s,y);let ok2=true;for(const q of[k-1,k]){const x=X[q];if(x&&Math.abs(s-x.s0-x.t*y)*x.c<x.hw+0.8){ok2=false;break;}}if(!ok2)continue;
         if(PK[(i>>2)*PNY+(j>>2)]>=0.6)continue;RAST[i*RNY+j]=k*8+b;}}}
@@ -172,14 +219,19 @@ export function planCity(){
     for(const i of cand){const b=batiments[i];if(chosen.length>=8)break;if(chosen.some(j=>Math.abs(batiments[j].s-b.s)<260))continue;chosen.push(i);
       b.style=chosen.length===4?'pagode':chosen.length===7?'antennes':'corpo';b.etage=STYLES[b.style].etage;
       const yfar=Math.max(...corners(O[i]).map(c=>Math.abs(c[1])));const Hm=Math.min(190,0.7*hFree(yfar));b.etages=Math.floor((160+r()*30)/b.etage);while(b.etages*b.etage>Hm)b.etages--;b.hauteur=+(b.etages*b.etage).toFixed(2);b.repere=true;}}
-  // stacked housing on the roofs of the Bas-Quartiers
+  // kit styles (catalogue): exact footprint, current floors, ground floor and roof heights of the kit
+  for(let i=0;i<batiments.length;i++){const b=batiments[i];b.kit=false;if(b.repere)continue;
+    const yfar=Math.max(...corners(O[i]).map(c=>Math.abs(c[1]))),cap=Math.min(150,0.7*hFree(yfar)),o=kitPour(b,b.hauteur,cap,rng(b.graine^0x2c1b3c6d));if(!o)continue;
+    Object.assign(b,{kit:true,style:o.k.id,etages:o.n,etage:o.k.et,rdc:o.e.rdc,toit:o.e.toit.h,hauteur:+(o.e.rdc+o.n*o.k.et+o.e.toit.h).toFixed(2)});
+    if(o.taille[0]!==b.emprise[0]||o.taille[1]!==b.emprise[1])b.emprise_kit=o.taille;}   // smaller than the plot, centred
+  // stacked housing on the roofs of the Bas-Quartiers (provisional buildings only: a kit roof carries its own clutter)
   const nGround=batiments.length;
-  for(let i=0;i<nGround;i++){const p=batiments[i];if(p.quartier!=='Bas-Quartiers'||p.hauteur>45||!['conteneurs','ancien','atelier','capsules'].includes(p.style)||r()>0.35)continue;
+  for(let i=0;i<nGround;i++){const p=batiments[i];if(p.kit||p.quartier!=='Bas-Quartiers'||p.hauteur>45||!['conteneurs','ancien','atelier','capsules'].includes(p.style)||r()>0.35)continue;
     let base=p.hauteur;const n=1+(r()<0.4?1:0);
     for(let k=0;k<n;k++){const ls=Math.max(8,p.emprise[0]-4*(1+Math.floor(r()*2))),ly=Math.max(8,p.emprise[1]-4*(1+Math.floor(r()*2)));if(ls>p.emprise[0]-4&&ly>p.emprise[1]-4)break;
       const o=O[i],ox=(r()-0.5)*(p.emprise[0]-ls),oz=(r()-0.5)*(p.emprise[1]-ly),[s,y]=toW(o,ox,oz),st=r()<0.6?'conteneurs':'capsules',et=STYLES[st].etage;
       let ne=1+Math.floor(r()*3);while(ne>1&&base+ne*et>0.7*hFree(Math.abs(y)+ly))ne--;
-      batiments.push({s:+s.toFixed(2),y:+y.toFixed(2),rot:+(p.rot+(r()-0.5)*0.2).toFixed(4),style:st,emprise:[ls,ly],etages:ne,graine:Math.floor(r()*2147483647),quartier:p.quartier,hauteur:+(ne*et).toFixed(2),etage:et,base:+base.toFixed(2),sur:i});
+      batiments.push({s:+s.toFixed(2),y:+y.toFixed(2),rot:+(p.rot+(r()-0.5)*0.2).toFixed(4),style:st,emprise:[ls,ly],etages:ne,graine:Math.floor(r()*2147483647),quartier:p.quartier,hauteur:+(ne*et).toFixed(2),etage:et,base:+base.toFixed(2),sur:i,kit:false});
       base+=ne*et;}}
   const topOf=new Float32Array(nGround);for(let i=0;i<nGround;i++)topOf[i]=batiments[i].hauteur;
   for(let i=nGround;i<batiments.length;i++){const b=batiments[i];topOf[b.sur]=Math.max(topOf[b.sur],b.base+b.hauteur);}
@@ -195,6 +247,9 @@ export function planCity(){
         if(Math.abs(yy-MONO_Y)<4&&!(h+hi<20||h-lo>38))return false;}
       if(grid.each(s-1,s+1,y-1,y+1,j=>j<nGround&&!ex.includes(j)&&topOf[j]>h-lo-0.5&&inObb(O[j],s,y,type==='escalier'?w/2+0.1:w/2+0.4)))return false;}
     const [s0,s1]=[Math.min(a.s,b.s),Math.max(a.s,b.s)],[y0,y1]=[Math.min(a.y,b.y),Math.max(a.y,b.y)];
+    // keep clear of the monorail piers (links low enough to meet them: the beam itself is checked above)
+    if(Math.min(a.h,b.h)-lo<PILE_TOP&&y0<MONO_Y+w/2+PILE_CLR&&y1>MONO_Y-w/2-PILE_CLR)
+      for(const ps of PILES)if(ps>s0-w-PILE_CLR&&ps<s1+w+PILE_CLR&&segD(a.s,a.y,b.s,b.y,ps,MONO_Y,ps,MONO_Y)<w/2+PILE_CLR)return false;
     if(lg.each(s0-4,s1+4,y0-4,y1+4,k=>{if(k===skip)return false;const l=liens[k];if(Math.min(Math.abs(l.a.h-a.h),Math.abs(l.b.h-b.h),Math.abs((l.a.h+l.b.h)/2-(a.h+b.h)/2))>5.5)return false;
       return segD(a.s,a.y,b.s,b.y,l.a.s,l.a.y,l.b.s,l.b.y)<(w+l.largeur)/2+0.6;}))return false;
     return true;}
@@ -205,18 +260,13 @@ export function planCity(){
   function faceTo(o,s,y){const [lx,lz]=toLoc(o,s,y);
     if(Math.abs(lx)/o.hx>Math.abs(lz)/o.hz){const sg=Math.sign(lx)||1;return {n:[o.ux*sg,o.uy*sg],t:[o.zx,o.zy],e:o.hz,f:toW(o,sg*o.hx,0)};}
     const sg=Math.sign(lz)||1;return {n:[o.zx*sg,o.zy*sg],t:[o.ux,o.uy],e:o.hx,f:toW(o,0,sg*o.hz)};}
-  // ray (p + n·t) entering footprint o: distance and normal of the face hit
-  function rayIn(o,ps,py,nx,ny){const [lx,lz]=toLoc(o,ps,py),dx=nx*o.ux+ny*o.uy,dz=nx*o.zx+ny*o.zy;let t0=-1e9,t1=1e9,ax=null;
-    for(const [p,d,h,k] of[[lx,dx,o.hx,0],[lz,dz,o.hz,1]]){if(Math.abs(d)<1e-6){if(Math.abs(p)>h)return null;continue;}
-      let a=(-h-p)/d,b=(h-p)/d;if(a>b)[a,b]=[b,a];if(a>t0){t0=a;ax=[k,d>0?-1:1];}t1=Math.min(t1,b);}
-    if(t0>t1||t0<0)return null;const nn=ax[0]===0?[o.ux*ax[1],o.uy*ax[1]]:[o.zx*ax[1],o.zy*ax[1]];return {t:t0,n:nn};}
   function stairFrom(pt,n,t,h,w,iA,li){ // stair along the facade of A from the ground up to (pt, h)
     const ws=1.2+r()*0.5,run=h*1.35,sg=r()<0.5?-1:1;
     for(const sd of[sg,-sg]){const ts=pt[0]+n[0]*(ws/2+0.6)+t[0]*sd*(w/2+0.2),ty=pt[1]+n[1]*(ws/2+0.6)+t[1]*sd*(w/2+0.2);
       const gs=ts+t[0]*sd*run,gy=ty+t[1]*sd*run,a=P(gs,gy,0),b=P(ts,ty,h);
       let ok=linkOK(a,b,'escalier',ws,[iA],li);
       if(ok)for(let k=0;k<=6;k++){const s=gs+(ts-gs)*k/6,y=gy+(ty-gy)*k/6;if(reservedAt(s,y,1)===5||inObb(O[iA],s,y,0.05)){ok=false;break;}}
-      if(ok){addLink(a,b,'escalier',ws,null,iA);return true;}}
+      if(ok){const k=addLink(a,b,'escalier',ws,null,iA);liens[k].lien=li;return true;}}   // lien: the link it serves
     return false;}
   for(let i=0;i<nGround;i++){const A=batiments[i],oA=O[i],[s0,s1,y0,y1]=bbox(oA),ville=A.quartier==='Ville',R=ville?70:40;
     const nb=[];grid.each(s0-R,s1+R,y0-R,y1+R,j=>{if(j>i&&j<nGround)nb.push(j);});
@@ -231,13 +281,15 @@ export function planCity(){
       for(let lv=0;lv<levels;lv++){
         const across=0;let type,w;
         const o=Math.max(p0,-f.e)+1.6,o1e=Math.min(p1,f.e)-1.6;if(o1e<o)break;
-        const u=o+r()*(o1e-o),ps=f.f[0]+f.t[0]*u,py=f.f[1]+f.t[1]*u,hit=rayIn(o1,ps,py,f.n[0],f.n[1]);
+        // on a kit building, most links leave from the middle of the face: the anchor of the module (ancre_<n>, § 4)
+        const u=X0.kit&&o<=0&&o1e>=0&&r()<0.65?0:o+r()*(o1e-o),ps=f.f[0]+f.t[0]*u,py=f.f[1]+f.t[1]*u,hit=rayIn(o1,ps,py,f.n[0],f.n[1]);
         if(!hit||hit.n[0]*f.n[0]+hit.n[1]*f.n[1]>-0.85)break;
         const gap=hit.t,maxG=ville?(r()<0.3?90:45):28;if(gap<2.5||gap>maxG)break;
         const bs=ps+f.n[0]*gap,by=py+f.n[1]*gap;
         // over the canal?
         let canal=false;for(let k=1;k<8;k++){const s=ps+(bs-ps)*k/8,y=py+(by-py)*k/8;if(reservedAt(s,y,0)===5){canal=true;break;}}
-        let h=4.5+r()*(hmax-4.5);const et=X0.etage;h=Math.max(4.5,Math.min(hmax,Math.round(h/et)*et+0.2));
+        // deck level on a floor of A: kit floors start at the top of its ground floor (rdc + k·etage)
+        let h=4.5+r()*(hmax-4.5);const et=X0.etage,z0=X0.kit?X0.rdc:0.2;h=z0+Math.round((h-z0)/et)*et;if(h>hmax)h-=et;if(h<4)break;
         const q=r();
         if(canal&&h<14){type='pont';w=4+r()*3;}
         else if(ville){type=gap>25?(q<0.6?'tube':'passerelle'):(q<0.2?'tube':q<0.88?'passerelle':'fortune');}
@@ -271,15 +323,12 @@ export function planCity(){
   return {batiments,liens,axes,dist,NS,NY,ds,streetD,nGround};
 }
 
-// collisions: footprints of the ground buildings, as axis-aligned strips along the ring
-export function cityCollide(plan,addRect){
-  for(let i=0;i<plan.nGround;i++){const b=plan.batiments[i],o=obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1]),H=b.hauteur;
-    if(Math.abs(Math.sin(2*b.rot))<0.03){const [s0,s1,y0,y1]=bbox(o);addRect(s0,s1,y0,y1,H,-5);continue;}
-    const cs=corners(o),[s0,s1]=bbox(o);
-    for(let a=s0;a<s1;a+=2){const b2=Math.min(s1,a+2);let lo=1e9,hi=-1e9;
-      for(let k=0;k<4;k++){const p=cs[k],q=cs[(k+1)%4];if(p[0]>=a&&p[0]<=b2){lo=Math.min(lo,p[1]);hi=Math.max(hi,p[1]);}
-        for(const x of[a,b2])if((p[0]-x)*(q[0]-x)<0){const t=(x-p[0])/(q[0]-p[0]),yy=p[1]+t*(q[1]-p[1]);lo=Math.min(lo,yy);hi=Math.max(hi,yy);}}
-      if(hi>lo)addRect(a,b2,lo,hi,H,-5);}}
+// collisions: an oriented footprint from `bottom` to `top`, as one oriented block of the collision world (addPente)
+function collideObb(addPente,o,top,bottom){return [addPente(o.s-o.ux*o.hx,o.y-o.uy*o.hx,o.s+o.ux*o.hx,o.y+o.uy*o.hx,o.hz,top,top,bottom,true)];}
+// footprints of the ground buildings, at their planned height; plan.rects[i] keeps them so that the assembly can
+// replace them by the real tiers of the kit buildings (setbacks, roof level)
+export function cityCollide(plan,addPente){plan.rects=[];
+  for(let i=0;i<plan.nGround;i++){const b=plan.batiments[i];plan.rects[i]=collideObb(addPente,obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1]),b.hauteur,-5);}
 }
 
 // ground hook used while the terrain is sampled: sidewalks, worn paving, contact shade, grime
@@ -396,7 +445,7 @@ const NEON=[0xff2a8a,0x22e0ff,0xffd23a,0x3aff7a,0x9a4dff,0xff3b2f,0xf4f4ff,0xff8
 const FABRIC=[0xc23b2e,0x2f6d8a,0xd9a43a,0x3d6e3a,0x7a3a6b,0xd8d2c4,0x1f2a33].map(c=>new THREE.Color(c));
 const TINTS={Ville:[[0.62,0.66,0.72],[0.52,0.56,0.6],[0.7,0.68,0.66],[0.46,0.52,0.6],[0.6,0.6,0.62]],
   'Bas-Quartiers':[[0.82,0.64,0.5],[0.72,0.6,0.5],[0.58,0.66,0.6],[0.8,0.52,0.42],[0.66,0.62,0.56],[0.5,0.6,0.66]]};
-export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canvasTex,T,fillU,rnd}){
+export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd}){
   const FAC=['red_brick_03','brick_wall_001','white_stucco','painted_plaster_wall','hinoki_planks','large_sandstone_blocks','concrete_wall_008','rectangular_facade_tiles','white_sandstone_blocks_02'];
   const ph=new THREE.DataArrayTexture(new Uint8Array(4*FAC.length).fill(170),1,1,FAC.length);ph.needsUpdate=true;
   const U={uNight:{value:0},tWall:{value:T('tex/g/grey_plaster_02_diff.jpg',true)},tFac:{value:ph}};
@@ -416,9 +465,18 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
     if(list.length&&list[0].col)list.forEach((p,i)=>im.setColorAt(i,p.col));
     im.castShadow=im.receiveShadow=true;im.computeBoundingSphere();parent.add(im);return im;}
 
+  const M=(c,o={})=>addFill(new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.7},o)));
+  const signM=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.5});const sU={value:0};
+  signM.onBeforeCompile=sh=>{sh.uniforms.uSN=sU;sh.fragmentShader='uniform float uSN;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*(0.25+uSN*2.2);');};signM.customProgramCacheKey=()=>'sign';
+  const inst=(geo,mat,L,cols,r,shadow=true,parent=root)=>{if(!L.length)return;const im=new THREE.InstancedMesh(geo,mat,L.length);L.forEach((m,i)=>{im.setMatrixAt(i,m);if(cols)im.setColorAt(i,cols[i]);});
+    im.castShadow=shadow;im.receiveShadow=true;im.computeBoundingSphere();parent.add(im);if(r<Infinity){im.layers.set(1);im.userData.noAO=true;}chunkify(im,48,r);};
+
   // ---------- provisional volumes: each building massed from its seed (podium, shaft, stacks, tiers, outgrowths) ----------
+  // liste: buildings, liens: links drawn as simple stand-ins, parent: group that receives the meshes
+  function provisoire(liste,liens,parent){
+  const inst2=(geo,mat,L,cols,r,shadow=true)=>inst(geo,mat,L,cols,r,shadow,parent);
   const pieces=[],D={tech:[],tank:[],mast:[],chim:[],slab:[],sign:[],awn:[]},DC={sign:[],awn:[],slab:[]};
-  for(const b of plan.batiments){
+  for(const b of liste){
     const R=rng(b.graine),c=Math.cos(b.rot),n=Math.sin(b.rot),Wd=(lx,lz)=>[b.s+lx*c+lz*n,b.y+lx*n-lz*c];
     const sty=STYLES[b.style],fl=b.etage,H=b.hauteur,B0=b.base,[ls,ly]=b.emprise,bay=b.style==='corpo'?1.5:1.6+R()*1.4;
     const tc=TINTS[b.quartier][Math.floor(R()*TINTS[b.quartier].length)],k=0.72+0.33*R(),col=new THREE.Color(tc[0]*k,tc[1]*k,tc[2]*k);
@@ -430,7 +488,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
     switch(b.style){
       case 'corpo':{const pod=Math.min(fls(2+R()*2),H*0.3),ins=1.5+R()*2.5,sx=ls-2*ins,sz=ly-2*ins;P(0,0,ls,ly,0,pod,0,R()<0.5?1:3);
         const t2=R()<0.5?H:H-fls(2+R()*5);P(0,0,sx,sz,pod,t2);if(t2<H){const ox=(R()-0.5)*sx*0.3,oz=(R()-0.5)*sz*0.3;P(ox,oz,sx*0.62,sz*0.62,t2,H);roof=[[ox,oz,sx*0.62,sz*0.62,H]];}else roof=[[0,0,sx,sz,H]];break;}
-      case 'megabloc':{const ix=R()<0.5?2:0,iz=2-ix;P(0,0,ls-2*ix,ly-2*iz,0,H);
+      case 'megabloc':case 'brutal':{const ix=R()<0.5?2:0,iz=2-ix;P(0,0,ls-2*ix,ly-2*iz,0,H);
         const ne=1+Math.floor(R()*4);for(let e=0;e<ne;e++){const w=4+Math.floor(R()*3)*2,h0=fls(2+R()*(H/fl-4)),h1=Math.min(H-fl,h0+fls(2+R()*4)),sd=R()<0.5?-1:1;
           if(ix)P(sd*(ls/2-1.5),(R()-0.5)*(ly-w),3,w,h0,h1);else P((R()-0.5)*(ls-w),sd*(ly/2-1.5),w,3,h0,h1);}
         if(R()<0.4){const h0=fls(H/fl*(0.3+R()*0.4));P(0,0,ls,ly,h0,h0+fl,0,2);}break;}
@@ -473,24 +531,19 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
   }
   // facades, one instanced mesh per stretch of the ring (frustum culling; per-instance styles stay with their mesh)
   {const NCH=48,ch=C/NCH,groups=new Map();for(const p of pieces){const g=Math.floor(wrapS(p.s)/ch);if(!groups.has(g))groups.set(g,[]);groups.get(g).push(p);}
-    for(const L of groups.values())facadeMesh(L);}
+    for(const L of groups.values())facadeMesh(L,parent);}
 
-  const M=(c,o={})=>addFill(new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.7},o)));
-  const signM=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.5});const sU={value:0};
-  signM.onBeforeCompile=sh=>{sh.uniforms.uSN=sU;sh.fragmentShader='uniform float uSN;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*(0.25+uSN*2.2);');};signM.customProgramCacheKey=()=>'sign';
-  const inst=(geo,mat,L,cols,r,shadow=true)=>{if(!L.length)return;const im=new THREE.InstancedMesh(geo,mat,L.length);L.forEach((m,i)=>{im.setMatrixAt(i,m);if(cols)im.setColorAt(i,cols[i]);});
-    im.castShadow=shadow;im.receiveShadow=true;im.computeBoundingSphere();root.add(im);if(r<Infinity){im.layers.set(1);im.userData.noAO=true;}chunkify(im,48,r);};
   const tankG=mergeGeometries([new THREE.CylinderGeometry(1,1,2.2,12).translate(0,-0.6,0),new THREE.ConeGeometry(1.05,0.5,12).translate(0,0.75,0)]);
-  inst(box,M(0x8d9194,{roughness:0.6,metalness:0.3}),D.tech,null,900);inst(tankG,M(0x6f7a7e,{metalness:0.6,roughness:0.5}),D.tank,null,900);
-  inst(box,M(0x2b2f33,{metalness:0.6,roughness:0.45}),D.mast,null,1400);inst(box,M(0x4a3f3a,{roughness:0.9}),D.chim,null,Infinity);
-  inst(box,M(0xffffff,{roughness:0.6}),D.slab,DC.slab,Infinity);inst(box,signM,D.sign,DC.sign,1600,false);
-  inst(box,M(0xffffff,{roughness:0.9,side:THREE.DoubleSide}),D.awn,DC.awn,500);
+  inst2(box,M(0x8d9194,{roughness:0.6,metalness:0.3}),D.tech,null,900);inst2(tankG,M(0x6f7a7e,{metalness:0.6,roughness:0.5}),D.tank,null,900);
+  inst2(box,M(0x2b2f33,{metalness:0.6,roughness:0.45}),D.mast,null,1400);inst2(box,M(0x4a3f3a,{roughness:0.9}),D.chim,null,Infinity);
+  inst2(box,M(0xffffff,{roughness:0.6}),D.slab,DC.slab,Infinity);inst2(box,signM,D.sign,DC.sign,1600,false);
+  inst2(box,M(0xffffff,{roughness:0.9,side:THREE.DoubleSide}),D.awn,DC.awn,500);
 
   // ---------- links between buildings (simple stand-ins until the walkway pieces of wave 2) ----------
   {const K={deck:[],deckC:[],roof:[],glass:[],rail:[],truss:[],strip:[],stripC:[],pillar:[]};
     const RZ=new THREE.Matrix4(),TT=new THREE.Matrix4(),SS=new THREE.Matrix4();
     const DECK={passerelle:[0.55,0.54,0.52],tube:[0.24,0.26,0.29],pont:[0.3,0.31,0.33],fortune:[0.46,0.33,0.24],escalier:[0.3,0.31,0.33]};
-    for(const l of plan.liens){const dsv=l.b.s-l.a.s,dyv=l.b.y-l.a.y,L2=Math.hypot(dsv,dyv),dh=l.b.h-l.a.h,Lt=Math.hypot(L2,dh),w=l.largeur;
+    for(const l of liens){const dsv=l.b.s-l.a.s,dyv=l.b.y-l.a.y,L2=Math.hypot(dsv,dyv),dh=l.b.h-l.a.h,Lt=Math.hypot(L2,dh),w=l.largeur;
       const base=mtx((l.a.s+l.b.s)/2,(l.a.y+l.b.y)/2,(l.a.h+l.b.h)/2,1,1,1,Math.atan2(dyv,dsv)).clone().multiply(RZ.makeRotationZ(Math.atan2(dh,L2)));
       const part=(L,ox,oy,oz,sx,sy,sz)=>L.push(base.clone().multiply(TT.makeTranslation(ox,oy,oz)).multiply(SS.makeScale(sx,sy,sz)));
       const th=l.type==='pont'?0.8:l.type==='fortune'?0.14:l.type==='escalier'?0.25:0.4;
@@ -502,11 +555,17 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
       else{for(const e of[-1,1])part(K.rail,0,0.95,e*w/2,Lt,0.06,0.06);}
       // a pier under long low spans, where the ground is free
       if(l.type!=='escalier'&&L2>26&&Math.min(l.a.h,l.b.h)<35){const ms=(l.a.s+l.b.s)/2,my=(l.a.y+l.b.y)/2,mh=(l.a.h+l.b.h)/2;
-        if(!reservedAt(ms,my,1)&&free(ms,my,0.8)){K.pillar.push(mtx(ms,my,0,1.0,mh-th,1.0).clone());addCirc(ms,my,0.6,mh-th);}}}
+        if(!reservedAt(ms,my,1)&&free(ms,my,0.8))K.pillar.push(mtx(ms,my,0,1.0,mh-th,1.0).clone());}}
     const deckM=M(0xffffff,{roughness:0.75,metalness:0.25}),steel=M(0x2e3236,{metalness:0.6,roughness:0.4}),conc=M(0x8a8782,{roughness:0.85});
     const glass=new THREE.MeshStandardMaterial({color:0x9fc6d6,metalness:0.2,roughness:0.08,transparent:true,opacity:0.32,depthWrite:false});
-    inst(cbox,deckM,K.deck,K.deckC,Infinity);inst(cbox,conc,K.roof,null,Infinity);inst(cbox,glass,K.glass,null,Infinity,false);
-    inst(cbox,steel,K.truss,null,Infinity);inst(box,conc,K.pillar,null,Infinity);inst(cbox,steel,K.rail,null,900);inst(cbox,signM,K.strip,K.stripC,1600,false);}
+    inst2(cbox,deckM,K.deck,K.deckC,Infinity);inst2(cbox,conc,K.roof,null,Infinity);inst2(cbox,glass,K.glass,null,Infinity,false);
+    inst2(cbox,steel,K.truss,null,Infinity);inst2(box,conc,K.pillar,null,Infinity);inst2(cbox,steel,K.rail,null,900);inst2(cbox,signM,K.strip,K.stripC,1600,false);}
+  }
+  // buildings the kit does not cover yet stay provisional for good; the others (and the stand-in links) wait in
+  // `attente` until the kit is assembled (assembler()), which then removes them
+  const attente=new THREE.Group();attente.name='ville-provisoire';root.add(attente);
+  provisoire(plan.batiments.filter(b=>!b.kit),[],root);
+  provisoire(plan.batiments.filter(b=>b.kit),plan.liens,attente);
 
   // ---------- street lamps along the main axes, a few scraggy trees ----------
   const lampPts=[],quay=[];
@@ -517,10 +576,10 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
     for(let s=CT0+10,k=0;s<CT1-10;s+=24,k++){const y=l.y0+l.amplitude*Math.sin(s/l.periode+l.phase)+(k%2?off:-off);if(lampOK(s,y))lampPts.push([s,y]);}}
   const okCity=(s,y,m)=>{const z=zoneW(s);return z.c>0.9&&Math.abs(y-riverY(s))>riverHalf(z,s)+m;};
   for(let s=CT0+20;s<CT1-20;s+=10){const z=zoneW(s);if(z.c<0.9)continue;const yr=riverY(s),hw=riverHalf(z,s);
-    for(const sg of[-1,1]){const y=yr+sg*(hw+3.2);if(Math.abs(y)>YM+4||towerD(s,y)<22)continue;if(rnd()<0.3&&free(s,y,1.5))flora.add(rnd()<0.5?'willow':'birch',s,y,0.5+rnd()*0.2,1);
-      const yl=yr+sg*(hw+1.0);if(Math.abs(s%20)<10&&towerD(s,yl)>16&&!reservedAt(s,yl,-hw+0.5))lampPts.push([s+5,yl]);}}
+    for(const sg of[-1,1]){const y=yr+sg*(hw+3.2);if(Math.abs(y)>YM+4||towerD(s,y)<22||inEsplanade(s,y,2))continue;if(rnd()<0.3&&free(s,y,1.5))flora.add(rnd()<0.5?'willow':'birch',s,y,0.5+rnd()*0.2,1);
+      const yl=yr+sg*(hw+1.0);if(Math.abs(s%20)<10&&towerD(s,yl)>16&&!reservedAt(s,yl,-hw+0.5)&&!inEsplanade(s+5,yl,2))lampPts.push([s+5,yl]);}}
   for(let s=CT0;s<CT1;s+=9)for(let y=-YM;y<=YM;y+=9){const ss=s+rnd()*6,yy=y+rnd()*6;if(cityPark(ss,yy)<0.6||rnd()>0.35)continue;
-    if(!okCity(ss,yy,4)||towerD(ss,yy)<20||!free(ss,yy,3))continue;flora.add(rnd()<0.6?'birch':'conifer',ss,yy,0.45+rnd()*0.3,0.95+rnd()*0.1);}
+    if(!okCity(ss,yy,4)||towerD(ss,yy)<20||inEsplanade(ss,yy,3)||!free(ss,yy,3))continue;flora.add(rnd()<0.6?'birch':'conifer',ss,yy,0.45+rnd()*0.3,0.95+rnd()*0.1);}
   // quay copings and railings along the canal (open where bridges cross)
   for(let s=CT0+10;s<CT1-10;s+=2){const z=zoneW(s+1);if(z.c<0.95)continue;if(bridgeS.some(b=>Math.abs(b-(s+1))<4.2))continue;if(towerD(s+1,riverY(s+1))<24)continue;
     const hw=riverHalf(z,s+1);for(const sg of[-1,1]){if(canalStairs.some(c=>c.side===sg&&(s+1)>c.s-2.6&&(s+1)<c.s+1.4))continue;const y=riverY(s+1)+sg*(hw+0.25);quay.push([s+1,y,sg]);addRect(s,s+2,y-0.1,y+0.1,1.1);}}
@@ -529,11 +588,225 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,canv
     const metal=new THREE.MeshStandardMaterial({color:0x2e3338,metalness:0.6,roughness:0.4});
     const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06,0.09,6.5,6).translate(0,3.25,0),metal,lampPts.length);
     const head=new THREE.InstancedMesh(new THREE.BoxGeometry(0.25,0.14,1.1),lampMat,lampPts.length);
-    lampPts.forEach((p,i)=>{pole.setMatrixAt(i,mtx(p[0],p[1],0,1,1,1));head.setMatrixAt(i,mtx(p[0],p[1],6.5,1,1,1));addCirc(p[0],p[1],0.14,6.5);});
+    const lampObs=[];lampPts.forEach((p,i)=>{pole.setMatrixAt(i,mtx(p[0],p[1],0,1,1,1));head.setMatrixAt(i,mtx(p[0],p[1],6.5,1,1,1));lampObs[i]=addCirc(p[0],p[1],0.14,6.5);});
     const stone=M(0x9d978d,{roughness:0.85});const qc=new THREE.InstancedMesh(box,stone,quay.length),qp=new THREE.InstancedMesh(box,metal,quay.length),qr=new THREE.InstancedMesh(box,metal,quay.length);
     quay.forEach((q,i)=>{qc.setMatrixAt(i,mtx(q[0],q[1],0,2.02,0.22,0.55));qp.setMatrixAt(i,mtx(q[0]-0.95,q[1],0.2,0.05,0.9,0.05));qr.setMatrixAt(i,mtx(q[0],q[1],1.08,2.0,0.05,0.05));});
     for(const x of[pole,head,qc,qp,qr]){x.castShadow=x!==head;x.receiveShadow=true;x.computeBoundingSphere();root.add(x);}
-    return {facadeMesh,loadTextures,U,setNight(k){U.uNight.value=k;sU.value=k;lampMat.color.setRGB(2.0+k*3.5,2.1+k*3.8,2.3+k*4.2);},
+    // assembly with the kit (async, once): see assemblerVille below
+    let assemblage=null;
+    // street lamps under a low deck go (the links are only final once fitted to the kit buildings)
+    const Z0=new THREE.Matrix4().makeScale(0,0,0),lampes={pts:lampPts,cacher(i){pole.setMatrixAt(i,Z0);head.setMatrixAt(i,Z0);pole.instanceMatrix.needsUpdate=head.instanceMatrix.needsUpdate=true;lampObs[i].h=-1e3;}};
+    const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;}));
+    return {facadeMesh,loadTextures,U,assembler,setNight(k){U.uNight.value=k;sU.value=k;lampMat.color.setRGB(2.0+k*3.5,2.1+k*3.8,2.3+k*4.2);},
       footprints(){return lampPts.map(p=>({s:p[0],y:p[1],r:0.8,k:0.2}));}};
   }
 }
+
+// =====================================================================================================================
+// ---------- assembly (wave 2): kit buildings, Blender walkways, real tiers, walkable links ----------
+// The buildings of the plan that have a kit style are built by ville/kit.js (BatchedMesh per material and per stretch of
+// PAS m, near and far versions switched by lod.js); the provisional stand-ins are then removed. The links of the plan are
+// fitted to the real buildings (setbacks, roof levels) and drawn with the modular pieces of
+// modeles/ville/passerelles/passerelles.glb (blender/ville_passerelles.py), repeated along each span; the walker can
+// use them (decks as stepped strips, railings as rows of posts).
+const PAS=250,PAS_LOIN=1000,R_PROCHE=420,R_PASS=520;
+let BUDGET=60000;   // triangles of a near kit building (modules first, then the add-ons up to this cap)
+export const reglerBudget=b=>{BUDGET=b;};
+const P3=(s,y,h,v=new THREE.Vector3())=>{const f=s/FLOOR;return v.set(Math.cos(f)*(FLOOR-h),y,Math.sin(f)*(FLOOR-h));};
+const UP3=(s,v=new THREE.Vector3())=>{const f=s/FLOOR;return v.set(-Math.cos(f),0,-Math.sin(f));};
+// ring coordinates of a point and of a horizontal direction given in station coordinates
+function ringOf(p){let s=Math.atan2(p.z,p.x)*FLOOR;if(s<0)s+=C;return {s,y:p.y,h:FLOOR-Math.hypot(p.x,p.z)};}
+function ringDir(n,s){const f=s/FLOOR;return [-n.x*Math.sin(f)+n.z*Math.cos(f),n.y];}
+
+// footprint of one floor from its four anchors (face centres, outward normals): centre, axes, half sizes
+function rectAncres(A){if(A.length<4)return null;const a0=A[0],u=a0.n;
+  const op=(a,b)=>a.n[0]*b.n[0]+a.n[1]*b.n[1]<-0.9,pe=(a,b)=>Math.abs(a.n[0]*b.n[0]+a.n[1]*b.n[1])<0.2;
+  const a1=A.find(a=>op(a,a0)),a2=A.find(a=>pe(a,a0)),a3=a2&&A.find(a=>op(a,a2));if(!a1||!a2||!a3)return null;
+  const v=a2.n,hx=Math.abs((a0.s-a1.s)*u[0]+(a0.y-a1.y)*u[1])/2,hz=Math.abs((a2.s-a3.s)*v[0]+(a2.y-a3.y)*v[1])/2;
+  const cs=(a0.s+a1.s+a2.s+a3.s)/4,cy=(a0.y+a1.y+a2.y+a3.y)/4;
+  return obb(cs,cy,Math.atan2(u[1],u[0]),2*hx,2*hz);}
+const sameObb=(a,b)=>Math.abs(a.s-b.s)<0.05&&Math.abs(a.y-b.y)<0.05&&Math.abs(a.hx-b.hx)<0.05&&Math.abs(a.hz-b.hz)<0.05;
+// tiers of a kit building: [{h0, h1, o}] (consecutive floors of the same footprint merged), from the anchors the kit returns
+function tiersKit(inf,modH){const G=new Map();
+  for(const a of inf.ancres){const r=ringOf(a.position),nm=a.nom.slice(0,a.nom.lastIndexOf('#')),k=r.h.toFixed(2);
+    let g=G.get(k);if(!g)G.set(k,g={h:r.h,nm,A:[]});const n=ringDir(a.normale,r.s),l=Math.hypot(n[0],n[1])||1;g.A.push({s:r.s,y:r.y,n:[n[0]/l,n[1]/l]});}
+  const out=[];
+  for(const g of[...G.values()].sort((x,y)=>x.h-y.h)){const o=rectAncres(g.A);if(!o)continue;const h1=g.h+(modH.get(g.nm)??3);const last=out[out.length-1];
+    if(last&&sameObb(last.o,o)&&Math.abs(last.h1-g.h)<0.05)last.h1=h1;else out.push({h0:g.h,h1,o});}
+  return out;}
+
+// glTF pieces → Map(name → [{geometrie, materiau, tris}]), materials of the kit's shared library (by name)
+async function chargerPieces(kit,url){
+  const [{GLTFLoader},{DRACOLoader}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/DRACOLoader.js')]);
+  const draco=new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+  const g=await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);draco.dispose();
+  g.scene.updateMatrixWorld(true);const out=new Map(),repli=kit.materiaux.get('ville_metal_sombre');
+  // the glass of the tubes: the library's ville_vitre (opaque windows) made see-through, same shader
+  const vk=kit.materiaux.get('ville_vitre'),vitre=vk&&vk.clone();
+  if(vitre){Object.assign(vitre,{transparent:true,opacity:0.38,depthWrite:false,side:THREE.DoubleSide,onBeforeCompile:vk.onBeforeCompile,customProgramCacheKey:vk.customProgramCacheKey});vitre.userData.kit={...vk.userData.kit,cut:true};vitre.name='ville_vitre:tube';}
+  const matDe=nm=>nm==='ville_vitre'&&vitre?vitre:kit.materiaux.get(nm);
+  for(const node of g.scene.children){const parts=[];
+    node.traverse(o=>{if(!o.isMesh)return;let geo=o.geometry;const rel=new THREE.Matrix4().copy(node.matrixWorld).invert().multiply(o.matrixWorld);
+      if(!rel.equals(new THREE.Matrix4()))geo=geo.clone().applyMatrix4(rel);
+      if(!geo.attributes.color){const n=geo.attributes.position.count,c=new Float32Array(n*3);for(let i=0;i<n;i++)c[i*3]=1;geo.setAttribute('color',new THREE.BufferAttribute(c,3));}
+      geo.computeBoundingSphere();const nm=o.material?.name||'';
+      parts.push({geometrie:geo,materiau:matDe(nm)||(console.warn('passerelles : matériau inconnu',nm),repli),tris:(geo.index?geo.index.count:geo.attributes.position.count)/3});});
+    if(parts.length)out.set(node.name,parts);}
+  return out;}
+
+// one BatchedMesh per material for a set of poses {nom → [{m, c}]}
+function batcher(geos,poses,nom,shadow){const parMat=new Map(),out=[];
+  for(const [n,L] of poses){const g=geos.get(n);if(!g)continue;for(const part of g){if(!parMat.has(part.materiau))parMat.set(part.materiau,[]);parMat.get(part.materiau).push({part,L});}}
+  for(const [mat,liste] of parMat){let nv=0,ni=0,nI=0;for(const {part,L} of liste){nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index?part.geometrie.index.count:0;nI+=L.length;}
+    const bm=new THREE.BatchedMesh(nI,nv,Math.max(ni,1),mat);bm.name=mat.name+':'+nom;bm.sortObjects=false;
+    for(const {part,L} of liste){const gid=bm.addGeometry(part.geometrie);for(const x of L){const id=bm.addInstance(gid);bm.setMatrixAt(id,x.m);bm.setColorAt(id,x.c);}}
+    bm.computeBoundingBox();bm.computeBoundingSphere();const k=mat.userData.kit||{};bm.castShadow=shadow&&!k.cut&&!k.neon&&!k.fen;bm.receiveShadow=true;out.push(bm);}
+  return out;}
+
+// a far BatchedMesh covering the whole city: its instances are sorted into the stretches of PAS m (by the building they
+// belong to, found by position), and each stretch gets a switch that lod.js drives like a mesh (.visible)
+function fusionLoin(bm,parent,tronconDe,proxies){const M=new THREE.Matrix4(),p=new THREE.Vector3(),par=new Map(),n=bm.instanceCount;
+  for(let id=0;id<n;id++){bm.getMatrixAt(id,M);p.setFromMatrixPosition(M);const r=ringOf(p),ch=tronconDe(r.s,r.y);(par.get(ch)||par.set(ch,[]).get(ch)).push(id);}
+  bm.perObjectFrustumCulled=false;bm.visible=true;parent.add(bm);
+  for(const [ch,ids] of par){let pr=proxies.get(ch);
+    if(!pr){let vis=true;const L=[];pr={L,get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,I] of L)for(const i of I)m.setVisibleAt(i,v);}};proxies.set(ch,pr);}
+    pr.L.push([bm,ids]);}}
+
+async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,ANISO=8,register,onEtape=null}){
+  const t0=performance.now(),yieldUI=()=>new Promise(r=>setTimeout(r,0)),B=plan.batiments,K=kitStyles();
+  const {chargerKit}=await import('./ville/kit.js');
+  const kit=await chargerKit({nuit:U.uNight,fill:fillU,anisotropie:ANISO});
+  const base=new URL('./modeles/ville/passerelles/',import.meta.url);
+  const piecesP=Promise.all([chargerPieces(kit,new URL('passerelles.glb',base).href),fetch(new URL('pieces.json',base)).then(r=>r.json())])
+    .catch(e=>{console.warn('Ville : passerelles Blender indisponibles',e);return null;});
+  const tKit=performance.now();
+  // module heights (anchors give the floor level; the module height gives the next one)
+  const modH=new Map();for(const sd of kit.catalogue.styles)for(const e of sd.emprises)for(const L of Object.values(e.modules))for(const m of L)modH.set(m.nom,m.h);
+  const toitDe=id=>{const k=K.find(k=>k.id===id);return k?k.emp[0].toit:{h:0,haut:0};};
+  // ---- buildings. Far versions: one BatchedMesh per material and per km (a stretch of PAS m shows or hides its own
+  // instances in it), so that the distant city costs few draw calls while the frustum still drops the kilometres out of
+  // sight (drawing every far instance of the city each frame cost ~3 M triangles); near versions:
+  // one BatchedMesh per material and stretch of PAS m, built stretch by stretch (the main thread breathes in between)
+  const OB=[],gridB=hashGrid(24);for(let i=0;i<plan.nGround;i++){const b=B[i];if(!b.kit)continue;OB[i]=obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1]);const [s0,s1,y0,y1]=bbox(OB[i]);gridB.add(i,s0-3,s1+3,y0-3,y1+3);}
+  const groupe=new THREE.Group();groupe.name='ville-kit';root.add(groupe);
+  const idx=[];for(let i=0;i<plan.nGround;i++)if(B[i].kit)idx.push(i);idx.sort((a,b)=>B[a].s-B[b].s);
+  const elem=i=>{const b=B[i];return {s:b.s,y:b.y,rot:b.rot,style:b.style,emprise:b.emprise_kit||b.emprise,etages:b.etages,graine:b.graine,quartier:b.quartier==='Ville'?'ville':'bas'};};
+  const infos=[],place=(s,y,h,rot)=>mtx(s,y,h,1,1,1,rot).clone(),st={batiments:0,instances:0,appels:{proche:0,loin:0},tris:{proche:0,loin:0}};
+  const loin=kit.construire(idx.map(elem),{place,troncon:PAS_LOIN,ombres:false,loin:true,batch:true}),proxies=new Map();
+  for(const t of loin.troncons){for(const m of t.proche)m.dispose();
+    for(const m of t.loin)fusionLoin(m,groupe,(s,y)=>{const i=chercheBat(s,y);return i<0?Math.floor(s/PAS):Math.floor(B[i].s/PAS);},proxies);}
+  st.appels.loin=loin.troncons.reduce((a,t)=>a+t.loin.length,0);st.tris.loin=loin.stats().tris.loin;await yieldUI();
+  function chercheBat(s,y){let best=-1,bd=1e9;gridB.each(s-1,s+1,y-1,y+1,i=>{const o=OB[i];if(inObb(o,s,y,3)){const d=Math.hypot(s-o.s,y-o.y);if(d<bd){bd=d;best=i;}}});return best;}
+  for(let k=0;k<idx.length;){const ch=Math.floor(B[idx[k]].s/PAS),part=[];while(k<idx.length&&Math.floor(B[idx[k]].s/PAS)===ch)part.push(idx[k++]);
+    const v=kit.construire(part.map(elem),{place,troncon:PAS,ombres:true,loin:false,batch:true,budget:BUDGET});
+    groupe.add(v.groupe);for(const t of v.troncons){for(const m of t.proche)m.perObjectFrustumCulled=false;register(t.s,t.demi,R_PROCHE,t.proche,proxies.has(ch)?[proxies.get(ch)]:[]);}
+    v.batiments.forEach((inf,j)=>infos[part[j]]=inf);
+    const x=v.stats();st.batiments+=x.batiments;st.instances+=x.instances;st.appels.proche+=x.appels.proche;st.tris.proche+=x.tris.proche;
+    onEtape&&onEtape(k,idx.length);await yieldUI();}
+  const tBat=performance.now();
+  // ---- real tiers of every building, roof levels
+  const T=[],roof=new Float32Array(B.length);
+  for(let i=0;i<B.length;i++){const b=B[i];
+    if(b.kit&&infos[i]){const t=tiersKit(infos[i],modH);if(t.length){T[i]=t;roof[i]=t[t.length-1].h1+toitDe(b.style).h;continue;}}
+    T[i]=[{h0:b.base,h1:b.base+b.hauteur,o:obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1])}];roof[i]=b.base+b.hauteur;}
+  for(let i=plan.nGround;i<B.length;i++)roof[B[i].sur]=Math.max(roof[B[i].sur],roof[i]);
+  // collisions of the kit buildings: one footprint per tier (a setback is a terrace), the plan's footprint goes away
+  for(let i=0;i<plan.nGround;i++){if(!B[i].kit||!infos[i])continue;for(const o of plan.rects[i]||[])o.h=o.ha=o.hb=-1e3;
+    const t=T[i];t.forEach((x,k)=>{const o=obb(x.o.s,x.o.y,Math.atan2(x.o.uy,x.o.ux),2*x.o.hx-0.2,2*x.o.hz-0.2);collideObb(addPente,o,k===t.length-1?roof[i]:x.h1,k?x.h0-0.3:-5);});}
+  // ---- links fitted to the real facades: each end slides along the link onto the facade of its tier (setbacks), links
+  // above the real roofs or no longer facing their building are dropped
+  const tierAt=(i,h)=>h<=roof[i]-2.4?T[i].find(t=>h>=t.h0-0.6&&h<=t.h1+0.3):null;
+  const liens=[],map=new Map();let retirees=0;
+  plan.liens.forEach((l,li)=>{const a={...l.a},b={...l.b};let ok=true;
+    if(l.type==='escalier'&&l.de===null){ok=b.h<=roof[l.vers]-2.4;}
+    else if(l.type==='escalier'){a.h=roof[l.de];const d=[b.s-a.s,b.y-a.y],L=Math.hypot(...d);d[0]/=L;d[1]/=L;
+      const t=tierAt(l.vers,a.h+0.75*L),hit=t&&rayIn(t.o,a.s,a.y,d[0],d[1]);
+      if(!hit||hit.t<1.5||hit.t>12)ok=false;else{b.s=a.s+d[0]*hit.t;b.y=a.y+d[1]*hit.t;b.h=a.h+0.75*hit.t;ok=b.h<=roof[l.vers]-3;}}
+    else{const tA=tierAt(l.de,a.h),tB=tierAt(l.vers,b.h);const L0=Math.hypot(b.s-a.s,b.y-a.y),d=[(b.s-a.s)/L0,(b.y-a.y)/L0];
+      const hA=tA&&rayIn(tA.o,b.s,b.y,-d[0],-d[1]);
+      if(!tB||!hA||hA.n[0]*-d[0]+hA.n[1]*-d[1]>-0.8)ok=false;
+      else{a.s=b.s-d[0]*hA.t;a.y=b.y-d[1]*hA.t;const hB=rayIn(tB.o,a.s,a.y,d[0],d[1]);
+        if(!hB||hB.n[0]*d[0]+hB.n[1]*d[1]>-0.8||hB.t<1.8||hB.t>L0+12)ok=false;else{b.s=a.s+d[0]*hB.t;b.y=a.y+d[1]*hB.t;}}}
+    if(!ok){retirees++;return;}map.set(li,liens.length);liens.push({...l,a,b});});
+  // stairs: index of the link they serve; a stair whose link went goes too
+  {const keep=liens.map(l=>l.lien===undefined||map.has(l.lien)),idx2=[];let n=0;keep.forEach((k,i)=>{idx2[i]=k?n++:-1;});
+    const fin=[];liens.forEach((l,i)=>{if(!keep[i]){retirees++;return;}if(l.lien!==undefined)l.lien=idx2[map.get(l.lien)];fin.push(l);});liens.length=0;liens.push(...fin);}
+  plan.liensPlan=plan.liens;plan.liens=liens;plan.tiers=T;plan.toits=roof;
+  // ---- walkways: Blender pieces along the spans, near and far versions per stretch
+  const P=await piecesP;let stP=null;
+  if(P){stP=poserPasserelles({root,liens,geos:P[0],D:P[1],register,free,addCirc});}
+  collisionsLiens(liens,addPente,addCirc);
+  let lampesOtees=0;
+  if(lampes){const L=lampes.pts.map((p,i)=>[p[0],p[1],i]).sort((a,b)=>a[0]-b[0]);
+    for(const l of liens){if(Math.min(l.a.h,l.b.h)>8)continue;const s0=Math.min(l.a.s,l.b.s)-l.largeur,s1=Math.max(l.a.s,l.b.s)+l.largeur;
+      let lo=0,hi=L.length;while(lo<hi){const m=(lo+hi)>>1;if(L[m][0]<s0)lo=m+1;else hi=m;}
+      for(let k=lo;k<L.length&&L[k][0]<=s1;k++){const [ps,py,i]=L[k];if(segD(l.a.s,l.a.y,l.b.s,l.b.y,ps,py,ps,py)<l.largeur/2+0.6){lampes.cacher(i);L.splice(k--,1);lampesOtees++;}}}}
+  // the provisional stand-ins of the kit buildings (and the stand-in links, if the walkways are in) go away
+  attente.removeFromParent();attente.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
+  const out={ms:{kit:Math.round(tKit-t0),batiments:Math.round(tBat-tKit),total:Math.round(performance.now()-t0)},kit:st,passerelles:stP,liens:liens.length,retirees,lampesOtees,kit_:kit};
+  console.info('Ville assemblée',out);return out;}
+
+// walkway pieces along the links (pieces.json gives each piece's nominal length, width, deck thickness):
+// a span takes n = round(L / long) segments stretched to fit, both ends a collar against the facade; stairs repeat a
+// flight of `run` × `rise`; long low spans get a pier where the ground is free
+function poserPasserelles({root,liens,geos,D,register,free,addCirc}){
+  const chunks=new Map(),has=n=>geos.has(n);
+  const add=(ch,nom,m,c)=>{if(!has(nom))return;let C=chunks.get(ch);if(!C)chunks.set(ch,C={proche:new Map(),loin:new Map()});
+    (C.proche.get(nom)||C.proche.set(nom,[]).get(nom)).push({m,c});const nl=has(nom+'_loin')?nom+'_loin':null;
+    if(nl)(C.loin.get(nl)||C.loin.set(nl,[]).get(nl)).push({m,c});};
+  const X=new THREE.Vector3(),Y=new THREE.Vector3(),Z=new THREE.Vector3(),pa=new THREE.Vector3(),pb=new THREE.Vector3(),q=new THREE.Vector3(),S=new THREE.Matrix4();
+  const pose=(p,sx,sy,sz,flip=false)=>{const m=new THREE.Matrix4();if(flip)m.makeBasis(X.clone().negate(),Y,Z.clone().negate());else m.makeBasis(X,Y,Z);m.setPosition(p);return m.multiply(S.makeScale(sx,sy,sz));};
+  let nSeg=0,nPil=0;const col=new THREE.Color();
+  for(const l of liens){const ch=Math.floor((l.a.s+l.b.s)/2/PAS),w=l.largeur,R=rng(Math.round(l.a.s*131+l.a.y*977+l.a.h*13));
+    const tint=()=>col.setScalar(0.88+0.24*R()).clone();
+    UP3((l.a.s+l.b.s)/2,Y);
+    if(l.type==='escalier'){const E=D.escalier,[lo,hi]=l.a.h<=l.b.h?[l.a,l.b]:[l.b,l.a];P3(lo.s,lo.y,lo.h,pa);P3(hi.s,hi.y,hi.h,pb);
+      q.subVectors(pb,pa);const rise=q.dot(Y);q.addScaledVector(Y,-rise);const Lh=q.length();X.copy(q).divideScalar(Lh);Z.crossVectors(X,Y);
+      const n=Math.max(1,Math.round(Lh/E.run)),run=Lh/n,rs=rise/n,c=tint();
+      for(let k=0;k<n;k++){add(ch,E.volee,pose(pa.clone().addScaledVector(X,k*run).addScaledVector(Y,k*rs),run/E.run,rs/E.rise,w/E.larg),c);nSeg++;}
+      continue;}
+    const E=D[l.type];if(!E)continue;P3(l.a.s,l.a.y,l.a.h,pa);P3(l.b.s,l.b.y,l.b.h,pb);
+    X.subVectors(pb,pa);const L=X.length();X.divideScalar(L);Y.addScaledVector(X,-X.dot(Y)).normalize();Z.crossVectors(X,Y);
+    const n=Math.max(1,Math.round(L/E.long)),seg=L/n,segs=Array.isArray(E.seg)?E.seg:[E.seg],c=tint();
+    for(let k=0;k<n;k++){add(ch,segs[Math.floor(R()*segs.length)],pose(pa.clone().addScaledVector(X,(k+0.5)*seg),seg/E.long,1,w/E.larg),l.type==='fortune'?tint():c);nSeg++;}
+    if(E.bout){add(ch,E.bout,pose(pa,1,1,w/E.larg),c);add(ch,E.bout,pose(pb,1,1,w/E.larg,true),c);}
+    // a pier under long low spans, where the ground is free
+    const L2=Math.hypot(l.b.s-l.a.s,l.b.y-l.a.y);
+    if(D.pilier&&L2>26&&Math.min(l.a.h,l.b.h)<35){const ms=(l.a.s+l.b.s)/2,my=(l.a.y+l.b.y)/2,mh=(l.a.h+l.b.h)/2-(E.ep||0.4);
+      if(!reservedAt(ms,my,1)&&!inEsplanade(ms,my,1)&&free(ms,my,0.9)){UP3(ms,Y);const Xh=X.clone().addScaledVector(Y,-X.dot(Y)).normalize();
+        const m=new THREE.Matrix4().makeBasis(Xh,Y,new THREE.Vector3().crossVectors(Xh,Y)).setPosition(P3(ms,my,0,q)).multiply(S.makeScale(1,mh/D.pilier.haut,1));
+        add(ch,D.pilier.nom,m,c);addCirc(ms,my,0.6,mh);nPil++;}}}
+  // near: one BatchedMesh per material and stretch; far: one per material and km, toggled per stretch
+  let appels=0,tris=0;const proxies=new Map(),parMat=new Map();
+  for(const [ch,C] of chunks)for(const [n,L] of C.loin)for(const part of geos.get(n)){const key=part.materiau.uuid+':'+Math.floor(ch*PAS/PAS_LOIN);
+    if(!parMat.has(key))parMat.set(key,[]);parMat.get(key).push({part,L,ch});}
+  for(const liste of parMat.values()){const mat=liste[0].part.materiau;let nv=0,ni=0,nI=0;const seen=new Map();
+    for(const {part,L} of liste){if(!seen.has(part)){seen.set(part,-1);nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index?part.geometrie.index.count:0;}nI+=L.length;}
+    const bm=new THREE.BatchedMesh(nI,nv,Math.max(ni,1),mat);bm.name=mat.name+':passerelles:loin';bm.sortObjects=false;bm.perObjectFrustumCulled=false;
+    for(const {part,L,ch} of liste){let gid=seen.get(part);if(gid<0){gid=bm.addGeometry(part.geometrie);seen.set(part,gid);}const ids=[];
+      for(const x of L){const id=bm.addInstance(gid);bm.setMatrixAt(id,x.m);bm.setColorAt(id,x.c);ids.push(id);}
+      let pr=proxies.get(ch);if(!pr){let vis=true;const P=[];pr={P,get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,I] of P)for(const i of I)m.setVisibleAt(i,v);}};proxies.set(ch,pr);}
+      pr.P.push([bm,ids]);}
+    bm.computeBoundingBox();bm.computeBoundingSphere();bm.castShadow=false;bm.receiveShadow=true;root.add(bm);appels++;}
+  for(const [ch,C] of chunks){const proche=batcher(geos,C.proche,'passerelles:proche:'+ch,true);
+    for(const m of proche){m.visible=false;m.perObjectFrustumCulled=false;root.add(m);}appels+=proche.length;
+    for(const [n,L] of C.proche)tris+=geos.get(n).reduce((a,p)=>a+p.tris,0)*L.length;
+    register((ch+0.5)*PAS,PAS/2,R_PASS,proche,proxies.has(ch)?[proxies.get(ch)]:[]);}
+  return {segments:nSeg,piliers:nPil,appels,tris};}
+
+// walkable links: each deck and each stair flight is one oriented ramp of the collision world (interior.js addPente:
+// the walker's height follows it continuously, as on the farm stairs), a stair with a short landing at its head; railings
+// are rows of posts 0.5 m apart (closer than the walker's 0.7 m), left open where a street stair arrives beside a link
+function collisionsLiens(liens,addPente,addCirc){
+  const tops=new Map();liens.forEach(l=>{if(l.lien!==undefined){const hi=l.a.h>l.b.h?l.a:l.b;if(!tops.has(l.lien))tops.set(l.lien,[]);tops.get(l.lien).push([hi.s,hi.y,l.largeur]);}});
+  let n=0;
+  liens.forEach((l,li)=>{const stair=l.type==='escalier',[a,b]=stair&&l.a.h>l.b.h?[l.b,l.a]:[l.a,l.b];
+    const ds=b.s-a.s,dy=b.y-a.y,L=Math.hypot(ds,dy),dh=b.h-a.h,ux=ds/L,uy=dy/L,nx=-uy,ny=ux,w=l.largeur;
+    if(stair){addPente(a.s,a.y,b.s,b.y,w/2-0.05,a.h,b.h,a.h-0.3);addPente(b.s-ux*0.05,b.y-uy*0.05,b.s+ux*0.55,b.y+uy*0.55,w/2-0.05,b.h,b.h,b.h-0.45);n+=2;}
+    else{addPente(a.s,a.y,b.s,b.y,w/2-0.05,a.h,b.h,Math.min(a.h,b.h)-0.45);n++;}
+    const gaps=tops.get(li)||[],np=Math.max(1,Math.ceil(L/0.5));
+    for(const e of[-1,1])for(let i=0;i<=np;i++){const t=i/np;if(stair&&(t>0.97||a.h+dh*t<0.6))continue;   // a stair's foot is open on its sides
+      const ps=a.s+ds*t+nx*e*(w/2),py=a.y+dy*t+ny*e*(w/2),h=a.h+dh*t;
+      if(gaps.some(g=>Math.hypot(ps-g[0],py-g[1])<g[2]/2+0.7))continue;
+      addCirc(ps,py,0.08,h+1.05,h-0.3);n++;}});
+  return n;}
