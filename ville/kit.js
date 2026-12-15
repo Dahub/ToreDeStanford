@@ -29,7 +29,11 @@
 //  Ajouts de la vague 2 (rien de l'existant ne change) :
 //  · el.style est cherché par id puis par alias du catalogue (`alias: ['megabloc']`) ;
 //  · el.quartier accepte aussi les valeurs du plan, 'Ville' et 'Bas-Quartiers' (tout ce qui commence par « bas ») ;
-//  · el.base (m) : pied d'un bâtiment empilé sur un toit, passé à place(s, y, base, rot) (0 par défaut) ; v.batiments[i].base ;
+//  · option construire(…, { empiler: true }) (défaut false : tout est posé au sol, comme en vague 1) : un élément empilé
+//    (plan.batiments : sur = indice du bâtiment porteur, base = pied selon le plan) est posé sur la dalle de toit RÉELLE
+//    de son porteur dans le kit, si le porteur est construit dans le même appel (passer tout plan.batiments, dans
+//    l'ordre) ; sinon à el.base. Le pied est passé à place(s, y, pied, rot). v.batiments[i].base = pied retenu (m),
+//    v.batiments[i].toit = hauteur de la dalle de toit au-dessus du pied (m) ;
 //  · retraits des tours limités aux emprises d'au moins 40 % de la surface ;
 //  · nouveaux types de prises : ecran (écrans géants), relais (antennes de relais), trottoir (poubelles, caisses, distributeurs).
 // ============================================================================
@@ -238,7 +242,8 @@ function choisirEmprise(sd, ls, ly) {
   return best;
 }
 
-function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, batch = true, budget = 60000 } = {}) {
+function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, batch = true, budget = 60000, empiler = false } = {}) {
+  const dalleToit = new Map();   // indice dans bats → hauteur absolue de la dalle de toit (empilements)
   const groupe = new THREE.Group(); groupe.name = 'ville-kit';
   const raj = kit.catalogue.rajouts?.modeles?.filter(r => kit.geometries.has(r.nom)) || [];
   const parType = {};
@@ -247,7 +252,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
   const sortie = [];
   const col = new THREE.Color();
 
-  for (const el of bats) {
+  for (const [ib, el] of bats.entries()) {
     const bas = estBas(el.quartier);
     const sd = trouverStyle(liste, el.style) || liste.find(s => s.quartier === (bas ? 'bas' : 'ville')) || liste[0];
     const R = hasard(el.graine ?? Math.floor(el.s * 7 + el.y * 13));
@@ -256,7 +261,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     const C = chunks.get(ch);
     const pick = choisirEmprise(sd, ...(el.emprise || sd.emprises[0].taille));
     const rot = (el.rot || 0) + (pick.tourne ? Math.PI / 2 : 0);
-    const base = el.base || 0;
+    const base = !empiler ? 0 : (el.sur != null && dalleToit.has(el.sur)) ? dalleToit.get(el.sur) : (el.base || 0);
     const B = place(el.s, el.y, base, rot);
     const teinte = new THREE.Color(R.choix(sd.teintes || ['#ffffff'])).offsetHSL(R.entre(-0.03, 0.03), R.entre(-0.08, 0.08), R.entre(-0.06, 0.04));
     const info = { element: el, style: sd.id, emprise: pick.e.taille, rot, base, etages: 0, hauteur: 0, ancres: [], tris: { proche: 0, loin: 0 }, instances: 0 };
@@ -335,7 +340,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
       poser(varCourante, 0, rotEt); z += varCourante.h;
     }
     if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans')); z += mods('trans')[0].h; }   // surélévation
-    const toit = choisir('toit'); poser(toit); info.hauteur = z + (toit.haut ?? toit.h);
+    const toit = choisir('toit'); info.toit = z; dalleToit.set(ib, base + z); poser(toit); info.hauteur = z + (toit.haut ?? toit.h);
     // rajouts dosés pour tenir le budget de triangles (modules d'abord, puis rajouts au prorata, plafond strict)
     let est = 0;
     for (const [mod] of poses) for (const pr of (mod.prises || [])) {

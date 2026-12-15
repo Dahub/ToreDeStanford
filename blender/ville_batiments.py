@@ -432,7 +432,7 @@ def corpo(W, D, loin, seed):
 # ---------------------------------------------------------------- tour à capsules
 @style(id='capsules', nom='Tour à capsules', quartier='ville', etage=3.0, rdc=5.0,
        emprises=[(12, 12), (16, 16), (20, 16), (8, 8), (12, 8), (16, 8), (20, 8), (16, 12), (20, 12), (24, 16)],
-       etages=(2, 28), trans_tous=7, fenetres='ville_fenetre_logement',
+       etages=(1, 28), trans_tous=7, fenetres='ville_fenetre_logement',
        teintes=['#e4e0d6', '#d6dcd8', '#e8d8c0', '#c8d0d8', '#d8c8c8', '#c0c8b0'], enseignes=1.0)
 def capsules(W, D, loin, seed):
     H, HR = 3.0, 5.0
@@ -680,7 +680,7 @@ def conteneurs(W, D, loin, seed):
 # ---------------------------------------------------------------- halle de marché couverte
 @style(id='marche', nom='Halle de marché couverte', quartier='bas', etage=4.5, rdc=5.5,
        emprises=[(24, 16), (32, 20), (40, 24), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (20, 16)],
-       etages=(0, 4), fenetres='ville_fenetre_divers',
+       etages=(0, 5), fenetres='ville_fenetre_divers',
        teintes=['#e0dcd0', '#c8d0c8', '#d8c8b0', '#c0ccd8'], enseignes=1.5)
 def marche(W, D, loin, seed):
     H, HR = 4.5, 5.5; mods = []

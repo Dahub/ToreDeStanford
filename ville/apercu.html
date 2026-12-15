@@ -28,7 +28,7 @@
   <div class="ligne"><label for="nuit">Nuit</label><input id="nuit" type="range" min="0" max="1" step="0.01" value="0"></div>
   <div class="ligne"><span>Vue</span>
     <button data-vue="rue">Rue</button><button data-vue="detail">À 10 m</button><button data-vue="survol">Survol</button><button data-vue="loin">De loin</button>
-    <button data-vue="ruelle">Ruelle 8 m</button><button data-vue="nouveaux">Nouveaux styles</button><button data-vue="nouveauxHaut">Nouveaux, de haut</button></div>
+    <button data-vue="ruelle">Ruelle 8 m</button><button data-vue="nouveaux">Nouveaux styles</button><button data-vue="nouveauxHaut">Nouveaux, de haut</button><button data-vue="empilement">Empilements</button></div>
   <div class="ligne"><span>Détail</span>
     <button data-lod="auto">Auto</button><button data-lod="proche">Proche</button><button data-lod="loin">Lointain</button></div>
   <div class="ligne"><label><input id="ancres" type="checkbox"> Ancres des passerelles</label></div>
@@ -125,13 +125,19 @@ const etBas = { marche: 2, atelier: 3, antennes: 12, megabloc: 9, silo: 5, capsu
 rangeeListe(4, 1, 560, BAS.map((st, i) => [st, E8[i % 5], etBas[st] ?? 2 + (i % 4), 'Bas-Quartiers']));
 rangeeListe(-4, -1, 562, BAS.map((st, i) => [BAS[(i + 5) % BAS.length], E8[(i * 3 + 1) % 5], etBas[BAS[(i + 5) % BAS.length]] ?? 3 + (i % 3), 'Bas-Quartiers']));
 bats.push({ s: 545, y: 9, rot: 0, style: 'ancien', emprise: [8, 12], etages: 4, graine: 7, quartier: 'Bas-Quartiers' });   // emprise tournée
+// empilements (option empiler) : base du plan volontairement fausse, le kit pose l'étage ajouté sur le toit réel du porteur
+for (const [s, st, e, et, st2, e2, et2] of [[790, 'conteneurs', [20, 12], 3, 'capsules', [12, 8], 3], [814, 'ancien', [16, 12], 4, 'conteneurs', [8, 8], 2]]) {
+  const i = bats.length;
+  bats.push({ s, y: 10, rot: 0, style: st, emprise: e, etages: et, graine: s, quartier: 'Bas-Quartiers', base: 0, sur: null });
+  bats.push({ s: s + 2, y: 9, rot: 0.08, style: st2, emprise: e2, etages: et2, graine: s + 1, quartier: 'Bas-Quartiers', base: et * 3.2, sur: i });
+}
 // ---- vague 2 : rue des nouveaux styles (silo, antennes, hôtel-capsule, galerie)
 rangeeListe(43, -1, 560, [['silo', [24, 16], 8, 'Ville'], ['hotel', [12, 8], 10, 'Ville'], ['galerie', [32, 20], 3, 'Ville'], ['antennes', [12, 12], 16, 'Ville'],
   ['silo', [16, 8], 4, 'Ville'], ['hotel', [16, 12], 12, 'Ville'], ['galerie', [24, 16], 2, 'Ville'], ['antennes', [24, 16], 30, 'Ville'], ['silo', [20, 12], 12, 'Ville']]);
 rangeeListe(57, 1, 566, [['galerie', [40, 24], 4, 'Ville'], ['antennes', [8, 8], 10, 'Ville'], ['hotel', [8, 8], 7, 'Ville'], ['silo', [32, 20], 6, 'Ville'],
   ['hotel', [20, 8], 9, 'Ville'], ['antennes', [16, 12], 22, 'Ville'], ['galerie', [20, 12], 2, 'Ville'], ['silo', [12, 8], 9, 'Ville']]);
 const t0 = performance.now();
-v = kit.construire(bats, { troncon: 120 });
+v = kit.construire(bats, { troncon: 120, empiler: true });
 const tAssemble = performance.now() - t0;
 scene.add(v.groupe);
 
@@ -151,6 +157,7 @@ const VUES = {
   ruelle: [[566, 1.7, 0.5], [610, 7, 0]],
   nouveaux: [[566, 1.8, -50], [620, 14, -50]],
   nouveauxHaut: [[540, 70, -110], [660, 20, -50]],
+  empilement: [[788, 3, 12], [802, 12, -10]],
 };
 function vue(nom) {
   etat.vue = nom; const [p, t] = VUES[nom]; cam.position.set(...p); controls.target.set(...t); controls.update(); boutons();
