@@ -967,5 +967,7 @@ if __name__ == '__main__':
         cat['styles'] = [s for s in cat['styles'] if s['id'] != sid] + [e]
     order = list(STYLES); cat['styles'].sort(key=lambda s: order.index(s['id']) if s['id'] in order else 99)
     cat['repere'] = 'glTF / station : x le long de l\'anneau (+s), y vers le haut, z axial (+y) ; ancres : n = normale sortante'
+    cat['facade_principale'] = 'façade +z locale (avant rot) : marquises, escaliers de secours, portes principales ; tourner le bâtiment (rot) pour la mettre côté rue'
+    cat['budget_triangles'] = BUDGET
     with open(CAT, 'w', encoding='utf-8') as f: json.dump(cat, f, ensure_ascii=False, indent=1)
     log('catalogue :', CAT, T)
