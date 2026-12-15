@@ -131,3 +131,7 @@ changement ailleurs, elle le décrit dans son rapport.
   `id`, `nom`, `quartier` préféré, `etage` (hauteur), `emprises` possibles, `etages_min`/`etages_max`, fichiers
   et noms des modules, ancres. `ville/kit.js` charge le catalogue et les modèles et expose de quoi poser un
   bâtiment à partir d'un élément de `plan.batiments`.
+- **Depuis la vague 2** : `planCity()` lit `catalogue.json` avant de tracer le plan (styles, étages, emprises du
+  kit) ; un style que le catalogue ajoute est pris sans changer `city.js`. Les liaisons basses s'écartent des
+  pylônes du monorail par `PILES` dans `city.js`, copie de la règle de `life.js` (pas de C/316) : à tenir à jour si
+  le monorail bouge. Les esplanades des gares sont codées dans `ESPLANADE` (`city.js`).
