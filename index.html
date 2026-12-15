@@ -198,7 +198,7 @@ import { createAudio } from './audio.js';
 import { createFlight } from './vol.js';
 import { buildElevator, ELEV } from './ascenseur.js';
 import { createDescent } from './descente.js';
-import { riverY, lakeE, WATER, R as ZR, TUBE as ZTUBE, FLOOR as ZFLOOR, SECTORS, sectorAt, spokeS } from './zones.js';
+import { riverY, lakeE, WATER, R as ZR, TUBE as ZTUBE, FLOOR as ZFLOOR, SECTORS, sectorAt, spokeS, SEC as ZSEC, C as ZC } from './zones.js';
 const KS = ZR/1200;      // growth since the 2.4 km version (exterior distances)
 const SPR = 11;          // spoke tube radius (m)
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
@@ -847,6 +847,7 @@ const envHub=(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.Sphe
   return new THREE.PMREMGenerator(renderer).fromScene(s,0,0.1,1000).texture;})();
 // ---------- life & sound (phase 4) ----------
 const life=buildLife({parent:station,FLOOR,C:interior.C,L:interior.L,rnd,addFill,addCirc:interior.addCirc,heightAt:interior.heightAt,canvasTex});
+interior.clearForecourts(); // obstacles of the old piers and tower on the city station forecourts
 const audio=createAudio();
 addEventListener('pointerdown',()=>audio.start());addEventListener('keydown',()=>audio.start());
 // ---------- piloting a Taon fighter through the sector (mode 'fly', see vol.js) ----------
@@ -880,7 +881,7 @@ function enterSurface(ctx){
   setTimeout(()=>{if(mode==='descent')fadeSwap(()=>{toOrbit();showCap('Retour à la station','Orbite synchrone, 4 032 km au-dessus de la colonie');});},5200);
 }
 $('bSnd').onclick=()=>{audio.setEnabled(!audio.enabled);$('bSnd').textContent=audio.enabled?'Son : activé':'Son : coupé';$('bSnd').setAttribute('aria-pressed',audio.enabled);};
-let nightT=0,nightK=0;
+let nightT=0,nightK=0,cityK=0;const _haze=new THREE.Color();
 $('bNight').onclick=()=>{nightT=nightT?0:1;$('bNight').textContent=nightT?'Jour (N)':'Nuit (N)';};
 addEventListener('keydown',e=>{if(e.code==='KeyN'&&mode==='ring')$('bNight').click();});
 // ride capsule (panoramic cabin running on the spoke's outer rail)
@@ -1306,9 +1307,13 @@ function frame(){
       nightK+=(nightT-nightK)*Math.min(1,dt*0.5);const k=nightK;
       sunLight.intensity=3.0*(1-k)+0.22*k;sunLight.color.setRGB(1-0.45*k,0.92-0.28*k,0.8+0.2*k);
       hemi.intensity=0.45*(1-k)+0.05*k;scene.environmentIntensity=0.5*(1-k)+0.05*k;renderer.toneMappingExposure=0.74*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
-      fog.color.setRGB(0.66*(1-k)+0.035*k,0.74*(1-k)+0.05*k,0.83*(1-k)+0.1*k);
+      // urban haze: the city (s from 0 to 2·SEC) is wrapped in a light grey-brown haze by day, violet by night, where the
+      // neons bleed; it fades out over 250 m past the city's ends, so the fields and the forest keep the clear air
+      {const ws=walker.st.s,ds=Math.min(Math.abs(ws-ZSEC),ZC-Math.abs(ws-ZSEC)),u=Math.max(0,Math.min(1,(ZSEC+250-ds)/250));cityK=u*u*(3-2*u);}
+      fog.color.setRGB(0.66*(1-k)+0.035*k,0.74*(1-k)+0.05*k,0.83*(1-k)+0.1*k).lerp(_haze.setRGB(0.6*(1-k)+0.07*k,0.6*(1-k)+0.045*k,0.58*(1-k)+0.11*k),cityK*0.8);
+      fog.density=0.0004+cityK*(0.0009+0.0008*k);
       collarGlow.material.color.setRGB(9*(1-k)+0.7*k,8.3*(1-k)+0.85*k,7.2*(1-k)+1.4*k);
-      bloom.threshold=2.6*(1-k)+1.7*k;bloom.strength=0.55+0.2*k;interior.setNight(k);life.setNight(k);
+      bloom.threshold=2.6*(1-k)+(1.7-0.25*cityK)*k;bloom.strength=0.55+(0.2+0.15*cityK)*k;bloom.radius=0.55+0.15*cityK*k;interior.setNight(k);life.setNight(k);
       _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
     }
     walkCam.getWorldQuaternion(farCam.quaternion);

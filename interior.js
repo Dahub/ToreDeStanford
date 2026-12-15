@@ -1,12 +1,12 @@
 // Intérieur de l'anneau : assemble le terrain, la végétation, la ville, la zone agricole,
 // les terrasses, les tours d'ascenseur et le monde de collisions.
 import * as THREE from 'three';
-import { update as lodUpdate, chunkify } from './lod.js';
+import { update as lodUpdate, chunkify, register as lodRegister } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm} from './zones.js';
 import {buildTerrain} from './terrain.js';
 import {createFlora} from './flora.js';
-import {planCity,cityGround,buildCity,cityCollide} from './city.js';
+import {planCity,cityGround,buildCity,cityCollide,GARES} from './city.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
 
@@ -23,8 +23,8 @@ export function buildInterior(ctx){
 
   // ---------- collision world ----------
   const NB=Math.ceil(C/16),grid=Array.from({length:NB},()=>[]),wk=k=>((k%NB)+NB)%NB;
-  function addRect(s0,s1,y0,y1,h,b=-99){const len=s1-s0;s0=wrapS(s0);const o={t:0,m:s0+len/2,hs:len/2,y0,y1,h,b};for(let k=Math.floor(s0/16);k<=Math.floor((s0+len)/16);k++)grid[wk(k)].push(o);}
-  function addCirc(s,y,r,h,b=-99){s=wrapS(s);const o={t:1,s,y,r,h,b};for(let k=Math.floor((s-r)/16);k<=Math.floor((s+r)/16);k++)grid[wk(k)].push(o);}
+  function addRect(s0,s1,y0,y1,h,b=-99){const len=s1-s0;s0=wrapS(s0);const o={t:0,m:s0+len/2,hs:len/2,y0,y1,h,b};for(let k=Math.floor(s0/16);k<=Math.floor((s0+len)/16);k++)grid[wk(k)].push(o);return o;}
+  function addCirc(s,y,r,h,b=-99){s=wrapS(s);const o={t:1,s,y,r,h,b};for(let k=Math.floor((s-r)/16);k<=Math.floor((s+r)/16);k++)grid[wk(k)].push(o);return o;}
   // ramp: a stair flight seen by the walker as an inclined plane from (sa,ha) to (sb,hb), sa<sb
   function addRamp(sa,sb,y0,y1,ha,hb){const len=sb-sa,m=wrapS(sa+len/2);const o={t:2,m,hs:len/2,y0,y1,ha,hb,h:Math.max(ha,hb),b:Math.min(ha,hb)-0.3};
     for(let k=Math.floor((m-len/2)/16);k<=Math.floor((m+len/2)/16);k++)grid[wk(k)].push(o);}
@@ -32,6 +32,14 @@ export function buildInterior(ctx){
   function each(s,fn){const k=Math.floor(wrapS(s)/16);for(let i=-1;i<=1;i++)for(const o of grid[wk(k+i)])if(fn(o))return true;return false;}
   function hit(o,s,y,rad){if(o.t!==1)return Math.abs(dS(s,o.m))<o.hs+rad&&y>o.y0-rad&&y<o.y1+rad;return Math.hypot(dS(s,o.s),y-o.y)<o.r+rad;}
   const free=(s,y,r)=>!each(s,o=>hit(o,s,y,r));
+  // obstacles that older versions of the monorail leave on the city station forecourts (§ 3), still declared by life.js:
+  // the piers the station's frame replaced (r 0.65 on the track axis, within ±37 m) and the old access tower (r 2.2 at
+  // Δs +34 m, Δy −6.5 m). The new columns (r 0.45) and lift tower (r 2.6) of gare_ville.glb are left alone.
+  function clearForecourts(){const gone=new Set();
+    for(const L of grid)for(let i=L.length-1;i>=0;i--){const o=L[i];if(o.t!==1)continue;const dy=o.y-MONO_Y;
+      for(const g of GARES){const d=dS(o.s,g);
+        if((Math.abs(o.r-0.65)<1e-6&&Math.abs(dy)<0.01&&Math.abs(d)<37)||(Math.abs(o.r-2.2)<1e-6&&Math.abs(dy+6.5)<0.01&&Math.abs(d-34)<0.5)){L.splice(i,1);gone.add(o);break;}}}
+    return gone.size;}
   const world={C,L:C/24,
     groundAt(s,y,h){let g=heightAt(s,y);each(s,o=>{const oh=topH(o,s);if(oh<=h+0.6&&oh>g&&hit(o,s,y,0))g=oh;return false;});return g;},
     blocked(s,y,h,rad,walk){
@@ -376,7 +384,10 @@ export function buildInterior(ctx){
   terrain.darken([...flora.footprints(),...city.footprints(),...farmProps]);
 
   function setNight(k){for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
+  // the city's kit buildings and walkways are assembled the first time someone is inside the ring
+  const assembler=()=>city.assembler({ANISO,register:lodRegister});
   function update(t,dt,player,rider){
+    if(player)assembler();
     terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);shores.update(t);
     // lifts: dwell at the lobby with doors open, close, climb to the spoke, wait, come back down
     for(const tw of towers){tw.cabs.forEach((c,i)=>{let y,door;
@@ -391,5 +402,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {root,world,update,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {root,world,update,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }
