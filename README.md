@@ -29,7 +29,7 @@ puis ouvrir http://localhost:8737
 |---|---|
 | `index.html` | Page principale : rendu, modes (orbite, anneau, moyeu, vol, descente), interface |
 | `nav.js` | Menu Lieux : un menu déroulant par lieu, avec ses sous-lieux |
-| `interior.js`, `zones.js`, `terrain.js`, `city.js`, `flora.js`, `shores.js`, `canal.js`, `life.js`, `lod.js` | Intérieur de l'anneau : six quartiers (Ville, Village, Champs, Vignes, Forêt, Lac) |
+| `interior.js`, `zones.js`, `terrain.js`, `city.js`, `flora.js`, `shores.js`, `canal.js`, `life.js`, `lod.js` | Intérieur de l'anneau : six quartiers (Ville, Bas-Quartiers, Champs, Vignes, Forêt, Lac) |
 | `hub.js`, `walker.js` | Moyeu central et déplacements à pied |
 | `ascenseur.js`, `descente.js` | Ascenseur spatial (câble, terminal de fret, grimpeurs, contrepoids) et descente vers la planète |
 | `vol.js` | Pilotage d'un chasseur dans un secteur de 30 km |

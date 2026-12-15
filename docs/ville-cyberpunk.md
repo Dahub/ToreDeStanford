@@ -41,7 +41,8 @@ secteur 0 reste « Ville » : tours, mégastructures, enseignes géantes.
 
 - Côté station, un objet se pose avec `mtx(s, y, lift, sx, sy, sz, rot)` (`interior.js`) : repère local
   **X le long de l'anneau (+s), Y vers l'axe (« haut »), Z axial (+y)** ; `rot` tourne autour du haut.
-- Côté Blender (export glTF `export_yup`) : **+X Blender → +s, +Z Blender → haut, −Y Blender → +y**.
+- Côté Blender (export glTF `export_yup`) : **+X Blender → +s, +Z Blender → haut, +Y Blender → +y** (à `rot` = 0, le +Z local de `mtx` pointe vers −y ;
+  vérifié par le calcul et dans le navigateur).
   Unité : le mètre. L'origine d'un module est **au centre de son emprise, à sa base**.
 - Le plancher est courbe (rayon 2 421 m) : sur 100 m, l'écart est de 0,5 m ; on l'ignore à l'échelle d'un
   bâtiment ou d'une passerelle.
@@ -51,7 +52,7 @@ secteur 0 reste « Ville » : tours, mégastructures, enseignes géantes.
 | Zone | Règle |
 |---|---|
 | **Monorail** | Voie à `y = MONO_Y` ≈ −47 m, poutre à 26 m, rames vers 26–31 m. Bâtiments à plus de 10 m de l'axe de la voie. Une passerelle ne croise la voie qu'en dessous de 20 m ou au-dessus de 38 m. |
-| **Gares de la ville** | Une par secteur : `spokeS(0) + 0,13·SEC` et `spokeS(1) + 0,13·SEC` (positions de `life.js`). Esplanade dégagée et propre sur ±60 m le long de l'anneau, de part et d'autre de la voie. |
+| **Gares de la ville** | Une par secteur : `spokeS(0) + 0,13·SEC` et `spokeS(1) + 0,13·SEC` (positions de `life.js`). Esplanade dégagée et propre sur ±60 m le long de l'anneau, et de y − MONO_Y = −40 m à +7,3 m en travers (emprise des modèles de `modeles/ville/monorail/gare_ville.glb`). |
 | **Pieds des rayons** | `towerD(s, y)` < 40 m : dégagé. |
 | **Canal** | `riverY(s) ± (riverHalf + 4)` : pas de bâtiment ; ponts piétons et passerelles autorisés au-dessus. Les escaliers du canal (`canalStairs`) restent. |
 | **Terrasses murales** | Au-delà de `|y|` = 128 m : hors du périmètre de cette refonte. |

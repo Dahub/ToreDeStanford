@@ -121,7 +121,7 @@ body.locked #prompt{opacity:0}
       <dt>Largeur du sol</dt><dd>320 m</dd>
       <dt>Rotation</dt><dd>1 tour en 99 s</dd>
       <dt>Gravité au sol</dt><dd>≈ 1 g</dd>
-      <dt>Rayons d'accès</dt><dd>6 : Ville, Village, Champs, Vignes, Forêt, Lac</dd>
+      <dt>Rayons d'accès</dt><dd>6 : Ville, Bas-Quartiers, Champs, Vignes, Forêt, Lac</dd>
       <dt>Population</dt><dd>≈ 100 000</dd>
     </dl>
     <h3 style="margin-top:14px">Le système</h3>
@@ -1089,7 +1089,7 @@ function setEnv(kind){
   renderer.toneMappingExposure=ring?0.74:hb?0.8:1.0;scene.environmentIntensity=ring?0.5:hb?0.35:0.42;
   finish.uniforms.uGrade.value=ring||hb?0.35:1.0;skyGrade.enabled=ring||hb;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;bloom.radius=ring||hb?0.55:0.85;
   hub.lights.forEach(l=>l.intensity=hb?3200:0);
-  bloom.strength=ring||hb?0.55:0.62;if(!ring)interior.setNight(0);
+  bloom.strength=ring||hb?0.55:0.62;if(!ring){interior.setNight(0);life.setNight(0);}
   const sc=sunLight.shadow.camera;
   if(ring){Object.assign(sc,{left:-230,right:230,top:230,bottom:-230,near:50,far:1600});sunLight.shadow.bias=-0.0004;sunLight.shadow.normalBias=0.06;sunLight.color.setRGB(1,0.92,0.8);sunLight.intensity=3.0;}
   else{sunLight.color.copy(sunCol);sunLight.intensity=4.6;stationShadow();scene.environmentRotation.set(0,0,0);}
@@ -1308,7 +1308,7 @@ function frame(){
       hemi.intensity=0.45*(1-k)+0.05*k;scene.environmentIntensity=0.5*(1-k)+0.05*k;renderer.toneMappingExposure=0.74*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
       fog.color.setRGB(0.66*(1-k)+0.035*k,0.74*(1-k)+0.05*k,0.83*(1-k)+0.1*k);
       collarGlow.material.color.setRGB(9*(1-k)+0.7*k,8.3*(1-k)+0.85*k,7.2*(1-k)+1.4*k);
-      bloom.threshold=2.6*(1-k)+1.7*k;bloom.strength=0.55+0.2*k;interior.setNight(k);
+      bloom.threshold=2.6*(1-k)+1.7*k;bloom.strength=0.55+0.2*k;interior.setNight(k);life.setNight(k);
       _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
     }
     walkCam.getWorldQuaternion(farCam.quaternion);
