@@ -23,6 +23,7 @@
 //  la scène lointaine (km). Textures photo CC0 (Poly Haven) déjà publiées dans vaisseau/tex/.
 // ============================================================================
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 export const ELEV = {
   SQ: 10, RW: 5, RT: 0.35,         // demi-côté du carré (m), largeur et épaisseur d'un ruban
@@ -604,6 +605,7 @@ export function buildElevator(o) {
     for (const m of fInst) m.instanceMatrix.needsUpdate = true;
     // passagers à quai (le chariot l'amène sur l'axe au départ d'une descente)
     setInst(pInst, 0, _w.set(0, PASS_Y, PASS_Z * (1 - smooth01(quai))), passOn); for (const m of pInst) m.instanceMatrix.needsUpdate = true;
+    if (passQuai) { passQuai.position.copy(_w); passQuai.visible = passOn; }
     // navettes de liaison : aller-retour gare ⇄ terminal sur chaque brin
     LEGS.forEach((L, k) => { const ph = ((t + k * 40) % 160) / 160, u = ph < 0.2 ? 0 : ph < 0.5 ? smooth01((ph - 0.2) / 0.3) : ph < 0.7 ? 1 : 1 - smooth01((ph - 0.7) / 0.3);
       setInst(sInst, k, _w.lerpVectors(L.A, L.B, 0.03 + 0.94 * u).addScaledVector(L.n, 0.4), true, -k * Math.PI / 2); });
@@ -621,9 +623,33 @@ export function buildElevator(o) {
       tug.position.lerpVectors(TUG_A, TUG_B, u); _u.subVectors(TUG_B, TUG_A); tug.rotation.y = Math.atan2(-_u.z, _u.x) + (ph > 0.5 ? Math.PI : 0); }
     moving.count = n; moving.instanceMatrix.needsUpdate = true;
   }
+  // ------------------------------------------------ grimpeur passagers détaillé : modeles/grimpeur-passagers.json (glTF généré par blender/grimpeur_passagers.py)
+  // chargé en tâche de fond ; jusque-là, ou s'il manque, la version simplifiée ci-dessus reste affichée.
+  // Noeuds : coque (textures cuites : couleur, ORM, normales), vitrage, interieur (plafonds lumineux), feux, flash (clignote ici)
+  const glassPass = new THREE.MeshStandardMaterial({ color: 0x8aa0ad, metalness: 0.6, roughness: 0.05, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 });
+  let passModel = null, passQuai = null; const passWait = [];
+  const partOf = o => { while (o.parent && o.parent.type !== 'Scene' && o.parent.parent) o = o.parent; return o.name; };
+  new GLTFLoader().load(new URL('./modeles/grimpeur-passagers.json', import.meta.url).href, gltf => {
+    const g = gltf.scene; g.name = 'grimpeur-passagers';
+    g.traverse(o => { if (!o.isMesh) return; const part = partOf(o); o.userData.noAO = true; o.frustumCulled = false;
+      if (part.startsWith('vitrage')) { o.material = glassPass; o.renderOrder = 2; }
+      else if (part.startsWith('flash')) o.material = M.flash;
+      else if (part.startsWith('coque')) { o.castShadow = o.receiveShadow = true; const m = o.material;
+        for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) if (m[k]) m[k].anisotropy = ANISO; }
+      if (o.material !== M.flash) o.material.fog = false; });
+    passModel = g;
+    // le grimpeur à quai remplace sa version simplifiée (instance unique)
+    passQuai = g.clone(true); root.add(passQuai); for (const m of pInst) m.visible = false;
+    passWait.splice(0).forEach(f => f());
+  }, undefined, e => console.warn('grimpeur passagers : version simplifiée conservée', e));
+
   // la cabine de la descente : un grimpeur de passagers complet (prend le brouillard de l'atmosphère)
-  function makeCabin() { const g = addParts(PG, new THREE.Group(), false); g.name = 'cabine-descente';
-    g.traverse(m => { if (m.material && m.material.isMeshStandardMaterial) { m.material = m.material.clone(); m.material.fog = true; } }); return g; }
+  function makeCabin() { const holder = new THREE.Group(); holder.name = 'cabine-descente';
+    const fogged = g => { g.traverse(m => { if (m.material && m.material.isMeshStandardMaterial) { m.material = m.material.clone(); m.material.fog = true; } }); return g; };
+    const simple = fogged(addParts(PG, holder, false));
+    const swap = () => { holder.remove(simple); holder.add(fogged(passModel.clone(true))); };
+    if (passModel) swap(); else passWait.push(swap);
+    return holder; }
 
   // les matériaux de l'ascenseur ne prennent pas le brouillard de l'anneau (vus de l'intérieur à travers les baies)
   for (const m of [...Object.values(M), ...Object.values(tileM)]) m.fog = false;
