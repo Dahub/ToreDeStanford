@@ -691,7 +691,22 @@ const PROCHES=[],R_REFLET=40,R_OMBRE=60;
 function suiviProche(meshes,s,demi){PROCHES.push({meshes,s,demi,l:-1,o:-1,cs:meshes.map(m=>m.castShadow)});}
 // FogExp2 lets less than 0.5 % of a colour through beyond 2.3 / density: a far stretch entirely past that is not drawn.
 // Inside the city by day ≈ 1.8 km, by night ≈ 1.1 km; from the fields or the forest the whole city stays (≈ 5.8 km).
-function majProches(player){
+// small add-ons of the near stretches (air conditioners, cages, pipes, crates: bounding radius under PETIT m, lights
+// excepted) are only drawn within R_DETAIL m of the walker: more than half the near instances, each of them one draw of
+// the multi-draw in every pass (measured in the Bas-Quartiers: 82 000 near instances, 25 ms of main thread)
+const PETITS=[],PETIT=1.5,R_DETAIL=90;let detailP=null;
+function suiviPetits(meshes){const M=new THREE.Matrix4(),p=new THREE.Vector3(),S=new THREE.Sphere();
+  for(const m of meshes){const k=m.material.userData.kit||{};if(k.neon||k.fen)continue;const R=new Map(),ids=[],ss=[],ys=[];
+    for(let id=0;id<m.instanceCount;id++){const g=m.getGeometryIdAt(id);let r=R.get(g);if(r===undefined){r=m.getBoundingSphereAt(g,S).radius;R.set(g,r);}
+      if(r>=PETIT)continue;m.getMatrixAt(id,M);const q=ringOf(p.setFromMatrixPosition(M));ids.push(id);ss.push(q.s);ys.push(q.y);}
+    if(ids.length)PETITS.push({m,ids:Int32Array.from(ids),s:Float32Array.from(ss),y:Float32Array.from(ys),vu:new Uint8Array(ids.length).fill(1)});}detailP=null;}
+function majPetits(player){
+  if(player&&detailP&&Math.hypot(player.s-detailP.s,player.y-detailP.y,(player.alt||0)-detailP.alt)<6)return;
+  detailP=player?{s:player.s,y:player.y,alt:player.alt||0}:null;const R2=R_DETAIL*R_DETAIL,a2=player?(player.alt||0)**2:0;
+  for(const x of PETITS){if(!x.m.visible&&player)continue;
+    for(let i=0;i<x.ids.length;i++){let v=1;if(player){let ds=x.s[i]-player.s;ds-=Math.round(ds/C)*C;const dy=x.y[i]-player.y;v=ds*ds+dy*dy+a2<R2?1:0;}
+      if(v!==x.vu[i]){x.vu[i]=v;x.m.setVisibleAt(x.ids[i],!!v);}}}}
+function majProches(player){majPetits(player);
   for(const x of PROCHES){let d=1e9;if(player)for(const o of[0,C,-C])d=Math.min(d,Math.abs(player.s+o-x.s));const l=d<x.demi+R_REFLET?0:1;
     if(l!==x.l){x.l=l;for(const m of x.meshes)m.layers.set(l);}
     const o=d<x.demi+R_OMBRE?1:0;if(o!==x.o){x.o=o;x.meshes.forEach((m,i)=>m.castShadow=!!o&&x.cs[i]);}}}
@@ -784,7 +799,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
     const v=kit.construire(elems(part),{place,troncon:PAS,ombres:true,loin:false,batch:true,budget:BUDGET,empiler:true});
     // a stack whose own s falls past the stretch's end makes the kit open a second stretch: both switch as this one
     groupe.add(v.groupe);const proche=v.troncons.flatMap(t=>t.proche);for(const m of proche)m.perObjectFrustumCulled=false;
-    register((ch+0.5)*PAS,PAS/2,R_PROCHE,proche,proxies.has(ch)?[proxies.get(ch)]:[]);suiviProche(proche,(ch+0.5)*PAS,PAS/2);
+    register((ch+0.5)*PAS,PAS/2,R_PROCHE,proche,proxies.has(ch)?[proxies.get(ch)]:[]);suiviProche(proche,(ch+0.5)*PAS,PAS/2);suiviPetits(proche);
     v.batiments.forEach((inf,j)=>infos[part[j]]=inf);
     const x=v.stats();st.batiments+=x.batiments;st.instances+=x.instances;st.appels.proche+=x.appels.proche;st.tris.proche+=x.tris.proche;
     onEtape&&onEtape(k,idx.length);await yieldUI();}
