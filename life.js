@@ -9,7 +9,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import {SEC,MONO_Y,FLOOR_W,spokeS,riverY} from './zones.js';
 import {register as lodRegister} from './lod.js';
 
-const DRACO='https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
+const DRACO=new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href;
 const MODELS=new URL('./modeles/ville/monorail/',import.meta.url).href;
 // noms des gares, une par secteur (Ville, Bas-Quartiers, Champs, Vignes, Forêt, Lac)
 export const GARES=['Ville-Centre','Bas-Quartiers','Les Sillons','Coteaux','Sous-Bois','Rive du Lac'];

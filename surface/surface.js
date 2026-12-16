@@ -49,6 +49,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { bloomR170 } from '../bloom-r170.js';
 import { heightAt, roadDist, ROADS, SITE, DAY, TILT, PLANET_R } from './site.js';
 import { makeAtmo, buildSky, skyState } from './ciel.js';
 import { buildSiteMaps, buildTerrain, buildRocks } from './terrain.js';
@@ -59,8 +60,9 @@ import { createControls } from './controles.js';
 
 // occlusion ambiante qui ignore le verre, les points et le ciel (même principe que la station)
 class AOPass extends GTAOPass {
-  overrideVisibility() { const c = this._visibilityCache; this.scene.traverse(o => { c.set(o, o.visible); const m = o.material;
-    if (o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0))) o.visible = false; }); }
+  noAO(o) { const m = o.material; return o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0)); }
+  overrideVisibility() { const c = this._visibilityCache; this.scene.traverse(o => { c.set(o, o.visible); if (this.noAO(o)) o.visible = false; }); }   // three r170 : une Map
+  _overrideVisibility() { const c = this._visibilityCache; this.scene.traverse(o => { if (o.visible && this.noAO(o)) { o.visible = false; c.push(o); } }); }   // r171+ : la liste des objets masqués
   setSize(w, h) { super.setSize(Math.max(1, Math.round(w * 0.55)), Math.max(1, Math.round(h * 0.55))); }
 }
 
@@ -73,7 +75,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   if (lowEnd === null) lowEnd = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 600;
   const own = { geo: new Set(), mat: new Set(), tex: new Set() };
   const dom = renderer.domElement;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = +THREE.REVISION > 170 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene(); scene.name = 'Ashar IV';
   const camera = new THREE.PerspectiveCamera(55, Math.max(1, dom.clientWidth) / Math.max(1, dom.clientHeight), 0.25, 160000);
@@ -143,7 +145,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   if (!lowEnd) { ao = new AOPass(scene, camera, Math.round(W0 * pr * 0.55), Math.round(H0 * pr * 0.55));
     ao.updateGtaoMaterial({ radius: 2.5, distanceExponent: 1.4, thickness: 2, scale: 1.1, samples: 12, distanceFallOff: 1.0 });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 10 }); composer.addPass(ao); }
-  const bloom = new UnrealBloomPass(new THREE.Vector2(W0, H0), 0.5, 0.6, 1.6);
+  const bloom = bloomR170(new UnrealBloomPass(new THREE.Vector2(W0, H0), 0.5, 0.6, 1.6));
   { const m = bloom.materialHighPassFilter, k = 'vec4 texel = texture2D( tDiffuse, vUv );'; if (m.fragmentShader.includes(k)) { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
   composer.addPass(bloom);
   composer.addPass(new OutputPass());

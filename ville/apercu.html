@@ -39,13 +39,13 @@
 // Rendu choisi par ?rendu= (pilote WebGPU) : la carte d'imports en dépend, elle est donc écrite avant tout module.
 //   webgpu (défaut) : WebGPURenderer, matériaux TSL (ville/kit-tsl.js), PostProcessing ; repli WebGL2 automatique sans WebGPU
 //   webgl2          : le même WebGPURenderer forcé sur son moteur WebGL2 (forceWebGL)
-//   webgl           : l'ancien WebGLRenderer, onBeforeCompile et EffectComposer (pour comparer), toujours en three 0.170.0
-// ?three=0.170.0 : version de three des voies WebGPU (défaut 0.187.0 pour cette page seulement : en 0.170 une BatchedMesh
-// coûte un drawIndexed par instance en WebGPU et scene.environmentIntensity est ignoré ; le reste du projet reste en 0.170).
+//   webgl           : l'ancien WebGLRenderer, onBeforeCompile et EffectComposer (pour comparer)
+// ?three=0.170.0 : version de three de toutes les voies (défaut 0.187.0, comme tout le projet ; en 0.170 une BatchedMesh
+// coûte un drawIndexed par instance en WebGPU et scene.environmentIntensity est ignoré).
 // 'three' pointe sur build/three.webgpu.js en WebGPU : une seule copie de three pour la page, le kit et les addons.
 (() => {
   const Q = new URLSearchParams(location.search), gpu = Q.get('rendu') !== 'webgl';
-  const ver = gpu ? (/^0\.1\d\d\.\d+$/.test(Q.get('three') || '') ? Q.get('three') : '0.187.0') : '0.170.0';
+  const ver = /^0\.1\d\d\.\d+$/.test(Q.get('three') || '') ? Q.get('three') : '0.187.0';
   const V = `https://cdn.jsdelivr.net/npm/three@${ver}/`;
   const s = document.createElement('script'); s.type = 'importmap';
   s.textContent = JSON.stringify({ imports: { three: V + (gpu ? 'build/three.webgpu.js' : 'build/three.module.js'),
@@ -70,13 +70,13 @@ const moteur = (!GPU ? 'WebGLRenderer' : renderer.backend.isWebGPUBackend ? 'Web
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.74;
-// PCFSoftShadowMap n'existe plus dans WebGPURenderer après r170 (avertissement et repli sur PCFShadowMap) : on le demande directement
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = GPU && +THREE.REVISION > 170 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+// PCFSoftShadowMap n'existe plus après r170, ni en WebGPU ni en WebGL (avertissement et repli sur PCFShadowMap) : on le demande directement
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = +THREE.REVISION > 170 ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 // RoomEnvironment de r170 dans toutes les voies : celui de r187 a changé (boîtes, lumières, matériaux) et éclaire
-// ~30 % plus fort et plus bleu (mesuré sur la chaussée de la vue Rue). Le module importe 'three' (la version de la page).
-const { RoomEnvironment } = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/environments/RoomEnvironment.js');
+// ~30 % plus fort et plus bleu (mesuré sur la chaussée de la vue Rue). Copie locale ; le module importe 'three' (la version de la page).
+const { RoomEnvironment } = await import('./room-environment-r170.js');
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 6000);
@@ -103,9 +103,11 @@ if (GPU) {   // PostProcessing de WebGPU : passe de scène, BloomNode (portage d
   const { OutputPass } = await import('three/addons/postprocessing/OutputPass.js');
   const composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, cam));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.55, 2.6);
+  const { bloomR170 } = await import('../bloom-r170.js');   // flou et composition du bloom de r170 (UnrealBloomPass a changé depuis)
+  const bloom = bloomR170(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.55, 2.6));
   { const m = bloom.materialHighPassFilter, k = 'vec4 texel = texture2D( tDiffuse, vUv );';
-    if (m.fragmentShader.includes(k)) { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
+    if (!m.fragmentShader.includes(k)) console.error('bloom : passe-haut changé, écrêtage non appliqué');
+    { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
   composer.addPass(bloom); composer.addPass(new OutputPass());
   post = { render: () => composer.render(), setSize: (w, h) => composer.setSize(w, h), bloom: (seuil, force) => { bloom.threshold = seuil; bloom.strength = force; },
     hdr: async (x, y, l = 1, h = 1) => { const b = new Float32Array(l * h * 4), f = bloom.strength; bloom.strength = 0; composer.render(); composer.render(); bloom.strength = f;   // sans bloom, deux fois : OutputPass échange les tampons

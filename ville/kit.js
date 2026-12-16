@@ -62,7 +62,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
+const DRACO = new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href;
 const BASE = new URL('../modeles/ville/', import.meta.url);
 
 // ---------------------------------------------------------------- hasard reproductible (graine → suite)
@@ -156,8 +156,8 @@ function creerMateriau(nom, def, K) {
           rA = mix(rA, 1.0, sl * 0.4);
         }` : `diffuseColor.rgb *= mix(1.0, vUs.r, 0.6);`}`)
         .replace('#include <color_fragment>', `
-        #if defined( USE_INSTANCING_COLOR ) || defined( USE_COLOR )
-          diffuseColor.rgb *= mix(vec3(1.0), vColor, uTeinte);
+        #if defined( USE_INSTANCING_COLOR ) || defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+          diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, uTeinte);   // r171+ : vColor est un vec4, USE_COLOR_ALPHA pour une BatchedMesh
         #endif`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * rA, 0.04, 1.0);`);
