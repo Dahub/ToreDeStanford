@@ -108,7 +108,8 @@ let KIT=null;
 const mod0=(e,role)=>(e.modules[role]||[])[0]||{h:0,haut:0};
 export function kitStyles(){if(KIT||!CATALOGUE)return KIT;
   KIT=CATALOGUE.styles.map(sd=>({id:sd.id,q:sd.quartier,et:sd.etage,min:sd.etages_min??0,
-    emp:sd.emprises.map(e=>({W:e.taille[0],D:e.taille[1],max:Math.max(1,e.etages_max??sd.etages_max),rdc:mod0(e,'rdc').h,toit:mod0(e,'toit')}))}));
+    emp:sd.emprises.map(e=>({W:e.taille[0],D:e.taille[1],max:Math.max(1,e.etages_max??sd.etages_max),rdc:mod0(e,'rdc').h,toit:mod0(e,'toit'),
+      rep:e.budget_repere&&e.modules.toit_repere?{max:e.etages_max_repere,toit:mod0(e,'toit_repere'),trans:mod0(e,'trans').h}:null}))}));
   return KIT;}
 // floor count n (current floors, without ground floor and roof, as the kit counts them) and style for a plot of height H.
 // Exact footprints first; failing that, a clean fallback: a kit footprint at most RETRAIT m shorter on each side of the
@@ -247,8 +248,10 @@ export function planCity(){
         Object.assign(nb,{s:+s.toFixed(2),y:+y.toFixed(2),emprise:[a,c],graine:k?Math.floor(SP()*2147483647):b0.graine,piece:k});
         const H=k?b0.hauteur*(0.7+0.6*SP()):b0.hauteur,o=kitPour(nb,H,capOf(ob),rng(nb.graine^0x2c1b3c6d));if(o)kitDe(nb,o);
         if(!k)O[i]=ob;else{const j=batiments.length;batiments.push(nb);O.push(ob);const [s0,s1,y0,y1]=bbox(ob);grid.add(j,s0,s1,y0,y1);}});}
-    // landmarks: a tower of the kit (corpo, antennes, pagode) of 150 m or more, straight from the street or, for the pagodas
-    // and a third of the others, on a podium of shops (galerie) that fills the plot; the tower is then stacked on it
+    // landmarks (wave 3 of the kit): a tower on a footprint that carries a landmark roof (spire, finial or pylon,
+    // `toit_repere`), passed to the kit with repere: true; its floors fill the target height of 160 to 190 m, spire
+    // included, under 0.7 of the free height. Failing such a footprint, a tower of 150 m or more on a podium of shops
+    // (galerie) that fills the plot, stacked on it, or straight from the street.
     const LM=rng(0x1a3d7),kOf=id=>K.find(k=>k.id===id);
     const meilleure=(k,ls,ly,base,Ht,Hm,marge)=>{let best=null;
       for(const e of k.emp)for(const [W,D] of[[e.W,e.D],[e.D,e.W]]){if(W>ls-marge+0.01||D>ly-marge+0.01)continue;
@@ -256,10 +259,15 @@ export function planCity(){
         if(top(n)>Hm||top(n)<150)continue;if(!best||W*D>best.W*best.D)best={e,W,D,n};}
       return best;};
     for(const i of reperes){const b=batiments[i],[ls,ly]=b.emprise,Hm=Math.min(190,0.7*hFree(Math.max(...corners(O[i]).map(c=>Math.abs(c[1]))))),Ht=Math.min(b.Hrep,Hm);
-      const ordre=[...new Set([b.style,'corpo','antennes'])];let fait=false;
+      const ordre=[...new Set([b.style,'corpo','pagode','antennes'])];let fait=false;
+      for(const id of ordre){const k=kOf(id);if(!k)continue;let best=null;
+        for(const e of k.emp){if(!e.rep)continue;for(const [W,D] of[[e.W,e.D],[e.D,e.W]]){const g=(ls-W)+(ly-D);if(W>ls+0.01||D>ly+0.01||g>8.01)continue;
+          const n=Math.min(e.rep.max,Math.floor((Ht-e.rdc-e.rep.trans-e.rep.toit.haut)/k.et)),top=e.rdc+n*k.et+e.rep.trans+e.rep.toit.haut;
+          if(top<150||top>Hm)continue;if(!best||g<best.g)best={e,W,D,n,g};}}
+        if(!best)continue;const {e,W,D,n}=best;
+        kitDe(b,{k,e,n,taille:[W,D]});Object.assign(b,{toit:e.rep.toit.h,hauteur:+(e.rdc+n*k.et+e.rep.trans+e.rep.toit.h).toFixed(2),fleche:e.rep.toit.haut});fait=true;break;}
       const g=kOf('galerie');
-      // podium: the galerie footprint that carries the widest tower (at least 16 m a side, 4 m of terrace all round)
-      if(g&&(b.style==='pagode'||LM()<0.35)){const pn=1+Math.floor(LM()*2);
+      if(!fait&&g){const pn=1+Math.floor(LM()*2);
         for(const id of ordre){const k=kOf(id);if(!k)continue;let best=null;
           for(const e of g.emp)for(const [W,D] of[[e.W,e.D],[e.D,e.W]]){if(W>ls+0.01||D>ly+0.01)continue;const hp=e.rdc+pn*g.et+e.toit.h,t=meilleure(k,W,D,hp,Ht,Hm,8);
             if(t&&Math.min(t.W,t.D)>=16&&(!best||t.W*t.D>best.t.W*best.t.D||(t.W*t.D===best.t.W*best.t.D&&W*D>best.W*best.D)))best={e,W,D,hp,t};}
@@ -697,22 +705,16 @@ const UP3=(s,v=new THREE.Vector3())=>{const f=s/FLOOR;return v.set(-Math.cos(f),
 function ringOf(p){let s=Math.atan2(p.z,p.x)*FLOOR;if(s<0)s+=C;return {s,y:p.y,h:FLOOR-Math.hypot(p.x,p.z)};}
 function ringDir(n,s){const f=s/FLOOR;return [-n.x*Math.sin(f)+n.z*Math.cos(f),n.y];}
 
-// footprint of one floor from its four anchors (face centres, outward normals): centre, axes, half sizes
-function rectAncres(A){if(A.length<4)return null;const a0=A[0],u=a0.n;
-  const op=(a,b)=>a.n[0]*b.n[0]+a.n[1]*b.n[1]<-0.9,pe=(a,b)=>Math.abs(a.n[0]*b.n[0]+a.n[1]*b.n[1])<0.2;
-  const a1=A.find(a=>op(a,a0)),a2=A.find(a=>pe(a,a0)),a3=a2&&A.find(a=>op(a,a2));if(!a1||!a2||!a3)return null;
-  const v=a2.n,hx=Math.abs((a0.s-a1.s)*u[0]+(a0.y-a1.y)*u[1])/2,hz=Math.abs((a2.s-a3.s)*v[0]+(a2.y-a3.y)*v[1])/2;
-  const cs=(a0.s+a1.s+a2.s+a3.s)/4,cy=(a0.y+a1.y+a2.y+a3.y)/4;
-  return obb(cs,cy,Math.atan2(u[1],u[0]),2*hx,2*hz);}
-const sameObb=(a,b)=>Math.abs(a.s-b.s)<0.05&&Math.abs(a.y-b.y)<0.05&&Math.abs(a.hx-b.hx)<0.05&&Math.abs(a.hz-b.hz)<0.05;
-// tiers of a kit building: [{h0, h1, o}] (consecutive floors of the same footprint merged), from the anchors the kit returns
-function tiersKit(inf,modH){const G=new Map();
-  for(const a of inf.ancres){const r=ringOf(a.position),nm=a.nom.slice(0,a.nom.lastIndexOf('#')),k=r.h.toFixed(2);
-    let g=G.get(k);if(!g)G.set(k,g={h:r.h,nm,A:[]});const n=ringDir(a.normale,r.s),l=Math.hypot(n[0],n[1])||1;g.A.push({s:r.s,y:r.y,n:[n[0]/l,n[1]/l]});}
-  const out=[];
-  for(const g of[...G.values()].sort((x,y)=>x.h-y.h)){const o=rectAncres(g.A);if(!o)continue;const h1=g.h+(modH.get(g.nm)??3);const last=out[out.length-1];
-    if(last&&sameObb(last.o,o)&&Math.abs(last.h1-g.h)<0.05)last.h1=h1;else out.push({h0:g.h,h1,o});}
-  return out;}
+// same footprint (ring coordinates: s is an angle, so a footprint widens along s by h / FLOOR as it rises, 1 m at most)
+const sameObb=(a,b)=>Math.abs(a.s-b.s)<0.3&&Math.abs(a.y-b.y)<0.3&&Math.abs(a.hx-b.hx)<0.3&&Math.abs(a.hz-b.hz)<0.3;
+// tiers of a kit building: [{h0, h1, o}] (consecutive floors of the same footprint merged) and the roof slab, from the
+// footprint of every module the kit sets (v.batiments[i].niveaux, wave 3; balconies and signs stand out up to 1.5 m)
+function tiersKit(inf,kit){const out=[];let toit=inf.base;
+  for(const nv of inf.niveaux){const h0=inf.base+nv.h0,h1=inf.base+nv.h1;if(nv.role==='toit'){toit=h1;continue;}
+    const c=kit.coinsNiveau(inf,nv).map(ringOf),[c0,c1,,c3]=c,lx=Math.hypot(c1.s-c0.s,c1.y-c0.y),lz=Math.hypot(c3.s-c0.s,c3.y-c0.y);
+    const o=obb((c[0].s+c[1].s+c[2].s+c[3].s)/4,(c[0].y+c[1].y+c[2].y+c[3].y)/4,Math.atan2(c1.y-c0.y,c1.s-c0.s),lx,lz),last=out[out.length-1];
+    if(last&&sameObb(last.o,o)&&Math.abs(last.h1-h0)<0.05)last.h1=h1;else out.push({h0,h1,o});}
+  return {tiers:out,toit};}
 
 // glTF pieces → Map(name → [{geometrie, materiau, tris}]), materials of the kit's shared library (by name)
 async function chargerPieces(kit,url){
@@ -760,9 +762,6 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   const piecesP=Promise.all([chargerPieces(kit,new URL('passerelles.glb',base).href),fetch(new URL('pieces.json',base)).then(r=>r.json())])
     .catch(e=>{console.warn('Ville : passerelles Blender indisponibles',e);return null;});
   const tKit=performance.now();
-  // module heights (anchors give the floor level; the module height gives the next one)
-  const modH=new Map();for(const sd of kit.catalogue.styles)for(const e of sd.emprises)for(const L of Object.values(e.modules))for(const m of L)modH.set(m.nom,m.h);
-  const toitDe=id=>{const k=K.find(k=>k.id===id);return k?k.emp[0].toit:{h:0,haut:0};};
   // ---- buildings. Far versions: one BatchedMesh per material and per km (a stretch of PAS m shows or hides its own
   // instances in it), so that the distant city costs few draw calls while the frustum still drops the kilometres out of
   // sight (drawing every far instance of the city each frame cost ~3 M triangles); near versions:
@@ -774,10 +773,10 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   const pied=i=>{while(i>=plan.nGround)i=B[i].sur;return i;},chOf=i=>Math.floor(B[pied(i)].s/PAS);
   const idx=[];for(let i=0;i<B.length;i++)if(B[i].kit)idx.push(i);idx.sort((a,b)=>chOf(a)-chOf(b)||a-b);
   const elems=L=>{const loc=new Map();L.forEach((i,j)=>loc.set(i,j));return L.map(i=>{const b=B[i];return {s:b.s,y:b.y,rot:b.rot,style:b.style,emprise:b.emprise_kit||b.emprise,
-    etages:b.etages,graine:b.graine,quartier:b.quartier==='Ville'?'ville':'bas',base:b.base||0,sur:b.sur!=null&&loc.has(b.sur)?loc.get(b.sur):null};});};
+    etages:b.etages,graine:b.graine,quartier:b.quartier==='Ville'?'ville':'bas',base:b.base||0,repere:!!b.repere,sur:b.sur!=null&&loc.has(b.sur)?loc.get(b.sur):null};});};
   const infos=[],place=(s,y,h,rot)=>mtx(s,y,h,1,1,1,rot).clone(),st={batiments:0,instances:0,appels:{proche:0,loin:0},tris:{proche:0,loin:0}};
-  const loin=kit.construire(elems(idx),{place,troncon:PAS_LOIN,ombres:false,loin:true,batch:true,empiler:true}),proxies=new Map();
-  for(const t of loin.troncons){for(const m of t.proche)m.dispose();
+  const loin=kit.construire(elems(idx),{place,troncon:PAS_LOIN,ombres:false,loin:true,proche:false,batch:true,budget:BUDGET,empiler:true}),proxies=new Map();
+  for(const t of loin.troncons){
     for(const m of t.loin)fusionLoin(m,groupe,(s,y)=>{const i=chercheBat(s,y);return i<0?Math.floor(s/PAS):Math.floor(B[i].s/PAS);},proxies);}
   st.appels.loin=loin.troncons.reduce((a,t)=>a+t.loin.length,0);st.tris.loin=loin.stats().tris.loin;await yieldUI();
   function chercheBat(s,y){let best=-1,bd=1e9;gridB.each(s-1,s+1,y-1,y+1,i=>{const o=OB[i];if(inObb(o,s,y,3)){const d=Math.hypot(s-o.s,y-o.y);if(d<bd){bd=d;best=i;}}});return best;}
@@ -793,8 +792,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   // ---- real tiers of every building, roof levels
   const T=[],roof=new Float32Array(B.length);
   for(let i=0;i<B.length;i++){const b=B[i];
-    if(b.kit&&infos[i]){const t=tiersKit(infos[i],modH);if(t.length){T[i]=t;if(i>=plan.nGround)t[0].h0=Math.min(t[0].h0,infos[i].base);   // a stack starts on its carrier's roof (ground floors without anchors)
-      roof[i]=t[t.length-1].h1+toitDe(b.style).h;continue;}}
+    if(b.kit&&infos[i]){const {tiers,toit}=tiersKit(infos[i],kit);if(tiers.length){T[i]=tiers;roof[i]=toit;continue;}}
     T[i]=[{h0:b.base,h1:b.base+b.hauteur,o:obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1])}];roof[i]=b.base+b.hauteur;}
   for(let i=plan.nGround;i<B.length;i++)for(let j=B[i].sur;;j=B[j].sur){roof[j]=Math.max(roof[j],roof[i]);if(j<plan.nGround)break;}
   // collisions of the kit buildings: one footprint per tier (a setback is a terrace), the plan's footprint goes away
