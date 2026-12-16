@@ -1,6 +1,7 @@
-// Ville cyberpunk : plan urbain (axes, districts orientés, parcelles, hauteurs, liaisons entre bâtiments),
-// volumes provisoires en attendant le kit Blender (façades à shader, empilements, enseignes, passerelles),
-// sols urbains et éclairage des rues.
+// Ville cyberpunk : plan urbain (axes, districts orientés, parcelles, hauteurs, liaisons entre bâtiments), bâtiments du
+// kit Blender (ville/kit.js : styles, empilements, tours repères) et passerelles Blender assemblés à la première entrée
+// dans l'anneau, niveaux de détail et nuit de la ville, sols urbains et éclairage des rues. Les volumes provisoires ne
+// servent plus qu'en attendant l'assemblage (ou si le kit manque).
 //
 // planCity() renvoie (format du cahier des charges docs/ville-cyberpunk.md § 7) :
 //   batiments : [{ s, y, rot, style, emprise:[ls,ly], etages, graine, quartier, hauteur, etage, base, sur }]
@@ -95,10 +96,10 @@ function rayIn(o,ps,py,nx,ny){const [lx,lz]=toLoc(o,ps,py),dx=nx*o.ux+ny*o.uy,dz
   if(t0>t1||t0<0)return null;const nn=ax[0]===0?[o.ux*ax[1],o.uy*ax[1]]:[o.zx*ax[1],o.zy*ax[1]];return {t:t0,n:nn};}
 
 // ---------- kit styles ----------
-// A building takes a style of the catalogue only if one of its footprints is exactly the plot (or the plot turned by 90°):
-// the kit never stretches a module, and a smaller one would leave the links of the plan hanging. Plots that no style
-// covers yet (8 m deep ones above all) keep their provisional volume; as soon as the catalogue lists a footprint, the
-// plots of that size take it, with no change here.
+// A building takes a style of the catalogue on one of its footprints that is exactly the plot (or the plot turned by
+// 90°), failing that one at most RETRAIT m smaller, centred: the kit never stretches a module. A plot that no footprint
+// fits is cut into adjoining buildings (planCity); as soon as the catalogue lists a footprint, the plots of that size
+// take it, with no change here.
 // Affinity of the provisional styles of the plan for the styles of the kit (the rest weighs 0.15)
 const AFF={corpo:{corpo:3,brutal:1,capsules:0.4,galerie:0.3},megabloc:{brutal:3,capsules:1,corpo:0.5,silo:0.4},conteneurs:{conteneurs:3,capsules:1,ancien:0.5,hotel:0.5},
   ancien:{ancien:3,conteneurs:0.6,pagode:0.4,hotel:0.3},capsules:{capsules:3,conteneurs:1,brutal:0.6,hotel:0.8},marche:{marche:3,atelier:1,ancien:0.3,galerie:0.4},
@@ -816,6 +817,14 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   // ---- links fitted to the real facades: each end slides along the link onto the facade of its tier (setbacks), links
   // above the real roofs or no longer facing their building are dropped
   const tierAt=(i,h)=>h<=roof[i]-2.4?T[i].find(t=>h>=t.h0-0.6&&h<=t.h1+0.3):null;
+  // a link must not cross the real tiers of a third building (the kit may build it taller than the plan said: crowns,
+  // landmark setbacks, stacks set on the real roofs)
+  const gridT=hashGrid(24);T.forEach((t,i)=>{if(!t)return;for(const x of t){const [s0,s1,y0,y1]=bbox(x.o);gridT.add(i,s0-1,s1+1,y0-1,y1+1);}});
+  const traverse=(l,a,b)=>{const L=Math.hypot(b.s-a.s,b.y-a.y),n=Math.max(2,Math.ceil(L/1.5)),ex=new Set([l.de,l.vers]);
+    for(let k=1;k<n;k++){const t=k/n,s=a.s+(b.s-a.s)*t,y=a.y+(b.y-a.y)*t,h=a.h+(b.h-a.h)*t;
+      if(gridT.each(s-0.5,s+0.5,y-0.5,y+0.5,i=>{if(ex.has(i))return false;for(let j=i;j>=plan.nGround;j=B[j].sur)if(ex.has(B[j].sur))return false;
+        return T[i].some(x=>h>x.h0-2.6&&h<x.h1+0.4&&inObb(x.o,s,y,l.largeur/2));}))return true;}
+    return false;};
   const liens=[],map=new Map();let retirees=0;
   plan.liens.forEach((l,li)=>{const a={...l.a},b={...l.b};let ok=true;
     if(l.type==='escalier'&&l.de===null){ok=b.h<=roof[l.vers]-2.4;}
@@ -827,6 +836,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
       if(!tB||!hA||hA.n[0]*-d[0]+hA.n[1]*-d[1]>-0.8)ok=false;
       else{a.s=b.s-d[0]*hA.t;a.y=b.y-d[1]*hA.t;const hB=rayIn(tB.o,a.s,a.y,d[0],d[1]);
         if(!hB||hB.n[0]*d[0]+hB.n[1]*d[1]>-0.8||hB.t<1.8||hB.t>L0+12)ok=false;else{b.s=a.s+d[0]*hB.t;b.y=a.y+d[1]*hB.t;}}}
+    if(ok&&traverse(l,a,b))ok=false;
     if(!ok){retirees++;return;}map.set(li,liens.length);liens.push({...l,a,b});});
   // stairs: index of the link they serve; a stair whose link went goes too
   {const keep=liens.map(l=>l.lien===undefined||map.has(l.lien)),idx2=[];let n=0;keep.forEach((k,i)=>{idx2[i]=k?n++:-1;});
