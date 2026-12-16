@@ -108,7 +108,7 @@ const AFF={corpo:{corpo:3,brutal:1,capsules:0.4,galerie:0.3},megabloc:{brutal:3,
 let KIT=null;
 const mod0=(e,role)=>(e.modules[role]||[])[0]||{h:0,haut:0};
 export function kitStyles(){if(KIT||!CATALOGUE)return KIT;
-  KIT=CATALOGUE.styles.map(sd=>({id:sd.id,q:sd.quartier,et:sd.etage,min:sd.etages_min??0,
+  KIT=CATALOGUE.styles.map(sd=>({id:sd.id,q:sd.quartier,et:sd.etage,min:sd.etages_min??0,cour:sd.couronne?1:0,
     emp:sd.emprises.map(e=>({W:e.taille[0],D:e.taille[1],max:Math.max(1,e.etages_max??sd.etages_max),rdc:mod0(e,'rdc').h,toit:mod0(e,'toit'),
       rep:e.budget_repere&&e.modules.toit_repere?{max:e.etages_max_repere,toit:mod0(e,'toit_repere'),trans:mod0(e,'trans').h}:null}))}));
   return KIT;}
@@ -263,10 +263,12 @@ export function planCity(){
       const ordre=[...new Set([b.style,'corpo','pagode','antennes'])];let fait=false;
       for(const id of ordre){const k=kOf(id);if(!k)continue;let best=null;
         for(const e of k.emp){if(!e.rep)continue;for(const [W,D] of[[e.W,e.D],[e.D,e.W]]){const g=(ls-W)+(ly-D);if(W>ls+0.01||D>ly+0.01||g>8.01)continue;
-          const n=Math.min(e.rep.max,Math.floor((Ht-e.rdc-e.rep.trans-e.rep.toit.haut)/k.et)),top=e.rdc+n*k.et+e.rep.trans+e.rep.toit.haut;
+          // the kit sets the setback module in the place of one floor (a landmark always steps back), and most crowned
+          // styles (antennes) get one more on top: real height rdc + (n − 1 + cour)·… + trans + roof
+          const tr=e.rep.trans-k.et+k.cour*e.rep.trans,n=Math.min(e.rep.max,Math.floor((Ht-e.rdc-tr-e.rep.toit.haut)/k.et)),top=e.rdc+n*k.et+tr+e.rep.toit.haut;
           if(top<150||top>Hm)continue;if(!best||g<best.g)best={e,W,D,n,g};}}
         if(!best)continue;const {e,W,D,n}=best;
-        kitDe(b,{k,e,n,taille:[W,D]});Object.assign(b,{toit:e.rep.toit.h,hauteur:+(e.rdc+n*k.et+e.rep.trans+e.rep.toit.h).toFixed(2),fleche:e.rep.toit.haut});fait=true;break;}
+        kitDe(b,{k,e,n,taille:[W,D]});Object.assign(b,{toit:e.rep.toit.h,hauteur:+(e.rdc+n*k.et+e.rep.trans-k.et+e.rep.toit.h).toFixed(2),fleche:e.rep.toit.haut});fait=true;break;}
       const g=kOf('galerie');
       if(!fait&&g){const pn=1+Math.floor(LM()*2);
         for(const id of ordre){const k=kOf(id);if(!k)continue;let best=null;
@@ -702,8 +704,9 @@ function suiviPetits(meshes){const M=new THREE.Matrix4(),p=new THREE.Vector3(),S
       if(r>=PETIT)continue;m.getMatrixAt(id,M);const q=ringOf(p.setFromMatrixPosition(M));ids.push(id);ss.push(q.s);ys.push(q.y);}
     if(ids.length)PETITS.push({m,ids:Int32Array.from(ids),s:Float32Array.from(ss),y:Float32Array.from(ys),vu:new Uint8Array(ids.length).fill(1)});}detailP=null;}
 function majPetits(player){
-  if(player&&detailP&&Math.hypot(player.s-detailP.s,player.y-detailP.y,(player.alt||0)-detailP.alt)<6)return;
-  detailP=player?{s:player.s,y:player.y,alt:player.alt||0}:null;const R2=R_DETAIL*R_DETAIL,a2=player?(player.alt||0)**2:0;
+  if(!player||player.y==null)player=null;   // outside the ring, or riding a lift ({s} only): everything back, once
+  if(player?(detailP&&detailP.s!=null&&Math.hypot(player.s-detailP.s,player.y-detailP.y,(player.alt||0)-detailP.alt)<6):detailP?.aucun)return;
+  detailP=player?{s:player.s,y:player.y,alt:player.alt||0}:{aucun:true};const R2=R_DETAIL*R_DETAIL,a2=player?(player.alt||0)**2:0;
   for(const x of PETITS){if(!x.m.visible&&player)continue;
     for(let i=0;i<x.ids.length;i++){let v=1;if(player){let ds=x.s[i]-player.s;ds-=Math.round(ds/C)*C;const dy=x.y[i]-player.y;v=ds*ds+dy*dy+a2<R2?1:0;}
       if(v!==x.vu[i]){x.vu[i]=v;x.m.setVisibleAt(x.ids[i],!!v);}}}}
