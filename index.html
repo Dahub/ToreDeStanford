@@ -1306,7 +1306,8 @@ function frame(){
       hemi.position.copy(_uw);
       nightK+=(nightT-nightK)*Math.min(1,dt*0.5);const k=nightK;
       sunLight.intensity=3.0*(1-k)+0.22*k;sunLight.color.setRGB(1-0.45*k,0.92-0.28*k,0.8+0.2*k);
-      hemi.intensity=0.45*(1-k)+0.05*k;scene.environmentIntensity=0.5*(1-k)+0.05*k;renderer.toneMappingExposure=0.74*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
+      // by night the city's streets catch the glow of its signs and windows: a violet sky and a warm ground in the hemisphere
+      hemi.intensity=0.45*(1-k)+(0.05+0.3*cityK)*k;{const c=cityK*k;hemi.color.setRGB(0.6+(0.5-0.6)*c,0.7+(0.38-0.7)*c,0.88+(0.95-0.88)*c);hemi.groundColor.setRGB(0.3+(0.75-0.3)*c,0.34+(0.42-0.34)*c,0.24+(0.3-0.24)*c);}scene.environmentIntensity=0.5*(1-k)+0.05*k;renderer.toneMappingExposure=0.74*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
       // urban haze: the city (s from 0 to 2·SEC) is wrapped in a light grey-brown haze by day, violet by night, where the
       // neons bleed; it fades out over 250 m past the city's ends, so the fields and the forest keep the clear air
       {const ws=walker.st.s,ds=Math.min(Math.abs(ws-ZSEC),ZC-Math.abs(ws-ZSEC)),u=Math.max(0,Math.min(1,(ZSEC+250-ds)/250));cityK=u*u*(3-2*u);}
