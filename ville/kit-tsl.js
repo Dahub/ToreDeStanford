@@ -9,19 +9,25 @@
 //  creerMateriauTSL(nom, def, K) → THREE.MeshStandardNodeMaterial (même signature que creerMateriau de kit.js)
 //
 //  Différences à connaître :
-//  · les réglages ({ value }) du kit sont lus par reference('value') : même interface (kit.nuit.value = k…) ;
+//  · les réglages ({ value }) du kit restent des { value } (kit.nuit.value = k…) : chacun a UN uniforme partagé par tous
+//    les matériaux, recopié une fois par rendu (reference() le relirait à chaque objet : ~1 200 BatchedMesh par passe) ;
 //  · la graine des fenêtres (vSeed) est relue dans la texture des matrices de la BatchedMesh (comme BatchNode) ou
 //    dans instanceMatrix d'une InstancedMesh ; 0 pour un Mesh simple, comme en WebGL ;
 //  · NodeMaterial multiplie d'office la couleur par la couleur d'instance (vBatchColor) : MateriauKit l'en empêche,
 //    la teinte étant dosée par uTeinte comme en WebGL (mix(1, couleur d'instance, uTeinte), voir colorNode).
 // ============================================================================
 import * as THREE from 'three/webgpu';
-import {
-  Fn, uv, attribute, texture, textureLoad, reference, uniform, materialReference, materialEmissive, materialRoughness,
+import * as TSL from 'three/tsl';
+const {
+  Fn, uv, texture, textureLoad, uniform, materialEmissive, materialRoughness,
   vec2, vec3, vec4, float, int, ivec2, floor, fract, sin, dot, clamp, mix, smoothstep, step, pow, abs,
-  varying, varyingProperty, instanceIndex, drawIndex, instancedBufferAttribute, diffuseColor, property,
-  positionViewDirection, transformedNormalView,
-} from 'three/tsl';
+  varying, varyingProperty, instanceIndex, drawIndex, instancedBufferAttribute, diffuseColor, property, positionViewDirection,
+} = TSL;
+// noms qui changent entre three r170 et r187 (la page choisit la version, voir ville/apercu.html)
+const normaleVue = TSL.transformedNormalView ?? TSL.normalView;   // normale de rendu (cartes de normales comprises), espace vue
+const couleurLot = TSL.batchColor ? TSL.batchColor.rgb : null;     // r187 : vec4 exporté ; r170 : varying vec3 'vBatchColor'
+const attribut = TSL.attribute;
+const modI = (i, n) => i.sub(i.div(n).mul(n));                     // i mod n entier (modInt n'existe plus en r187)
 
 const kitH = (p) => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453));
 const kitBase = property('vec3', 'kitBase');   // couleur diffuse avant le facteur (1 − métal) : base de la lumière d'appoint
@@ -33,9 +39,9 @@ const graineInstance = Fn((a, b) => {
   if (o?.isBatchedMesh) {   // même lecture que BatchNode (three r170) : identifiant de tracé → indice indirect → matrice
     const ind = o._indirectTexture, mt = o._matricesTexture, wI = ind.image.width, wM = mt.image.width;
     const id = int(builder.getDrawIndex() === null ? instanceIndex : drawIndex).toVar();
-    const k = textureLoad(ind, ivec2(id.modInt(wI), id.div(wI))).x;
-    const j = float(k).mul(4).toInt().add(3).toVar();
-    T = textureLoad(mt, ivec2(j.modInt(wM), j.div(wM))).xyz;
+    const k = textureLoad(ind, ivec2(modI(id, int(wI)), id.div(int(wI)))).x;
+    const j = int(float(k).mul(4)).add(3).toVar();
+    T = textureLoad(mt, ivec2(modI(j, int(wM)), j.div(int(wM)))).xyz;
   } else if (o?.isInstancedMesh) {
     T = instancedBufferAttribute(new THREE.InstancedInterleavedBuffer(o.instanceMatrix.array, 16, 1), 'vec4', 16, 12).xyz;
   }
@@ -43,16 +49,27 @@ const graineInstance = Fn((a, b) => {
 });
 
 // couleur d'instance (setColorAt) disponible pour cet objet, ou null
-const couleurInstance = (o) => (o?.isBatchedMesh && o._colorsTexture) ? varyingProperty('vec3', 'vBatchColor')
-  : o?.instanceColor ? varyingProperty('vec3', 'vInstanceColor') : null;
+const couleurInstance = (o) => (o?.isBatchedMesh && o._colorsTexture) ? (couleurLot ?? varyingProperty('vec3', 'vBatchColor'))
+  : o?.instanceColor ? (TSL.instanceColor ?? varyingProperty('vec3', 'vInstanceColor')) : null;
+
+// un uniforme par réglage { value }, partagé par tous les matériaux, mis à jour une fois par rendu
+const partages = new WeakMap();
+const partage = (o) => {
+  if (!partages.has(o)) partages.set(o, uniform(o.value ?? 0).onRenderUpdate(() => o.value));
+  return partages.get(o);
+};
 
 class MateriauKit extends THREE.MeshStandardNodeMaterial {
   constructor(p) { super(p); this.kitTrans = false; }
   setupDiffuseColor(builder) {
-    // NodeMaterial sans la multiplication automatique par la couleur d'instance (la teinte est dans colorNode)
-    super.setupDiffuseColor({ object: {}, geometry: builder.geometry });
+    // NodeMaterial sans la multiplication automatique par la couleur d'instance (la teinte est dans colorNode) : on masque
+    // le temps de cet appel les couleurs d'instance de l'objet (le vertex shader, déjà construit, garde son varying)
+    const o = builder.object, ct = o._colorsTexture, ic = o.instanceColor;
+    if (ct) o._colorsTexture = null;
+    if (ic) o.instanceColor = null;
+    try { super.setupDiffuseColor(builder); } finally { if (ct) o._colorsTexture = ct; if (ic) o.instanceColor = ic; }
     if (this.kitTrans) {   // verre : plus opaque (reflet) sous un angle rasant (Fresnel de Schlick), après l'alpha test comme en WebGL
-      const fr = pow(float(1).sub(abs(dot(positionViewDirection, transformedNormalView))), 5.0);
+      const fr = pow(float(1).sub(abs(dot(positionViewDirection, normaleVue))), 5.0);
       diffuseColor.a.assign(mix(diffuseColor.a, 0.9, fr));
     }
     kitBase.assign(diffuseColor.rgb);
@@ -77,14 +94,14 @@ export function creerMateriauTSL(nom, def, K) {
   m.kitTrans = trans;
 
   // uniformes : réglages partagés du kit ({ value } lus à chaque objet) et constantes du matériau
-  const r = (o) => reference('value', 'float', o);
+  const r = partage;
   const uNuit = r(K.nuit), uFill = r(K.fill), uSale = r(K.reglages.sale);
   const uNeonJour = r(K.reglages.neonJour), uNeonNuit = r(K.reglages.neonNuit), uFenJour = r(K.reglages.fenJour), uFenNuit = r(K.reglages.fenNuit);
   const uTeinte = uniform(def.teinte ?? 0), uIntens = uniform(def.intensite ?? 1), uAllumees = uniform(def.allumees ?? 0.55);
   const uRangs = uniform(new THREE.Vector2(...(def.rangs || [0, 4])));
   const uUsure = uniform(new THREE.Color(def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6));
-  const vUs = attribute('color', 'vec3'), vUvM = uv();
-  const couleur = materialReference('color', 'color');
+  const vUs = attribut('color', 'vec3'), vUvM = uv();
+  const couleur = uniform(m.color);   // couleur seule (materialColor y ajoute la carte)
 
   if (fen) {
     // fenêtres : une pièce de l'atlas 4 × 4 par baie (colonne au hasard, rangée dans uRangs), allumée ou non
