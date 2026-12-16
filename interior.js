@@ -396,7 +396,7 @@ export function buildInterior(ctx){
   const assembler=()=>city.assembler({ANISO,register:lodRegister});
   function update(t,dt,player,rider){
     if(player)assembler();
-    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);shores.update(t);
+    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);shores.update(t);
     // lifts: dwell at the lobby with doors open, close, climb to the spoke, wait, come back down
     for(const tw of towers){tw.cabs.forEach((c,i)=>{let y,door;
         if(tw.ride&&i===tw.rideCab){y=tw.rideY;door=tw.rideDoor;}

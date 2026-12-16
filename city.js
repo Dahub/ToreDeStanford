@@ -654,7 +654,8 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     // under the bloom of the city, threshold ≈ 1.45) and neons that bleed into the haze
     let reg=null,nuitK=0;const regler=()=>{if(!reg)return;const k=nuitK;reg.fenJour.value=0.025;reg.fenNuit.value=1.5;reg.neonJour.value=0.55;reg.neonNuit.value=5.0;reg.sale.value=1.12-0.22*k;};
     const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,onKit:kit=>{reg=kit.reglages;regler();},...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;}));
-    return {facadeMesh,loadTextures,U,assembler,setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);},
+    let scene=null;
+    return {facadeMesh,loadTextures,U,assembler,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);},
       footprints(){return lampPts.map(p=>({s:p[0],y:p[1],r:0.8,k:0.2}));}};
   }
 }
@@ -666,7 +667,28 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
 // fitted to the real buildings (setbacks, roof levels) and drawn with the modular pieces of
 // modeles/ville/passerelles/passerelles.glb (blender/ville_passerelles.py), repeated along each span; the walker can
 // use them (decks as stepped strips, railings as rows of posts).
-const PAS=250,PAS_LOIN=1000,R_PROCHE=420,R_PASS=520;
+// near versions within R_PROCHE m of the walker (beyond, the far ones; 420 m in wave 2: each near stretch costs its
+// instances in every pass, view, shadow and mirror, measured ≈ 8 ms of main thread more at 420 than at 250)
+const PAS=250,PAS_LOIN=1000,R_PROCHE=250,R_PASS=250;
+// far BatchedMeshes and the stretch of ring each one covers [s0, s1]: drawn only by the cameras of layer 1 (not by the
+// mirror of the canal) and hidden beyond the reach of the haze (majLoin)
+const LOINS=[];
+function suiviLoin(m,s0,s1){m.layers.set(1);LOINS.push({m,s0,s1});}
+// near stretches (buildings and walkways): every one costs its instances in each pass that draws it, so only the
+// stretches within R_REFLET m of the walker are seen by the mirror of the canal (layer 0, the others stay on layer 1,
+// which the walking, flying and shadow cameras see as well), and only those within R_OMBRE m cast shadows. Measured in
+// the street of the Ville: mirror of all the near stretches +14 ms of main thread, their shadows +9 ms; the canal shows
+// the same reflections (those of the buildings close by), the shadow box reaches 230 m.
+const PROCHES=[],R_REFLET=40,R_OMBRE=60;
+function suiviProche(meshes,s,demi){PROCHES.push({meshes,s,demi,l:-1,o:-1,cs:meshes.map(m=>m.castShadow)});}
+// FogExp2 lets less than 0.5 % of a colour through beyond 2.3 / density: a far stretch entirely past that is not drawn.
+// Inside the city by day ≈ 1.8 km, by night ≈ 1.1 km; from the fields or the forest the whole city stays (≈ 5.8 km).
+function majProches(player){
+  for(const x of PROCHES){let d=1e9;if(player)for(const o of[0,C,-C])d=Math.min(d,Math.abs(player.s+o-x.s));const l=d<x.demi+R_REFLET?0:1;
+    if(l!==x.l){x.l=l;for(const m of x.meshes)m.layers.set(l);}
+    const o=d<x.demi+R_OMBRE?1:0;if(o!==x.o){x.o=o;x.meshes.forEach((m,i)=>m.castShadow=!!o&&x.cs[i]);}}}
+function majLoin(player,fog){const D=player&&fog&&fog.density?2.3/fog.density:Infinity;
+  for(const x of LOINS){let v=true;if(D<Infinity){let d=1e9;for(const o of[0,C,-C]){const p=player.s+o;d=Math.min(d,p<x.s0?x.s0-p:p>x.s1?p-x.s1:0);}v=d<D;}x.m.visible=v;}}
 let BUDGET=60000;   // triangles of a near kit building (modules first, then the add-ons up to this cap)
 export const reglerBudget=b=>{BUDGET=b;};
 const P3=(s,y,h,v=new THREE.Vector3())=>{const f=s/FLOOR;return v.set(Math.cos(f)*(FLOOR-h),y,Math.sin(f)*(FLOOR-h));};
@@ -723,9 +745,9 @@ function batcher(geos,poses,nom,shadow){const parMat=new Map(),out=[];
 
 // a far BatchedMesh covering the whole city: its instances are sorted into the stretches of PAS m (by the building they
 // belong to, found by position), and each stretch gets a switch that lod.js drives like a mesh (.visible)
-function fusionLoin(bm,parent,tronconDe,proxies){const M=new THREE.Matrix4(),p=new THREE.Vector3(),par=new Map(),n=bm.instanceCount;
-  for(let id=0;id<n;id++){bm.getMatrixAt(id,M);p.setFromMatrixPosition(M);const r=ringOf(p),ch=tronconDe(r.s,r.y);(par.get(ch)||par.set(ch,[]).get(ch)).push(id);}
-  bm.perObjectFrustumCulled=false;bm.visible=true;parent.add(bm);
+function fusionLoin(bm,parent,tronconDe,proxies){const M=new THREE.Matrix4(),p=new THREE.Vector3(),par=new Map(),n=bm.instanceCount;let s0=1e9,s1=-1e9;
+  for(let id=0;id<n;id++){bm.getMatrixAt(id,M);p.setFromMatrixPosition(M);const r=ringOf(p),ch=tronconDe(r.s,r.y);(par.get(ch)||par.set(ch,[]).get(ch)).push(id);s0=Math.min(s0,r.s);s1=Math.max(s1,r.s);}
+  bm.perObjectFrustumCulled=false;bm.visible=true;parent.add(bm);suiviLoin(bm,s0-40,s1+40);
   for(const [ch,ids] of par){let pr=proxies.get(ch);
     if(!pr){let vis=true;const L=[];pr={L,get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,I] of L)for(const i of I)m.setVisibleAt(i,v);}};proxies.set(ch,pr);}
     pr.L.push([bm,ids]);}}
@@ -763,7 +785,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
     const v=kit.construire(elems(part),{place,troncon:PAS,ombres:true,loin:false,batch:true,budget:BUDGET,empiler:true});
     // a stack whose own s falls past the stretch's end makes the kit open a second stretch: both switch as this one
     groupe.add(v.groupe);const proche=v.troncons.flatMap(t=>t.proche);for(const m of proche)m.perObjectFrustumCulled=false;
-    register((ch+0.5)*PAS,PAS/2,R_PROCHE,proche,proxies.has(ch)?[proxies.get(ch)]:[]);
+    register((ch+0.5)*PAS,PAS/2,R_PROCHE,proche,proxies.has(ch)?[proxies.get(ch)]:[]);suiviProche(proche,(ch+0.5)*PAS,PAS/2);
     v.batiments.forEach((inf,j)=>infos[part[j]]=inf);
     const x=v.stats();st.batiments+=x.batiments;st.instances+=x.instances;st.appels.proche+=x.appels.proche;st.tris.proche+=x.tris.proche;
     onEtape&&onEtape(k,idx.length);await yieldUI();}
@@ -845,18 +867,18 @@ function poserPasserelles({root,liens,geos,D,register,free,addCirc}){
   let appels=0,tris=0;const proxies=new Map(),parMat=new Map();
   for(const [ch,C] of chunks)for(const [n,L] of C.loin)for(const part of geos.get(n)){const key=part.materiau.uuid+':'+Math.floor(ch*PAS/PAS_LOIN);
     if(!parMat.has(key))parMat.set(key,[]);parMat.get(key).push({part,L,ch});}
-  for(const liste of parMat.values()){const mat=liste[0].part.materiau;let nv=0,ni=0,nI=0;const seen=new Map();
+  for(const liste of parMat.values()){const mat=liste[0].part.materiau;let nv=0,ni=0,nI=0;const seen=new Map();let c0=1e9,c1=-1e9;
     for(const {part,L} of liste){if(!seen.has(part)){seen.set(part,-1);nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index?part.geometrie.index.count:0;}nI+=L.length;}
     const bm=new THREE.BatchedMesh(nI,nv,Math.max(ni,1),mat);bm.name=mat.name+':passerelles:loin';bm.sortObjects=false;bm.perObjectFrustumCulled=false;
-    for(const {part,L,ch} of liste){let gid=seen.get(part);if(gid<0){gid=bm.addGeometry(part.geometrie);seen.set(part,gid);}const ids=[];
+    for(const {part,L,ch} of liste){let gid=seen.get(part);if(gid<0){gid=bm.addGeometry(part.geometrie);seen.set(part,gid);}const ids=[];c0=Math.min(c0,ch);c1=Math.max(c1,ch);
       for(const x of L){const id=bm.addInstance(gid);bm.setMatrixAt(id,x.m);bm.setColorAt(id,x.c);ids.push(id);}
       let pr=proxies.get(ch);if(!pr){let vis=true;const P=[];pr={P,get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,I] of P)for(const i of I)m.setVisibleAt(i,v);}};proxies.set(ch,pr);}
       pr.P.push([bm,ids]);}
-    bm.computeBoundingBox();bm.computeBoundingSphere();bm.castShadow=false;bm.receiveShadow=true;root.add(bm);appels++;}
+    bm.computeBoundingBox();bm.computeBoundingSphere();bm.castShadow=false;bm.receiveShadow=true;root.add(bm);suiviLoin(bm,c0*PAS-60,(c1+1)*PAS+60);appels++;}
   for(const [ch,C] of chunks){const proche=batcher(geos,C.proche,'passerelles:proche:'+ch,true);
     for(const m of proche){m.visible=false;m.perObjectFrustumCulled=false;root.add(m);}appels+=proche.length;
     for(const [n,L] of C.proche)tris+=geos.get(n).reduce((a,p)=>a+p.tris,0)*L.length;
-    register((ch+0.5)*PAS,PAS/2,R_PASS,proche,proxies.has(ch)?[proxies.get(ch)]:[]);}
+    register((ch+0.5)*PAS,PAS/2,R_PASS,proche,proxies.has(ch)?[proxies.get(ch)]:[]);suiviProche(proche,(ch+0.5)*PAS,PAS/2);}
   return {segments:nSeg,piliers:nPil,appels,tris};}
 
 // walkable links: each deck and each stair flight is one oriented ramp of the collision world (interior.js addPente:
