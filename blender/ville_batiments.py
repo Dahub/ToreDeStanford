@@ -24,6 +24,12 @@ OUT = os.path.join(ROOT, 'modeles', 'ville', 'batiments')
 CAT = os.path.join(ROOT, 'modeles', 'ville', 'catalogue.json')
 BUDGET = 60000          # triangles d'un bâtiment complet proche (cahier des charges)
 RESERVE_RAJOUTS = 9000  # part laissée aux rajouts (climatiseurs, enseignes…) dans ce budget
+# vague 3 : tours repères (160 à 190 m, cahier des charges § 2) : quelques tours seulement dans toute la ville ; leur budget
+# est relevé jusqu'à BUDGET_REPERE, sur les emprises d'au moins REPERE_MIN m de côté des styles qui déclarent `repere`
+# (nombre d'étages courants visé) ; ces emprises ont aussi un toit de repère (rôle toit_repere : flèche, mât, épi)
+BUDGET_REPERE = 120000
+REPERE_MIN = 24
+H_REPERE = 190.0     # hauteur hors tout d'un repère au plus (flèche comprise) : fixe etages_max_repere
 
 STYLES = {}
 def style(**meta):
@@ -93,7 +99,8 @@ def prises_toit(M, W, D, z, r, n, marge=2.0, exclus=()):
 # ================================================================ STYLES
 # ---------------------------------------------------------------- mégabloc brutaliste
 @style(id='brutal', nom='Mégabloc brutaliste', quartier='ville', etage=3.4, rdc=5.0,
-       emprises=[(24, 16), (32, 20), (40, 24), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (16, 16), (20, 16), (28, 16), (8, 8)],
+       emprises=[(24, 16), (32, 20), (40, 24), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (16, 16), (20, 16), (28, 16), (8, 8),
+                (28, 8), (28, 12), (32, 8), (32, 16), (40, 12), (40, 20)],   # vague 3
        etages=(6, 42), alias=['megabloc'], fenetres='ville_fenetre_logement',
        teintes=['#c8c4bc', '#b8b0a4', '#a8aca8', '#c0b4a0', '#9ca4a8'], enseignes=0.6)
 def brutal(W, D, loin, seed):
@@ -332,8 +339,9 @@ def cabane(M, cx, cy, sx, sy, z, h, r, mat=None):
 
 # ---------------------------------------------------------------- tour corporative vitrée
 @style(id='corpo', nom='Tour corporative vitrée', quartier='ville', etage=4.2, rdc=6.0,
-       emprises=[(20, 20), (24, 20), (28, 24), (12, 8), (16, 8), (16, 12), (20, 12), (20, 16), (24, 12), (28, 16), (32, 24), (8, 8)],
-       etages=(6, 46), fenetres='ville_fenetre_bureau',
+       emprises=[(20, 20), (24, 20), (28, 24), (12, 8), (16, 8), (16, 12), (20, 12), (20, 16), (24, 12), (28, 16), (32, 24), (8, 8),
+                (24, 24), (28, 28), (32, 12), (40, 16), (40, 32), (40, 40)],   # vague 3
+       etages=(6, 46), fenetres='ville_fenetre_bureau', repere=46,
        teintes=['#e8ecef', '#d0d8e0', '#c8ccd0', '#e0d8cc', '#d8d0e0'], enseignes=1.3)
 def corpo(W, D, loin, seed):
     H, HR = 4.2, 6.0; mods = []
@@ -427,11 +435,12 @@ def corpo(W, D, loin, seed):
         prises_toit(M, W, D, 0, r, 3 if W * D >= 300 else 1, marge=2.0, exclus=[(0, 0, max(ew, ed) / 2 + 0.5)])
     M.haut = hc + 0.4
     mods.append(M)
+    if repere(W, D): mods.append(couronne_corpo(W, D, loin, seed, neon))   # vague 3 : toit des tours repères
     return mods
 
 # ---------------------------------------------------------------- tour à capsules
 @style(id='capsules', nom='Tour à capsules', quartier='ville', etage=3.0, rdc=5.0,
-       emprises=[(12, 12), (16, 16), (20, 16), (8, 8), (12, 8), (16, 8), (20, 8), (16, 12), (20, 12), (24, 16)],
+       emprises=[(12, 12), (16, 16), (20, 16), (8, 8), (12, 8), (16, 8), (20, 8), (16, 12), (20, 12), (24, 16), (32, 8)],
        etages=(1, 28), trans_tous=7, fenetres='ville_fenetre_logement',
        teintes=['#e4e0d6', '#d6dcd8', '#e8d8c0', '#c8d0d8', '#d8c8c8', '#c0c8b0'], enseignes=1.0)
 def capsules(W, D, loin, seed):
@@ -497,7 +506,8 @@ def capsules(W, D, loin, seed):
 
 # ---------------------------------------------------------------- immeuble ancien rapiécé
 @style(id='ancien', nom='Immeuble ancien rapiécé', quartier='tous', etage=3.5, rdc=4.5,
-       emprises=[(12, 12), (16, 12), (20, 12), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (16, 16), (20, 16)],
+       emprises=[(12, 12), (16, 12), (20, 12), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (16, 16), (20, 16),
+                (28, 8), (28, 12), (28, 20), (32, 8), (32, 12), (40, 8), (40, 20), (32, 32), (40, 32)],   # vague 3
        etages=(2, 20), fenetres='ville_fenetre_logement',
        teintes=['#d8c8a8', '#c8a888', '#b8b8a8', '#d0b0a0', '#a8b8a8', '#e0d0b8', '#c0a0a8'], enseignes=1.2, couronne=0.55)
 def ancien(W, D, loin, seed):
@@ -618,7 +628,7 @@ def conteneur(M, x0, y0, z0, L, r, loin, cote_ouvert=-1):
         m.box(x - 0.08, y - 0.08, z0 - 0.3, x + 0.08, y + 0.08, z0 + h + 0.02, 'ville_metal_sombre', skip=('bas',))
 
 @style(id='conteneurs', nom='Habitat empilé en conteneurs', quartier='bas', etage=2.9, rdc=4.0,
-       emprises=[(12, 8), (16, 12), (20, 12), (8, 8), (16, 8), (20, 8), (12, 12), (16, 16), (20, 16)],
+       emprises=[(12, 8), (16, 12), (20, 12), (8, 8), (16, 8), (20, 8), (12, 12), (16, 16), (20, 16), (32, 8)],
        etages=(1, 24), fenetres='ville_fenetre_logement',
        teintes=['#ffffff', '#f0e8e0', '#e0e8f0'], enseignes=0.9)
 def conteneurs(W, D, loin, seed):
@@ -679,7 +689,8 @@ def conteneurs(W, D, loin, seed):
 
 # ---------------------------------------------------------------- halle de marché couverte
 @style(id='marche', nom='Halle de marché couverte', quartier='bas', etage=4.5, rdc=5.5,
-       emprises=[(24, 16), (32, 20), (40, 24), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (20, 16)],
+       emprises=[(24, 16), (32, 20), (40, 24), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (20, 16),
+                (24, 24), (28, 8), (32, 8), (40, 12), (40, 20)],   # vague 3
        etages=(0, 5), fenetres='ville_fenetre_divers',
        teintes=['#e0dcd0', '#c8d0c8', '#d8c8b0', '#c0ccd8'], enseignes=1.5)
 def marche(W, D, loin, seed):
@@ -765,7 +776,8 @@ def marche(W, D, loin, seed):
 
 # ---------------------------------------------------------------- atelier industriel
 @style(id='atelier', nom='Atelier industriel', quartier='bas', etage=5.0, rdc=6.0,
-       emprises=[(20, 16), (28, 20), (36, 24), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (16, 16)],
+       emprises=[(20, 16), (28, 20), (36, 24), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (16, 16),
+                (32, 8), (32, 12), (40, 12), (40, 16), (40, 20), (32, 32)],   # vague 3
        etages=(0, 10), fenetres='ville_fenetre_divers',
        teintes=['#d8d4cc', '#c8ccc0', '#c8b8a8', '#b8c4cc'], enseignes=0.7)
 def atelier(W, D, loin, seed):
@@ -854,8 +866,8 @@ def avant_toit(M, W, D, z, saillie, chute, neon, toitm, loin):
             m.tube([c2 + F.n * 0.03, c + F.n * 0.03], 0.04, neon, n=4); m.tube([e2 + F.n * 0.03, e + F.n * 0.03], 0.04, neon, n=4)
 
 @style(id='pagode', nom='Pagode-néon', quartier='tous', etage=4.0, rdc=5.0,
-       emprises=[(12, 12), (16, 16), (20, 20), (8, 8), (12, 8), (16, 8), (20, 8), (16, 12), (20, 12)],
-       etages=(2, 45), fenetres='ville_fenetre_divers',
+       emprises=[(12, 12), (16, 16), (20, 20), (8, 8), (12, 8), (16, 8), (20, 8), (16, 12), (20, 12), (24, 24), (28, 28)],   # vague 3 : 24×24, 28×28
+       etages=(2, 45), fenetres='ville_fenetre_divers', repere=48,
        teintes=['#e8d8c0', '#d8c8b0', '#e0ccc0', '#d0d8c8'], enseignes=1.6)
 def pagode(W, D, loin, seed):
     H, HR = 4.0, 5.0; mods = []
@@ -915,6 +927,7 @@ def pagode(W, D, loin, seed):
         for k in range(3): m.cyl((0, 0, hp + 0.8 + k * 1.2), 0.5 - k * 0.12, 0.12, NEONS_PAGODE[(seed + k) % 5], n=8)
     M.haut = hp + 6
     mods.append(M)
+    if repere(W, D): mods.append(fleche_pagode(W, D, loin, seed, toitm))   # vague 3 : toit des tours repères
     return mods
 
 
@@ -932,7 +945,8 @@ def voiture(m, cx, cy, z, r, axe='x'):
 
 # ---------------------------------------------------------------- parking-silo
 @style(id='silo', nom='Parking-silo', quartier='tous', etage=3.2, rdc=4.0,
-       emprises=[(24, 16), (32, 20), (20, 16), (16, 12), (20, 12), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (28, 16), (40, 24), (8, 8)],
+       emprises=[(24, 16), (32, 20), (20, 16), (16, 12), (20, 12), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (28, 16), (40, 24), (8, 8),
+                (32, 12), (32, 16), (32, 32)],   # vague 3
        etages=(2, 42), fenetres='ville_fenetre_divers', teintes=['#d8d4cc', '#c8c8c0', '#d0c4b0', '#b8c0c8', '#c8bcb8'], enseignes=0.8)
 def silo(W, D, loin, seed):
     """Plateaux ouverts à garde-corps de béton strié et bande de danger, voitures, tubes fluorescents sous les dalles ;
@@ -1054,8 +1068,8 @@ def silo(W, D, loin, seed):
 
 # ---------------------------------------------------------------- tour d'antennes et relais
 @style(id='antennes', nom="Tour d'antennes et relais", quartier='ville', etage=4.0, rdc=5.0,
-       emprises=[(12, 12), (8, 8), (12, 8), (16, 12), (16, 16), (16, 8), (20, 12), (24, 16), (28, 24)],
-       etages=(4, 48), fenetres='ville_fenetre_divers', teintes=['#c8c8c4', '#b8bcc0', '#c8c0b4', '#a8b0b0', '#c0b8b0'], enseignes=0.9, couronne=0.9)
+       emprises=[(12, 12), (8, 8), (12, 8), (16, 12), (16, 16), (16, 8), (20, 12), (24, 16), (28, 24)],   # vague 3 : 28×24 porte le toit de repère
+       etages=(4, 48), fenetres='ville_fenetre_divers', teintes=['#c8c8c4', '#b8bcc0', '#c8c0b4', '#a8b0b0', '#c0b8b0'], enseignes=0.9, couronne=0.9, repere=48)
 def antennes(W, D, loin, seed):
     """Noyau de béton strié (armoires techniques, chemins de câbles) dans une charpente d'acier contreventée en croix,
     plates-formes de caillebotis chargées de relais ; couronne à balises rouges et pylône en treillis au sommet."""
@@ -1160,43 +1174,46 @@ def antennes(W, D, loin, seed):
         M.pts.ancre(F.p(F.L / 2, 0.32, 0.0), F.n)
     m.quad(V3((-Wc / 2, -Dc / 2, H)), V3((Wc / 2, -Dc / 2, H)), V3((Wc / 2, Dc / 2, H)), V3((-Wc / 2, Dc / 2, H)), 'ville_bitume')
     mods.append(M)
-    # ---- sommet : dalle, pylône en treillis effilé, plates-formes, paraboles, balises
-    M = Module('toit', 0.0); r = random.Random(seed + 9); m = M.m
-    toit_plat(M, Wc, Dc, 0, parapet=0.9, loin=loin)
-    charpente(M, 0, 0.32, croix=False)
-    hm = max(14.0, min(40.0, 2.2 * min(W, D)))
-    a0, a1 = min(Wc, Dc) / 2 - 0.4, 0.35
-    ns = max(3, int(hm // 3.2))
-    def coin(k, z):
-        a = a0 + (a1 - a0) * z / hm; sx, sy = [(-1, -1), (1, -1), (1, 1), (-1, 1)][k]
-        return V3((sx * a, sy * a, z))
-    if loin:
-        for k in range(4): m.tube([coin(k, 0), coin(k, hm)], 0.12, 'ville_metal_sombre', n=3)
-    else:
-        for j in range(ns):
-            z0, z1 = hm * j / ns, hm * (j + 1) / ns
-            for k in range(4):
-                m.tube([coin(k, z0), coin(k, z1)], 0.09 * (1 - 0.5 * j / ns) + 0.03, 'ville_metal_sombre', n=4)
-                m.tube([coin(k, z1), coin((k + 1) % 4, z1)], 0.035, 'ville_metal_sombre', n=4)
-                m.tube([coin(k, z0), coin((k + 1) % 4, z1)], 0.03, 'ville_metal_sombre', n=3)
-                m.tube([coin((k + 1) % 4, z0), coin(k, z1)], 0.03, 'ville_metal_sombre', n=3)
-        for zp in (hm * 0.45, hm * 0.75):   # plates-formes et paraboles
-            a = a0 + (a1 - a0) * zp / hm + 0.5
-            m.quad(V3((-a, -a, zp)), V3((a, -a, zp)), V3((a, a, zp)), V3((-a, a, zp)), 'ville_caillebotis', [(-a, -a), (a, -a), (a, a), (-a, a)])
-            m.quad(V3((-a, a, zp - 0.01)), V3((a, a, zp - 0.01)), V3((a, -a, zp - 0.01)), V3((-a, -a, zp - 0.01)), 'ville_caillebotis', [(-a, a), (a, a), (a, -a), (-a, -a)])
-            for k in range(r.randint(2, 4)):
-                ang = r.uniform(0, 2 * math.pi); rr = r.uniform(0.35, 0.6)
-                c = V3((math.cos(ang) * (a - 0.2), math.sin(ang) * (a - 0.2), zp + 0.9))
-                m.cyl(c, rr, 0.35, 'ville_plastique', n=8, axis='x' if abs(math.cos(ang)) > 0.7 else 'y', r2=rr * 0.7)
-        for k in range(3): m.cyl((0, 0, hm + k * 0.1), 0.05, 4.0 - k, 'ville_metal_sombre', n=4, caps=False)
-    for zb in (hm * 0.45, hm * 0.75, hm):   # balises (aussi au loin : silhouette de nuit)
-        a = a0 + (a1 - a0) * zb / hm
-        for k in range(4 if zb < hm else 1):
-            c = coin(k, zb) if zb < hm else V3((0, 0, hm + 3.6))
-            m.box(c.x - 0.14, c.y - 0.14, c.z, c.x + 0.14, c.y + 0.14, c.z + 0.3, 'ville_neon_rouge')
-    if not loin: prises_toit(M, Wc, Dc, 0, r, 1 if Wc * Dc > 60 else 0, marge=0.8, exclus=[(0, 0, a0 + 0.5)])
-    M.haut = hm + 4.0
-    mods.append(M)
+    # ---- sommet : dalle, pylône en treillis effilé, plates-formes, paraboles, balises (vague 3 : paramétré par la hauteur
+    #      du pylône ; les tours repères ont un toit_repere à pylône de 48 m)
+    def sommet(role, hm):
+        M = Module(role, 0.0); r = random.Random(seed + 9); m = M.m
+        toit_plat(M, Wc, Dc, 0, parapet=0.9, loin=loin)
+        charpente(M, 0, 0.32, croix=False)
+        a0, a1 = min(Wc, Dc) / 2 - 0.4, 0.35
+        ns = max(3, int(hm // 3.2))
+        def coin(k, z):
+            a = a0 + (a1 - a0) * z / hm; sx, sy = [(-1, -1), (1, -1), (1, 1), (-1, 1)][k]
+            return V3((sx * a, sy * a, z))
+        if loin:
+            for k in range(4): m.tube([coin(k, 0), coin(k, hm)], 0.12, 'ville_metal_sombre', n=3)
+        else:
+            for j in range(ns):
+                z0, z1 = hm * j / ns, hm * (j + 1) / ns
+                for k in range(4):
+                    m.tube([coin(k, z0), coin(k, z1)], 0.09 * (1 - 0.5 * j / ns) + 0.03, 'ville_metal_sombre', n=4)
+                    m.tube([coin(k, z1), coin((k + 1) % 4, z1)], 0.035, 'ville_metal_sombre', n=4)
+                    m.tube([coin(k, z0), coin((k + 1) % 4, z1)], 0.03, 'ville_metal_sombre', n=3)
+                    m.tube([coin((k + 1) % 4, z0), coin(k, z1)], 0.03, 'ville_metal_sombre', n=3)
+            for zp in (hm * 0.45, hm * 0.75):   # plates-formes et paraboles
+                a = a0 + (a1 - a0) * zp / hm + 0.5
+                m.quad(V3((-a, -a, zp)), V3((a, -a, zp)), V3((a, a, zp)), V3((-a, a, zp)), 'ville_caillebotis', [(-a, -a), (a, -a), (a, a), (-a, a)])
+                m.quad(V3((-a, a, zp - 0.01)), V3((a, a, zp - 0.01)), V3((a, -a, zp - 0.01)), V3((-a, -a, zp - 0.01)), 'ville_caillebotis', [(-a, a), (a, a), (a, -a), (-a, -a)])
+                for k in range(r.randint(2, 4)):
+                    ang = r.uniform(0, 2 * math.pi); rr = r.uniform(0.35, 0.6)
+                    c = V3((math.cos(ang) * (a - 0.2), math.sin(ang) * (a - 0.2), zp + 0.9))
+                    m.cyl(c, rr, 0.35, 'ville_plastique', n=8, axis='x' if abs(math.cos(ang)) > 0.7 else 'y', r2=rr * 0.7)
+            for k in range(3): m.cyl((0, 0, hm + k * 0.1), 0.05, 4.0 - k, 'ville_metal_sombre', n=4, caps=False)
+        for zb in (hm * 0.45, hm * 0.75, hm):   # balises (aussi au loin : silhouette de nuit)
+            a = a0 + (a1 - a0) * zb / hm
+            for k in range(4 if zb < hm else 1):
+                c = coin(k, zb) if zb < hm else V3((0, 0, hm + 3.6))
+                m.box(c.x - 0.14, c.y - 0.14, c.z, c.x + 0.14, c.y + 0.14, c.z + 0.3, 'ville_neon_rouge')
+        if not loin: prises_toit(M, Wc, Dc, 0, r, 1 if Wc * Dc > 60 else 0, marge=0.8, exclus=[(0, 0, a0 + 0.5)])
+        M.haut = hm + 4.0
+        mods.append(M)
+    sommet('toit', max(14.0, min(40.0, 2.2 * min(W, D))))
+    if repere(W, D): sommet('toit_repere', 48.0)
     return mods
 
 # ---------------------------------------------------------------- hôtel-capsule
@@ -1329,7 +1346,7 @@ def galerie(W, D, loin, seed):
         F0 = facades(W, D)[0]; mq = min(5.0, F0.L / 2 - 1)
         a, b2 = F0.p(F0.L / 2 - mq, 4.4, 0), F0.p(F0.L / 2 + mq, 4.4, 0)
         c, e2 = F0.p(F0.L / 2 + mq, 3.7, 3.5), F0.p(F0.L / 2 - mq, 3.7, 3.5)
-        m.quad(e2, c, b2, a, 'ville_vitre'); m.quad(a, b2, c, e2, 'ville_vitre')
+        m.quad(e2, c, b2, a, 'ville_vitre_claire')   # vague 3 : verre transparent (double face côté page)
         for k in range(5):
             u = F0.L / 2 - mq + k * mq / 2
             m.tube([F0.p(u, 4.4, 0), F0.p(u, 3.7, 3.5)], 0.07, 'ville_metal_sombre', n=4)
@@ -1372,8 +1389,16 @@ def galerie(W, D, loin, seed):
     toit_plat(M, W, D, 0, parapet=1.2, mat_par='ville_metal_sombre', loin=loin)
     rc = min(W, D) * 0.28
     m.cyl((-W * 0.12, 0, 0), rc, 1.2, 'ville_metal_sombre', n=16 if not loin else 8, caps=False)
+    prof = ((rc, 1.2), (rc * 0.82, 2.4), (rc * 0.5, 3.3), (0.05, 3.8))
     for k, (z0, ra, rb) in enumerate(((1.2, rc, rc * 0.82), (2.4, rc * 0.82, rc * 0.5), (3.3, rc * 0.5, 0.05))):
-        m.cyl((-W * 0.12, 0, z0), ra, (1.2, 0.9, 0.5)[k], 'ville_vitre', n=16 if not loin else 8, caps=False, r2=rb)
+        m.cyl((-W * 0.12, 0, z0), ra, (1.2, 0.9, 0.5)[k], 'ville_vitre_claire', n=16 if not loin else 8, caps=False, r2=rb)   # vague 3 : transparente
+    # vague 3 : puits de lumière sous la coupole (plafond lumineux de l'atrium), visible à travers le verre ; nervures
+    m.cyl((-W * 0.12, 0, 0.03), rc * 0.96, 0.02, 'ville_carrelage', n=16 if not loin else 8)
+    m.cyl((-W * 0.12, 0, 0.05), rc * 0.45, 0.02, 'ville_neon_panneau', n=16 if not loin else 8)
+    if not loin:
+        for k in range(8):
+            a = 2 * math.pi * k / 8
+            m.tube([(-W * 0.12 + math.cos(a) * (rr + 0.04), math.sin(a) * (rr + 0.04), zz) for rr, zz in prof], 0.06, 'ville_metal_sombre', n=4)
     m.cyl((-W * 0.12, 0, 1.2), rc + 0.05, 0.08, n2, n=16 if not loin else 8, caps=False)
     if not loin:
         F0 = facades(W, D)[0]
@@ -1389,6 +1414,79 @@ def _fbox(F, u0, u1, z0, z1, d0, d1):
     ps = [F.p(u, z, d) for u in (u0, u1) for z in (z0, z1) for d in (d0, d1)]
     return (min(p.x for p in ps), min(p.y for p in ps), min(p.z for p in ps), max(p.x for p in ps), max(p.y for p in ps), max(p.z for p in ps))
 
+# ================================================================ vague 3 : toits des tours repères (rôle toit_repere)
+def repere(W, D): return min(W, D) >= REPERE_MIN
+
+def couronne_corpo(W, D, loin, seed, neon):
+    """Couronne de tour repère : écran de verre de 7 m, lanterne vitrée de 12 m en retrait, flèche de 18 m à anneaux de néon."""
+    M = Module('toit_repere', 0.0); r = random.Random(seed + 8); m = M.m
+    m.quad(V3((-W / 2, -D / 2, 0)), V3((W / 2, -D / 2, 0)), V3((W / 2, D / 2, 0)), V3((-W / 2, D / 2, 0)), 'ville_bitume')
+    hc = 7.0
+    for F in facades(W, D):   # écran de verre ajouré (comme le toit courant, plus haut), emplacements d'enseignes géantes
+        n = max(1, int(round(F.L / 2.5)))
+        for i in range(n):
+            a0, a1 = i * F.L / n + 0.1, (i + 1) * F.L / n - 0.1
+            m.quad(F.p(a0, 0, 0), F.p(a1, 0, 0), F.p(a1, hc, 0), F.p(a0, hc, 0), 'ville_vitre')
+            m.quad(F.p(a1, 0, -0.02), F.p(a0, 0, -0.02), F.p(a0, hc, -0.02), F.p(a1, hc, -0.02), 'ville_vitre')
+            if not loin: boite_facade(m, F, a0 - 0.2, a0, 0, hc + 0.3, -0.2, 0.2, 'ville_metal_sombre', skip=('bas',))
+        ligne(m, F.p(0, hc + 0.3, 0.1), F.p(F.L, hc + 0.3, 0.1), 0.3 if not loin else 0.4, neon)
+        if not loin: M.pts.prise('enseigne_g', F.p(F.L / 2, 0.3, 0.25), F.n, l=F.L * 0.8, h=hc - 0.6)
+    lw, ld, hl, et = W * 0.5, D * 0.5, 12.6, 4.2
+    for F in facades(lw, ld):   # lanterne : trois niveaux de bureaux vitrés, arêtes de néon
+        n = max(1, int(round(F.L / 2.2)))
+        for k in range(3):
+            z0 = k * et
+            m.quad(F.p(0, z0, 0), F.p(F.L, z0, 0), F.p(F.L, z0 + 0.9, 0), F.p(0, z0 + 0.9, 0), 'ville_vitre')
+            for i in range(n if not loin else 1):
+                b = F.L / (n if not loin else 1)
+                vitre(m, F, i * b, (i + 1) * b, z0 + 0.9, z0 + et, -0.03, 'ville_fenetre_bureau', M.fen)
+        ligne(m, F.p(0, 0, 0.15), F.p(0, hl, 0.15), 0.3 if not loin else 0.4, neon)
+        ligne(m, F.p(0, hl + 0.3, 0.3), F.p(F.L, hl + 0.3, 0.3), 0.6, neon)   # bandeau lumineux au sommet de la lanterne
+    m.box(-lw / 2, -ld / 2, hl, lw / 2, ld / 2, hl + 0.6, 'ville_metal_sombre', skip=('bas',))
+    zf, hf, rf = hl + 0.6, 18.0, min(lw, ld) * 0.12
+    m.cyl((0, 0, zf), rf * 1.6, 2.4, 'ville_metal_sombre', n=8, r2=rf)
+    m.cyl((0, 0, zf + 2.4), rf, hf, 'ville_metal_sombre', n=8 if not loin else 6, caps=False, r2=0.12)
+    for k in range(5 if not loin else 3):   # anneaux de néon le long de la flèche
+        zk = 3.5 + k * (hf - 4) / (5 if not loin else 3); rk = rf + (0.12 - rf) * zk / hf + 0.12
+        m.cyl((0, 0, zf + 2.4 + zk), rk + 0.1, 0.6, neon, n=8 if not loin else 6)
+    m.box(-0.2, -0.2, zf + 2.4 + hf, 0.2, 0.2, zf + 2.4 + hf + 0.5, 'ville_neon_rouge')   # balises
+    for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+        m.box(sx * lw / 2 - 0.15, sy * ld / 2 - 0.15, hl + 0.6, sx * lw / 2 + 0.15, sy * ld / 2 + 0.15, hl + 0.9, 'ville_neon_rouge')
+    if not loin: prises_toit(M, W, D, 0, r, 4, marge=2.0, exclus=[(0, 0, max(lw, ld) / 2 + 1.2)])
+    M.haut = zf + 2.4 + hf + 0.5
+    return M
+
+def fleche_pagode(W, D, loin, seed, toitm):
+    """Toit de pagode repère : deux étages en retrait à avant-toits néon, pavillon, épi (sōrin) de 14 m à neuf anneaux."""
+    M = Module('toit_repere', 0.0); m = M.m
+    Wi, Di = W - 2.0, D - 2.0; z = 0.0; h = 3.6
+    for k, f in enumerate((0.7, 0.48)):
+        w, d = Wi * f, Di * f
+        neon = NEONS_PAGODE[(seed + k + 2) % 5]
+        for F in facades(w, d):
+            n = max(1, int(round(F.L / 2.6))); b = F.L / n
+            m.quad(F.p(0, z, 0), F.p(F.L, z, 0), F.p(F.L, z + h, 0), F.p(0, z + h, 0), 'ville_enduit')
+            for i in range(n):
+                vitre(m, F, i * b + 0.45, (i + 1) * b - 0.45, z + 0.9, z + 2.8, 0.03, 'ville_fenetre_divers', M.fen)
+            if not loin:
+                boite_facade(m, F, -0.2, 0.2, z, z + h, -0.2, 0.2, 'ville_bois_laque', skip=('bas', 'haut'))
+                M.pts.prise('enseigne_v', F.p(0.5, z + 0.4, 0.6), F.n, h=3.2)
+        dalle(m, w, d, z + h - 0.3, z + h, 'ville_bois_laque', debord=0.2)
+        avant_toit(M, w + 0.4, d + 0.4, z + h - 0.3, 1.3, 0.7, neon, toitm, loin)
+        z += h
+    w, d = Wi * 0.48 / 2 + 0.6, Di * 0.48 / 2 + 0.6; hp = min(w, d) * 1.1
+    apex = V3((0, 0, z + hp)); base = [V3((-w, -d, z)), V3((w, -d, z)), V3((w, d, z)), V3((-w, d, z))]
+    for i in range(4): m.face([base[i], base[(i + 1) % 4], apex], toitm)
+    m.face(list(reversed(base)), 'ville_bois_laque')
+    zs, hs = z + hp - 0.6, 14.0
+    m.cyl((0, 0, zs), 0.3, hs, 'ville_metal_peint', n=6, r2=0.08)
+    na = 9 if not loin else 5
+    for k in range(na):
+        m.cyl((0, 0, zs + 1.6 + k * 9.0 / na), 1.15 - k * 0.07 * 9 / na, 0.16, NEONS_PAGODE[(seed + k) % 5], n=10 if not loin else 6)
+    m.cyl((0, 0, zs + hs), 0.45, 0.9, 'ville_neon_ambre', n=8 if not loin else 5, r2=0.1)
+    M.haut = zs + hs + 0.9
+    return M
+
 # ================================================================ génération
 def generer(sid):
     meta, fn = STYLES[sid]
@@ -1396,6 +1494,7 @@ def generer(sid):
     objs, near, far, ctx, pied = [], [], [], [], []
     entry = dict(meta); entry.pop('emprises'); entry['fichier'] = f'batiments/{sid}.glb'; entry['emprises'] = []
     entry['etages_min'], entry['etages_max'] = meta['etages']; entry.pop('etages')
+    if 'repere' in entry: entry['repere'] = dict(etages=meta['repere'], cote_min=REPERE_MIN, hauteur_max=H_REPERE)   # vague 3
     gx = 0.0
     for (W, D) in meta['emprises']:
         base = f'{sid}_{W}x{D}'
@@ -1422,12 +1521,12 @@ def generer(sid):
                 e['tris'][M.m.name] = M.m.tris()
             # mise en place pour la cuisson : modules espacés, avec étages voisins comme occultants
             y0 = 0 if not loin else 3000
-            for k, role in enumerate(['rdc', 'etage', 'trans', 'toit']):
+            for k, role in enumerate(['rdc', 'etage', 'trans', 'toit', 'toit_repere']):
                 for j, (M, o) in enumerate(built.get(role, [])):
                     o.location = (gx, y0 + (k * 3 + j) * (D + 30), 0)
                     et = built['etage'][0][1]
-                    below = {'rdc': None, 'etage': et, 'trans': et, 'toit': et}[role]
-                    above = {'rdc': et, 'etage': et, 'trans': et, 'toit': None}[role]
+                    below = {'rdc': None, 'etage': et, 'trans': et, 'toit': et, 'toit_repere': et}[role]
+                    above = {'rdc': et, 'etage': et, 'trans': et, 'toit': None, 'toit_repere': None}[role]
                     hb = built['etage'][0][0].h
                     for (other, dz) in ((below, -hb), (above, M.h)):
                         if other is None: continue
@@ -1437,6 +1536,17 @@ def generer(sid):
         et = max(e['tris'][x['nom']] for x in e['modules']['etage'])
         fixe = sum(max(e['tris'][x['nom']] for x in e['modules'][r]) for r in ('rdc', 'trans', 'toit') if e['modules'].get(r))
         e['etages_max'] = int(min(meta['etages'][1], (BUDGET - RESERVE_RAJOUTS - fixe) // max(et, 1)))
+        if meta.get('repere') and repere(W, D):   # vague 3 : tour repère (budget relevé, toit_repere)
+            fixe_r = sum(max(e['tris'][x['nom']] for x in e['modules'][r]) for r in ('rdc', 'trans', 'toit_repere') if e['modules'].get(r))
+            # étages pour H_REPERE hors tout : rez-de-chaussée, toit de repère (flèche), étage de retrait (il remplace un
+            # étage courant dans kit.js) et surélévation éventuelle (`couronne`) compris
+            hm = lambda r, k='h': max((x[k] for x in e['modules'].get(r, [])), default=0.0)
+            h_et, h_tr = meta['etage'], hm('trans')
+            libre = H_REPERE - hm('rdc') - hm('toit_repere', 'haut') - max(0.0, h_tr - h_et) - (h_tr if meta.get('couronne') else 0.0)
+            n_rep = int(min(meta['repere'], libre // h_et))
+            besoin = fixe_r + n_rep * et + RESERVE_RAJOUTS
+            e['budget_repere'] = int(min(BUDGET_REPERE, max(BUDGET, math.ceil(besoin / 1000) * 1000)))
+            e['etages_max_repere'] = int(min(n_rep, (e['budget_repere'] - RESERVE_RAJOUTS - fixe_r) // max(et, 1)))
         entry['emprises'].append(e)
         gx += W + 40
     tb = VC.cuire_sommets(objs, ctx, pied)
@@ -1462,5 +1572,10 @@ if __name__ == '__main__':
     cat['repere'] = 'repère local de mtx() (interior.js) = glTF : x le long de l\'anneau (+s à rot = 0), y vers le haut, z = −y station à rot = 0 ; rot tourne x vers (cos rot, sin rot) dans (s, y) ; ancres : n = normale sortante'
     cat['facade_principale'] = 'façade +z locale (marquises, escaliers de secours, portes principales) : elle regarde −y station à rot = 0, +y à rot = π, −s à rot = π/2, +s à rot = −π/2'
     cat['budget_triangles'] = BUDGET
+    cat['budget_triangles_repere'] = BUDGET_REPERE   # vague 3
+    cat['reperes'] = ('vague 3 : tours repères de 160 à 190 m (corpo, pagode, antennes), quelques-unes dans toute la ville. '
+                      'Les emprises d\'au moins %d m de côté de ces styles portent budget_repere (triangles, au plus budget_triangles_repere) '
+                      'et etages_max_repere (calculé pour %d m hors tout au plus, flèche comprise), et un module toit_repere (flèche, épi ou pylône : voir sa hauteur haut). '
+                      'ville/kit.js les prend pour un élément repere: true. Hors repères, le budget reste budget_triangles.' % (REPERE_MIN, H_REPERE))
     with open(CAT, 'w', encoding='utf-8') as f: json.dump(cat, f, ensure_ascii=False, separators=(',', ':'))   # compact : le catalogue est chargé par la page
     log('catalogue :', CAT, T)

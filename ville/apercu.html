@@ -28,7 +28,8 @@
   <div class="ligne"><label for="nuit">Nuit</label><input id="nuit" type="range" min="0" max="1" step="0.01" value="0"></div>
   <div class="ligne"><span>Vue</span>
     <button data-vue="rue">Rue</button><button data-vue="detail">À 10 m</button><button data-vue="survol">Survol</button><button data-vue="loin">De loin</button>
-    <button data-vue="ruelle">Ruelle 8 m</button><button data-vue="nouveaux">Nouveaux styles</button><button data-vue="nouveauxHaut">Nouveaux, de haut</button><button data-vue="empilement">Empilements</button></div>
+    <button data-vue="ruelle">Ruelle 8 m</button><button data-vue="nouveaux">Nouveaux styles</button><button data-vue="nouveauxHaut">Nouveaux, de haut</button><button data-vue="empilement">Empilements</button>
+    <button data-vue="grandes">Grandes parcelles</button><button data-vue="longues">Longues parcelles</button><button data-vue="reperes">Repères</button><button data-vue="reperesPied">Repères, du pied</button><button data-vue="verriere">Verrière</button></div>
   <div class="ligne"><span>Détail</span>
     <button data-lod="auto">Auto</button><button data-lod="proche">Proche</button><button data-lod="loin">Lointain</button></div>
   <div class="ligne"><label><input id="ancres" type="checkbox"> Ancres des passerelles</label></div>
@@ -81,8 +82,8 @@ scene.fog = new THREE.Fog(0x9aa7b2, 300, 2400);
 // ---- sol : chaussée et trottoirs (matériau simple, hors kit)
 const tl = new THREE.TextureLoader();
 const solTex = tl.load('../modeles/ville/materiaux/bitume_c.webp'); solTex.wrapS = solTex.wrapT = THREE.RepeatWrapping; solTex.repeat.set(400, 400); solTex.colorSpace = THREE.SRGBColorSpace; solTex.anisotropy = 8;
-const sol = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: solTex, roughness: 0.92, color: 0x9a9a98 }));
-sol.position.set(300, 0, 0); sol.receiveShadow = true; scene.add(sol);
+const sol = new THREE.Mesh(new THREE.PlaneGeometry(3400, 1600).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: solTex, roughness: 0.92, color: 0x9a9a98 }));
+sol.position.set(800, 0, 0); solTex.repeat.set(850, 400); sol.receiveShadow = true; scene.add(sol);
 
 const etat = { nuit: Number(Q.get('nuit') ?? 0), lod: Q.get('lod') || 'auto', vue: Q.get('vue') || 'rue' };
 const chargement = document.getElementById('chargement');
@@ -136,6 +137,19 @@ rangeeListe(43, -1, 560, [['silo', [24, 16], 8, 'Ville'], ['hotel', [12, 8], 10,
   ['silo', [16, 8], 4, 'Ville'], ['hotel', [16, 12], 12, 'Ville'], ['galerie', [24, 16], 2, 'Ville'], ['antennes', [24, 16], 30, 'Ville'], ['silo', [20, 12], 12, 'Ville']]);
 rangeeListe(57, 1, 566, [['galerie', [40, 24], 4, 'Ville'], ['antennes', [8, 8], 10, 'Ville'], ['hotel', [8, 8], 7, 'Ville'], ['silo', [32, 20], 6, 'Ville'],
   ['hotel', [20, 8], 9, 'Ville'], ['antennes', [16, 12], 22, 'Ville'], ['galerie', [20, 12], 2, 'Ville'], ['silo', [12, 8], 9, 'Ville']]);
+// ---- vague 3 : grandes et longues parcelles (emprises ajoutées pour couvrir le plan), verrière transparente
+rangeeListe(10, 1, 900, [['corpo', [40, 32], 22, 'Ville'], ['ancien', [28, 20], 6, 'Ville'], ['marche', [24, 24], 2, 'Bas-Quartiers'], ['atelier', [40, 16], 4, 'Bas-Quartiers'],
+  ['galerie', [40, 24], 2, 'Ville'], ['ancien', [40, 32], 7, 'Ville'], ['silo', [32, 32], 9, 'Ville'], ['corpo', [28, 28], 30, 'Ville']]);
+rangeeListe(-10, -1, 902, [['brutal', [40, 12], 14, 'Ville'], ['marche', [40, 12], 2, 'Bas-Quartiers'], ['atelier', [32, 32], 3, 'Bas-Quartiers'], ['brutal', [40, 20], 18, 'Ville'],
+  ['ancien', [32, 32], 6, 'Ville'], ['corpo', [40, 16], 16, 'Ville'], ['pagode', [24, 24], 9, 'Ville'], ['atelier', [40, 20], 4, 'Bas-Quartiers']]);
+rangeeListe(4, 1, 1240, [['ancien', [32, 8], 5, 'Bas-Quartiers'], ['capsules', [32, 8], 7, 'Bas-Quartiers'], ['conteneurs', [32, 8], 4, 'Bas-Quartiers'], ['marche', [32, 8], 2, 'Bas-Quartiers'],
+  ['ancien', [40, 8], 4, 'Bas-Quartiers'], ['brutal', [32, 8], 10, 'Bas-Quartiers'], ['atelier', [32, 8], 3, 'Bas-Quartiers']]);
+rangeeListe(-4, -1, 1242, [['ancien', [32, 12], 5, 'Bas-Quartiers'], ['brutal', [28, 8], 9, 'Bas-Quartiers'], ['silo', [32, 12], 6, 'Bas-Quartiers'], ['ancien', [28, 12], 4, 'Bas-Quartiers'],
+  ['atelier', [40, 12], 3, 'Bas-Quartiers'], ['marche', [28, 8], 2, 'Bas-Quartiers'], ['corpo', [32, 12], 12, 'Bas-Quartiers'], ['brutal', [32, 16], 12, 'Bas-Quartiers']]);
+// ---- vague 3 : tours repères (repere: true → budget et toit de repère du catalogue), de 160 à 190 m hors tout
+const iRep = bats.length;
+for (const [s, y, style, emprise, etages] of [[1560, 30, 'corpo', [40, 40], 99], [1640, -30, 'pagode', [28, 28], 99], [1700, 40, 'antennes', [28, 24], 99], [1500, -40, 'corpo', [40, 32], 30]])   // 99 : plafonné par etages_max_repere (190 m hors tout)
+  bats.push({ s, y, rot: 0, style, emprise, etages, graine: s * 7 + 3, quartier: 'Ville', repere: true });
 const t0 = performance.now();
 v = kit.construire(bats, { troncon: 120, empiler: true });
 const tAssemble = performance.now() - t0;
@@ -158,6 +172,11 @@ const VUES = {
   nouveaux: [[566, 1.8, -50], [620, 14, -50]],
   nouveauxHaut: [[540, 70, -110], [660, 20, -50]],
   empilement: [[788, 3, 12], [802, 12, -10]],
+  grandes: [[930, 110, -150], [1060, 10, 0]],
+  longues: [[1236, 1.7, 0], [1300, 8, 0]],
+  reperes: [[1510, 70, -250], [1615, 115, 0]],
+  reperesPied: [[1600, 1.7, -75], [1600, 120, -10]],
+  verriere: [[1066, 28, -6], [1051, 16, -22]],
 };
 function vue(nom) {
   etat.vue = nom; const [p, t] = VUES[nom]; cam.position.set(...p); controls.target.set(...t); controls.update(); boutons();
@@ -208,7 +227,7 @@ function majStats() {
     `fps         ${fps}`;
 }
 const regarder = (p, t) => { cam.position.set(...p); controls.target.set(...t); controls.update(); etat.vue = 'libre'; boutons(); };   // vues libres (captures)
-window.apercu = { kit, v, bats, setNuit, vue, voir, regarder, lod, renderer, scene, cam, controls, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
+window.apercu = { kit, v, bats, iRep, setNuit, vue, voir, regarder, lod, renderer, scene, cam, controls, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
 
 renderer.info.autoReset = false;
 renderer.setAnimationLoop(() => {
