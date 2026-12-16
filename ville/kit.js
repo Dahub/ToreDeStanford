@@ -25,6 +25,9 @@
 //  kit.reglages            → { neonJour, neonNuit, fenJour, fenNuit, sale } : uniformes de réglage (value)
 //  kit.catalogue, kit.materiaux (Map nom → THREE.Material), kit.geometries (Map nom → [{ geometrie, materiau }])
 //  kit.styles()            → [id…] ; kit.style(id) → entrée du catalogue (id ou alias, par ex. 'megabloc' → brutal)
+//  Pilote WebGPU : chargerKit({ renderer }) avec un WebGPURenderer (déjà initialisé : await renderer.init()) crée les
+//  matériaux en TSL (ville/kit-tsl.js, même rendu, mêmes réglages) au lieu des onBeforeCompile ; la page doit alors
+//  faire pointer 'three' sur build/three.webgpu.js (voir ville/apercu.html). Rien ne change en WebGLRenderer.
 //
 //  Ajouts de la vague 2 (rien de l'existant ne change) :
 //  · el.style est cherché par id puis par alias du catalogue (`alias: ['megabloc']`) ;
@@ -182,7 +185,10 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
   const url = (p) => new URL(p, base).href;
   const json = async (p) => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`kit : ${p} (${r.status})`); return r.json(); };
   const [catalogue, mats] = await Promise.all([json('catalogue.json'), json('materiaux/materiaux.json')]);
-  const aniso = renderer ? Math.min(anisotropie, renderer.capabilities.getMaxAnisotropy()) : anisotropie;
+  // WebGPURenderer (pilote WebGPU) : getMaxAnisotropy() sur le renderer (après await renderer.init()), et matériaux en TSL
+  const maxAniso = renderer?.capabilities?.getMaxAnisotropy?.() ?? renderer?.getMaxAnisotropy?.();
+  const aniso = maxAniso ? Math.min(anisotropie, maxAniso) : anisotropie;
+  const creer = renderer?.isWebGPURenderer ? (await import('./kit-tsl.js')).creerMateriauTSL : creerMateriau;
   const tl = new THREE.TextureLoader();
   const sources = new Map(), copiesDe = new Map();
   function texture(nom, srgb, echelle) {
@@ -202,7 +208,7 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
   const K = { nuit, fill, reglages, texture, coulures: null };
   K.coulures = texture('coulures', false, 1);
   const materiaux = new Map();
-  for (const [nom, def] of Object.entries(mats.materiaux)) materiaux.set(nom, creerMateriau(nom, def, K));
+  for (const [nom, def] of Object.entries(mats.materiaux)) materiaux.set(nom, creer(nom, def, K));
   const repli = materiaux.get('ville_beton_sale');
 
   // modèles

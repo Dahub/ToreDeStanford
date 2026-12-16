@@ -35,22 +35,33 @@
   <div class="ligne"><label><input id="ancres" type="checkbox"> Ancres des passerelles</label></div>
   <div id="stats"></div>
 </div>
-<script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+<script>
+// Rendu choisi par ?rendu= (pilote WebGPU) : la carte d'imports en dépend, elle est donc écrite avant tout module.
+//   webgpu (défaut) : WebGPURenderer, matériaux TSL (ville/kit-tsl.js), PostProcessing ; repli WebGL2 automatique sans WebGPU
+//   webgl2          : le même WebGPURenderer forcé sur son moteur WebGL2 (forceWebGL)
+//   webgl           : l'ancien WebGLRenderer, onBeforeCompile et EffectComposer (pour comparer)
+// 'three' pointe sur build/three.webgpu.js en WebGPU : une seule copie de three pour la page, le kit et les addons.
+(() => {
+  const V = 'https://cdn.jsdelivr.net/npm/three@0.170.0/', gpu = new URLSearchParams(location.search).get('rendu') !== 'webgl';
+  const s = document.createElement('script'); s.type = 'importmap';
+  s.textContent = JSON.stringify({ imports: { three: V + (gpu ? 'build/three.webgpu.js' : 'build/three.module.js'),
+    'three/webgpu': V + 'build/three.webgpu.js', 'three/tsl': V + 'build/three.webgpu.js', 'three/addons/': V + 'examples/jsm/' } });
+  document.currentScript.after(s);
+})();
 </script>
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { chargerKit, hasard } from './kit.js';
 
 const Q = new URLSearchParams(location.search);
+const RENDU = Q.get('rendu') === 'webgl' ? 'webgl' : Q.get('rendu') === 'webgl2' ? 'webgl2' : 'webgpu', GPU = RENDU !== 'webgl';
 // ---- rendu : mêmes réglages que l'intérieur de l'anneau dans index.html (tonalité neutre, exposition 0,74, bloom)
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const renderer = GPU ? new THREE.WebGPURenderer({ antialias: true, powerPreference: 'high-performance', forceWebGL: RENDU === 'webgl2' })
+  : new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+if (GPU) await renderer.init();   // avant PMREM et chargerKit (anisotropie, matériaux TSL)
+const moteur = !GPU ? 'WebGLRenderer' : renderer.backend.isWebGPUBackend ? 'WebGPURenderer (WebGPU)' : 'WebGPURenderer (repli WebGL2)';
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 0.74;
@@ -62,12 +73,29 @@ scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
 const cam = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.3, 6000);
 const controls = new OrbitControls(cam, renderer.domElement); controls.enableDamping = true;
 
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, cam));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.55, 2.6);
-{ const m = bloom.materialHighPassFilter, k = 'vec4 texel = texture2D( tDiffuse, vUv );';
-  if (m.fragmentShader.includes(k)) { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
-composer.addPass(bloom); composer.addPass(new OutputPass());
+// post-traitement : bloom (seuil écrêté à 6 avant le filtre passe-haut), puis tonalité et sRGB
+// post.render(), post.setSize(w, h), post.bloom(seuil, force)
+let post;
+if (GPU) {   // PostProcessing de WebGPU : passe de scène, BloomNode (portage d'UnrealBloomPass), tonalité du renderer en sortie
+  const { pass, vec3 } = await import('three/tsl');
+  const { bloom } = await import('three/addons/tsl/display/BloomNode.js');
+  const pp = new THREE.PostProcessing(renderer), scenePass = pass(scene, cam), couleur = scenePass.getTextureNode('output');
+  const bl = bloom(couleur.rgb.min(vec3(6.0)), 0.55, 0.55, 2.6);
+  pp.outputNode = couleur.add(bl);
+  post = { render: () => pp.render(), setSize: () => {}, bloom: (seuil, force) => { bl.threshold.value = seuil; bl.strength.value = force; } };
+} else {
+  const { EffectComposer } = await import('three/addons/postprocessing/EffectComposer.js');
+  const { RenderPass } = await import('three/addons/postprocessing/RenderPass.js');
+  const { UnrealBloomPass } = await import('three/addons/postprocessing/UnrealBloomPass.js');
+  const { OutputPass } = await import('three/addons/postprocessing/OutputPass.js');
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, cam));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.55, 2.6);
+  { const m = bloom.materialHighPassFilter, k = 'vec4 texel = texture2D( tDiffuse, vUv );';
+    if (m.fragmentShader.includes(k)) { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
+  composer.addPass(bloom); composer.addPass(new OutputPass());
+  post = { render: () => composer.render(), setSize: (w, h) => composer.setSize(w, h), bloom: (seuil, force) => { bloom.threshold = seuil; bloom.strength = force; } };
+}
 
 // ---- lumière : jour gris et diffus (la ville sous la coque), nuit sombre et bleutée
 const soleil = new THREE.DirectionalLight(0xfff2e0, 5.0);
@@ -191,7 +219,7 @@ function setNuit(k) {
   scene.background = fond.jour.clone().lerp(fond.nuit, Math.min(1, k * 1.15)); scene.fog.color.copy(scene.background);
   soleil.intensity = 5.0 * (1 - k) + 0.04; ciel.intensity = 2.4 * (1 - k) + 0.14 * k; ciel.color.set(0xc8d4e0).lerp(new THREE.Color(0x3a4a78), k);
   scene.environmentIntensity = 0.9 * (1 - k) + 0.06 * k;
-  bloom.threshold = 2.6 * (1 - k) + 1.7 * k; bloom.strength = 0.55 + 0.2 * k;
+  post.bloom(2.6 * (1 - k) + 1.7 * k, 0.55 + 0.2 * k);
   document.getElementById('nuit').value = k; boutons();
 }
 function lod(n) { etat.lod = n; if (n !== 'auto') v.niveau(n); boutons(); }
@@ -205,7 +233,7 @@ document.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => vue(b.dat
 document.querySelectorAll('[data-lod]').forEach(b => b.onclick = () => lod(b.dataset.lod));
 document.getElementById('nuit').oninput = (e) => setNuit(Number(e.target.value));
 document.getElementById('ancres').onchange = (e) => ancresG.visible = e.target.checked;
-addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
+addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); post.setSize(innerWidth, innerHeight); });
 
 setNuit(etat.nuit); if (Q.has('bat')) voir(Number(Q.get('bat')), Number(Q.get('d') ?? 10)); else vue(etat.vue); lod(etat.lod);
 chargement.remove(); document.getElementById('panneau').hidden = false;
@@ -214,28 +242,52 @@ chargement.remove(); document.getElementById('panneau').hidden = false;
 const st = v.stats();
 const parBat = v.batiments.map(b => b.tris);
 const moy = (k) => Math.round(parBat.reduce((a, t) => a + t[k], 0) / parBat.length), max = (k) => Math.max(...parBat.map(t => t[k]));
-let fps = 0, n = 0, tf = performance.now();
+let fps = 0, n = 0, tf = performance.now(), cpuS = 0, cpu = 0, appels = 0, traces = 0, tris = 0;
+// instances réellement tracées (BatchedMesh) : en WebGL un multiDraw par BatchedMesh, en WebGPU (r170) un drawIndexed par instance
+let tracesImage = 0;
+const obr = THREE.BatchedMesh.prototype.onBeforeRender;
+THREE.BatchedMesh.prototype.onBeforeRender = function (...a) { obr.apply(this, a); tracesImage += this._multiDrawCount; };
 function majStats() {
-  const info = renderer.info.render;
   document.getElementById('stats').textContent =
+    `rendu       ${moteur}\n` +
     `styles      ${styles.length} (${styles.join(', ')})\n` +
     `bâtiments   ${st.batiments}, instances ${st.instances}\n` +
     `chargement  ${kit.ms} ms, assemblage ${Math.round(tAssemble)} ms\n` +
     `tris/bât.   proche moy ${moy('proche')} max ${max('proche')}\n` +
     `            loin   moy ${moy('loin')} max ${max('loin')}\n` +
-    `image       ${info.calls} appels, ${(info.triangles / 1e6).toFixed(2)} M tris\n` +
-    `fps         ${fps}`;
+    `image       ${appels} appels, ${traces} tracés, ${(tris / 1e6).toFixed(2)} M tris\n` +
+    `fps         ${fps}, processeur ${cpu.toFixed(2)} ms/image`;
 }
 const regarder = (p, t) => { cam.position.set(...p); controls.target.set(...t); controls.update(); etat.vue = 'libre'; boutons(); };   // vues libres (captures)
-window.apercu = { kit, v, bats, iRep, setNuit, vue, voir, regarder, lod, renderer, scene, cam, controls, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
+// mesure sur la vue courante : images/s, temps processeur d'une image (médiane, moyenne), appels, instances tracées
+const echant = [];
+function mesurer(secondes = 5) {
+  return new Promise((ok) => {
+    echant.length = 0; const t0 = performance.now(); let n0 = 0;
+    const fin = () => {
+      const d = performance.now() - t0; if (d < secondes * 1000) return requestAnimationFrame(fin);
+      const ms = echant.map(e => e.cpu).sort((a, b) => a - b), moy = ms.reduce((a, b) => a + b, 0) / ms.length, e = echant[echant.length - 1];
+      ok({ rendu: moteur, vue: etat.vue, nuit: etat.nuit, images: echant.length, fps: +(echant.length * 1000 / d).toFixed(1), cpuMedian: +ms[ms.length >> 1].toFixed(2),
+        cpuMoyen: +moy.toFixed(2), cpuP95: +ms[Math.floor(ms.length * 0.95)].toFixed(2), appels: e.appels, traces: e.traces, mtris: +(e.tris / 1e6).toFixed(2),
+        taille: [renderer.domElement.width, renderer.domElement.height] });
+    };
+    requestAnimationFrame(fin);
+  });
+}
+window.apercu = { RENDU, moteur, post, mesurer, kit, v, bats, iRep, setNuit, vue, voir, regarder, lod, renderer, scene, cam, controls, stats: () => ({ ...st, moy: { proche: moy('proche'), loin: moy('loin') }, max: { proche: max('proche'), loin: max('loin') }, chargement: kit.ms, assemblage: Math.round(tAssemble) }) };
 
 renderer.info.autoReset = false;
 renderer.setAnimationLoop(() => {
-  renderer.info.reset(); controls.update();
+  const c0 = performance.now();
+  renderer.info.reset(); tracesImage = 0; controls.update();
   if (etat.lod === 'auto') v.distance(cam.position, 180);
   soleil.target.position.copy(controls.target); soleil.position.copy(controls.target).add(new THREE.Vector3(-90, 300, 60));
-  composer.render();
-  n++; const t = performance.now(); if (t - tf > 1000) { fps = Math.round(n * 1000 / (t - tf)); n = 0; tf = t; majStats(); }
+  post.render();
+  // appels : WebGL info.render.calls (un par tracé) ; WebGPU info.render.drawCalls (calls y compte les rendus)
+  const info = renderer.info.render, c1 = performance.now();
+  appels = GPU ? info.drawCalls : info.calls; traces = tracesImage; tris = info.triangles; cpuS += c1 - c0;
+  if (echant.length < 20000) echant.push({ cpu: c1 - c0, appels, traces, tris });
+  n++; const t = performance.now(); if (t - tf > 1000) { fps = Math.round(n * 1000 / (t - tf)); cpu = cpuS / n; cpuS = 0; n = 0; tf = t; majStats(); }
 });
 </script>
 </body>
