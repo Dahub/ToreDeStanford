@@ -696,6 +696,8 @@ MATERIAUX = {
     'ville_plastique':        dict(couleur='#c9c6bc', rugo=0.55, metal=0.0, teinte=0.6),
     'ville_caoutchouc':       dict(couleur='#1c1c1e', rugo=0.85, metal=0.0, teinte=0.0),
     'ville_vitre':            dict(couleur='#1b242b', rugo=0.08, metal=0.9, teinte=0.35, vitre=True),
+    # vague 3 : verre transparent (tubes des passerelles, verrières) ; transparence = opacité de face, le reflet rasant la monte
+    'ville_vitre_claire':     dict(couleur='#9fbcc6', rugo=0.04, metal=0.0, teinte=0.0, vitre=True, transparence=0.2),
     'ville_bandes':           P('bandes', 1.0, rugo=1.0, metal=0.35, teinte=0.0, bandes=True),
     'ville_grillage':         P('grillage', 1.0, rugo=0.7, metal=0.5, teinte=0.0, decoupe=0.5),
     'ville_caillebotis':      P('caillebotis', 1.0, rugo=0.7, metal=0.5, teinte=0.0, decoupe=0.5),

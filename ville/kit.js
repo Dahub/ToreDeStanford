@@ -4,7 +4,7 @@
 //  Aucune dépendance au reste du diorama (city.js, interior.js…) : la pose sur l'anneau est injectée (`place`).
 //
 //  const kit = await chargerKit({ renderer, nuit, fill, anisotropie, styles, rajouts: true, base });
-//  const v = kit.construire(batiments, { place, troncon: 250, ombres: true, loin: true, batch: true, budget: 60000 });
+//  const v = kit.construire(batiments, { place, troncon: 250, ombres: true, loin: true, proche: true, batch: true, budget: 60000 });
 //      budget : triangles d'un bâtiment proche ; les rajouts sont dosés puis plafonnés pour ne pas le dépasser
 //      batiments : [{ s, y, rot, style, emprise: [ls, ly], etages, graine, quartier }]
 //      place(s, y, h, rot) → THREE.Matrix4 : repère du pied du bâtiment (X le long de l'anneau, Y vers le haut,
@@ -14,7 +14,7 @@
 //  v.troncons[i]           → { s, demi, proche: [BatchedMesh], loin: [BatchedMesh] } (à donner à lod.register) :
 //                            une BatchedMesh par matériau et par tronçon (option batch: false → InstancedMesh par module)
 //  v.batiments[i]          → { style, emprise, rot, etages, hauteur, ancres: [{ nom, position, normale, h }],
-//                              tris: { proche, loin }, instances }
+//                              tris: { proche, loin }, instances, (vague 2) base, toit, (vague 3) pied, niveaux, repere }
 //  v.stats()               → { batiments, instances, appels: { proche, loin }, tris: { proche, loin } }
 //  v.niveau('proche' | 'loin' | null)  → force un niveau de détail partout (null : rend la main à lod.js)
 //  v.dispose()
@@ -36,6 +36,23 @@
 //    v.batiments[i].toit = hauteur de la dalle de toit au-dessus du pied (m) ;
 //  · retraits des tours limités aux emprises d'au moins 40 % de la surface ;
 //  · nouveaux types de prises : ecran (écrans géants), relais (antennes de relais), trottoir (poubelles, caisses, distributeurs).
+//
+//  Ajouts de la vague 3 (rien de l'existant ne change) :
+//  · matériau ville_vitre_claire : verre transparent (opacité `transparence` de materiaux.json, plus opaque sous un angle
+//    rasant, double face, sans ombre portée, instances triées par profondeur) ; userData.kit.trans = true ;
+//  · option construire(…, { proche: false }) : ne bâtit que la version lointaine (t.proche reste vide, t.loin est visible
+//    d'emblée). Les tirages au hasard et le budget sont ceux de la version proche : la version lointaine est identique,
+//    instance pour instance, à celle d'un appel avec proche: true et le même budget ; tris.proche reste compté (estimation) ;
+//  · v.batiments[i].niveaux = [{ role, nom, h0, h1, haut, taille: [W, D], centre: [ox, oz] }], un par module posé, du
+//    rez-de-chaussée au toit : h0/h1 = bas et haut de l'étage au-dessus du pied (m), haut = hauteur hors tout (toits :
+//    édicules et pylônes compris), taille = emprise de l'étage (retraits compris ; saillies de balcons, cages et
+//    enseignes en plus, jusqu'à 1,5 m), centre = décalage du centre dans le repère local du bâtiment. Repère local :
+//    v.batiments[i].pied (THREE.Matrix4 = place(s, y, base, rot)), X local = taille[0], Z local = taille[1], où rot =
+//    v.batiments[i].rot inclut le quart de tour d'une emprise tournée (v.batiments[i].emprise est l'emprise du kit, non
+//    tournée). coinsNiveau(v.batiments[i], niveau, h?) → 4 coins (THREE.Vector3, repère de place) à la hauteur h (défaut h0) ;
+//  · repères (tours de 160 à 190 m) : un élément avec `repere: true` posé sur une emprise qui porte `budget_repere` et
+//    `etages_max_repere` (catalogue) a ce budget de triangles (au lieu de l'option budget s'il est plus grand) et ce nombre
+//    d'étages au plus ; v.batiments[i].repere = true dans ce cas. catalogue.budget_triangles_repere documente ce budget.
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -60,6 +77,7 @@ const GLSL_HASH = `float kitH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.
 
 function creerMateriau(nom, def, K) {
   const em = def.emission, fen = em === 'fenetre', aff = em === 'affiche', neon = em === 'neon' || aff, vitre = !!def.vitre, cut = def.decoupe;
+  const trans = def.transparence != null;   // vague 3 : verre transparent (ville_vitre_claire)
   const m = new THREE.MeshStandardMaterial({ roughness: def.rugo ?? 0.9, metalness: def.metal ?? 0 });
   m.name = nom;
   if (def.couleur) m.color.set(def.couleur);
@@ -71,6 +89,7 @@ function creerMateriau(nom, def, K) {
   if (cut) { m.alphaTest = cut; m.side = THREE.DoubleSide; }
   if (neon && !aff) { m.emissive.set(def.couleur); m.color.set(def.couleur).multiplyScalar(0.35); }
   if (fen) m.emissive.set(0xffffff);
+  if (trans) Object.assign(m, { transparent: true, opacity: def.transparence, depthWrite: false, side: THREE.DoubleSide });
   const U = {
     uNuit: K.nuit, uFill: K.fill, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale,
     uUsure: { value: new THREE.Color(def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6) },
@@ -142,11 +161,17 @@ function creerMateriau(nom, def, K) {
         totalEmissiveRadiance *= mix(uNeonJour, uNeonNuit, uNuit) * uIntens;`);
       else frag = frag.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += diffuseColor.rgb * uFill;`);   // même lumière d'appoint que addFill (index.html)
+      // verre transparent : plus opaque (reflet) sous un angle rasant, comme un vrai vitrage (Fresnel de Schlick)
+      if (trans) frag = frag.replace('#include <opaque_fragment>', `{
+          float fr = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 5.0);
+          diffuseColor.a = mix(diffuseColor.a, 0.9, fr);
+        }
+        #include <opaque_fragment>`);
     }
     sh.fragmentShader = frag;
   };
-  m.customProgramCacheKey = () => 'villekit:' + (fen ? 'f' : neon ? 'n' : vitre ? 'v' : cut ? 'c' : 's');
-  m.userData.kit = { fen, neon, vitre, cut: !!cut };
+  m.customProgramCacheKey = () => 'villekit:' + (fen ? 'f' : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's');
+  m.userData.kit = { fen, neon, vitre, cut: !!cut, trans };
   return m;
 }
 
@@ -220,11 +245,17 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
     style: (id) => trouverStyle(liste, id),
     tris: (nom) => (geometries.get(nom) || []).reduce((a, p) => a + p.tris, 0),
     construire: (bats, opts) => construire(kit, liste, bats, opts),
+    coinsNiveau,
   };
   return kit;
 }
 
 // ---------------------------------------------------------------- assemblage
+// coins d'un niveau (élément de v.batiments[i].niveaux) dans le repère de place(), à la hauteur h au-dessus du pied
+export function coinsNiveau(bat, niv, h = niv.h0) {
+  const [W, D] = niv.taille, [cx, cz] = niv.centre;
+  return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => new THREE.Vector3(cx + a * W / 2, h, cz + b * D / 2).applyMatrix4(bat.pied));
+}
 const DENS = { clim: 0.42, cage: 0.22, enseigne_h: 0.75, enseigne_v: 0.16, enseigne_g: 0.55, toit: 0.75, tuyau: 0.45, linge: 0.35, auvent: 0.35, cables: 0.45,
   ecran: 0.85, relais: 0.6, trottoir: 0.5 };
 const estBas = (q) => /^bas/i.test(q || '');   // 'bas' (kit) ou 'Bas-Quartiers' (plan)
@@ -242,7 +273,7 @@ function choisirEmprise(sd, ls, ly) {
   return best;
 }
 
-function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, batch = true, budget = 60000, empiler = false } = {}) {
+function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, proche = true, batch = true, budget: budgetOpt = 60000, empiler = false } = {}) {
   const dalleToit = new Map();   // indice dans bats → hauteur absolue de la dalle de toit (empilements)
   const groupe = new THREE.Group(); groupe.name = 'ville-kit';
   const raj = kit.catalogue.rajouts?.modeles?.filter(r => kit.geometries.has(r.nom)) || [];
@@ -263,11 +294,14 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     const rot = (el.rot || 0) + (pick.tourne ? Math.PI / 2 : 0);
     const base = (empiler && el.sur != null && dalleToit.has(el.sur)) ? dalleToit.get(el.sur) : (el.base || 0);
     const B = place(el.s, el.y, base, rot);
+    // repère (vague 3) : el.repere sur une emprise qui en prévoit (budget_repere) → budget relevé et plus d'étages
+    const rep = !!el.repere && !!pick.e.budget_repere, budget = rep ? Math.max(budgetOpt, pick.e.budget_repere) : budgetOpt;
     const teinte = new THREE.Color(R.choix(sd.teintes || ['#ffffff'])).offsetHSL(R.entre(-0.03, 0.03), R.entre(-0.08, 0.08), R.entre(-0.06, 0.04));
-    const info = { element: el, style: sd.id, emprise: pick.e.taille, rot, base, etages: 0, hauteur: 0, ancres: [], tris: { proche: 0, loin: 0 }, instances: 0 };
+    const info = { element: el, style: sd.id, emprise: pick.e.taille, rot, base, etages: 0, hauteur: 0, ancres: [], tris: { proche: 0, loin: 0 }, instances: 0,
+      pied: B, niveaux: [], repere: rep };
     const ajoute = (nom, M, c, farToo = true) => {
       const g = kit.geometries.get(nom); if (!g) return false;
-      (C.proche.get(nom) || C.proche.set(nom, []).get(nom)).push({ m: M, c });
+      if (proche) (C.proche.get(nom) || C.proche.set(nom, []).get(nom)).push({ m: M, c });   // proche: false → triangles comptés quand même (mêmes tirages)
       info.tris.proche += kit.tris(nom); info.instances++;
       if (loin && farToo) {
         const nl = kit.geometries.has(nom + '_loin') ? nom + '_loin' : nom;
@@ -280,16 +314,17 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
 
     // empilement
     let e = pick.e, z = 0, ox = 0, oz = 0;
-    const etMax = Math.max(1, e.etages_max ?? sd.etages_max);
+    const etMax = Math.max(1, (rep ? e.etages_max_repere : null) ?? e.etages_max ?? sd.etages_max);
     let n = Math.max(sd.etages_min ?? 0, Math.min(el.etages ?? sd.etages_min, etMax));
     info.etages = n;
     const retraits = sd.emprises.filter(x => x.taille[0] < e.taille[0] && x.taille[1] < e.taille[1] && x.taille[0] * x.taille[1] >= 0.4 * e.taille[0] * e.taille[1]);
     const kRetrait = (n >= 10 && retraits.length && R() < 0.55) ? Math.floor(n * R.entre(0.45, 0.75)) : -1;
     const rythme = sd.trans_tous || 0;
-    const poser = (mod, extra = 0, rotMod = 0) => {
+    const poser = (mod, role, rotMod = 0) => {
       const L = new THREE.Matrix4().compose(_v.set(ox, z, oz), _q.setFromAxisAngle(_Y, rotMod), _s.set(1, 1, 1));
       const M = B.clone().multiply(L);
       ajoute(mod.nom, M, teinte);
+      info.niveaux.push({ role, nom: mod.nom, h0: z, h1: z + mod.h, haut: mod.haut ?? mod.h, taille: [...e.taille], centre: [ox, oz] });
       for (const [i, a] of (mod.ancres || []).entries()) {
         const p = new THREE.Vector3(...a.p).applyMatrix4(M), nrm = new THREE.Vector3(...a.n).transformDirection(M);
         info.ancres.push({ nom: `${mod.nom}#${i}`, position: p, normale: nrm, h: z + a.p[1] });
@@ -324,23 +359,23 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     };
     const mods = (role) => e.modules[role] || [];
     const choisir = (role) => R.choix(mods(role));
-    poser(choisir('rdc')); z += mods('rdc')[0].h;
+    poser(choisir('rdc'), 'rdc'); z += mods('rdc')[0].h;
     let varCourante = choisir('etage'), reste = 0, rotEt = 0;
     for (let i = 0; i < n; i++) {
       if (i === kRetrait) {
-        if (mods('trans').length) { poser(choisir('trans')); z += mods('trans')[0].h; }
+        if (mods('trans').length) { poser(choisir('trans'), 'trans'); z += mods('trans')[0].h; }
         const e2 = R.choix(retraits);
         ox += (R() - 0.5) * (e.taille[0] - e2.taille[0]); oz += (R() - 0.5) * (e.taille[1] - e2.taille[1]);
         e = e2; varCourante = choisir('etage'); reste = 0;
         continue;
       }
-      if (rythme && i > 0 && i % rythme === 0 && mods('trans').length && i !== kRetrait + 1) { poser(choisir('trans')); z += mods('trans')[0].h; continue; }
+      if (rythme && i > 0 && i % rythme === 0 && mods('trans').length && i !== kRetrait + 1) { poser(choisir('trans'), 'trans'); z += mods('trans')[0].h; continue; }
       if (reste <= 0) { varCourante = choisir('etage'); reste = R.ent(1, 4); rotEt = R() < 0.5 ? 0 : Math.PI; }
       reste--;
-      poser(varCourante, 0, rotEt); z += varCourante.h;
+      poser(varCourante, 'etage', rotEt); z += varCourante.h;
     }
-    if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans')); z += mods('trans')[0].h; }   // surélévation
-    const toit = choisir('toit'); info.toit = z; dalleToit.set(ib, base + z); poser(toit); info.hauteur = z + (toit.haut ?? toit.h);
+    if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans'), 'trans'); z += mods('trans')[0].h; }   // surélévation
+    const toit = choisir('toit'); info.toit = z; dalleToit.set(ib, base + z); poser(toit, 'toit'); info.hauteur = z + (toit.haut ?? toit.h);
     // rajouts dosés pour tenir le budget de triangles (modules d'abord, puis rajouts au prorata, plafond strict)
     let est = 0;
     for (const [mod] of poses) for (const pr of (mod.prises || [])) {
@@ -358,7 +393,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
   let appelsP = 0, appelsL = 0, triP = 0, triL = 0, inst = 0;
   for (const [ch, C] of [...chunks.entries()].sort((a, b) => a[0] - b[0])) {
     const t = { s: (ch + 0.5) * troncon, demi: troncon / 2, proche: [], loin: [] };
-    for (const niv of ['proche', 'loin']) {
+    for (const niv of [...(proche ? ['proche'] : []), ...(loin ? ['loin'] : [])]) {
       const parMat = new Map();   // matériau → [{ part, L }]
       for (const [nom, L] of C[niv]) for (const part of kit.geometries.get(nom)) {
         if (!parMat.has(part.materiau)) parMat.set(part.materiau, []);
@@ -371,7 +406,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
           let nv = 0, ni = 0, nInst = 0;
           for (const { part, L } of liste) { nv += part.geometrie.attributes.position.count; ni += part.geometrie.index ? part.geometrie.index.count : 0; nInst += L.length; }
           const bm = new THREE.BatchedMesh(nInst, nv, Math.max(ni, 1), mat);
-          bm.name = mat.name + ':' + niv + ':' + ch; bm.sortObjects = false;
+          bm.name = mat.name + ':' + niv + ':' + ch; bm.sortObjects = !!k.trans;   // verre transparent : instances triées par profondeur
           for (const { part, L } of liste) {
             const gid = bm.addGeometry(part.geometrie);
             for (const x of L) { const id = bm.addInstance(gid); bm.setMatrixAt(id, x.m); bm.setColorAt(id, x.c); }
@@ -386,8 +421,8 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
           }
         }
         for (const o of objs) {
-          o.castShadow = ombres && !k.cut && !k.fen && !k.neon && niv === 'proche'; o.receiveShadow = ombres;
-          o.visible = niv === 'proche';
+          o.castShadow = ombres && !k.cut && !k.fen && !k.neon && !k.trans && niv === 'proche'; o.receiveShadow = ombres;
+          o.visible = niv === 'proche' || !proche;   // proche: false → la version lointaine est visible d'emblée
           t[niv].push(o); groupe.add(o);
         }
         const tri = liste.reduce((a, { part, L }) => a + part.tris * L.length, 0), n = liste.reduce((a, { L }) => a + L.length, 0);
