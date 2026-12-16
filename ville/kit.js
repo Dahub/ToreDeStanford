@@ -52,7 +52,8 @@
 //    tournée). coinsNiveau(v.batiments[i], niveau, h?) → 4 coins (THREE.Vector3, repère de place) à la hauteur h (défaut h0) ;
 //  · repères (tours de 160 à 190 m) : un élément avec `repere: true` posé sur une emprise qui porte `budget_repere` et
 //    `etages_max_repere` (catalogue) a ce budget de triangles (au lieu de l'option budget s'il est plus grand) et ce nombre
-//    d'étages au plus ; v.batiments[i].repere = true dans ce cas. catalogue.budget_triangles_repere documente ce budget.
+//    d'étages au plus, et son toit est le module toit_repere de l'emprise (flèche, épi, pylône) ; il se retire toujours
+//    (au lieu d'une fois sur deux) mais seulement vers une emprise qui a aussi un toit_repere ; v.batiments[i].repere = true dans ce cas. catalogue.budget_triangles_repere documente ce budget.
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -318,7 +319,8 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     let n = Math.max(sd.etages_min ?? 0, Math.min(el.etages ?? sd.etages_min, etMax));
     info.etages = n;
     const retraits = sd.emprises.filter(x => x.taille[0] < e.taille[0] && x.taille[1] < e.taille[1] && x.taille[0] * x.taille[1] >= 0.4 * e.taille[0] * e.taille[1]);
-    const kRetrait = (n >= 10 && retraits.length && R() < 0.55) ? Math.floor(n * R.entre(0.45, 0.75)) : -1;
+    if (rep) retraits.splice(0, Infinity, ...retraits.filter(x => x.modules.toit_repere));   // un repère ne se retire que sur une emprise à toit de repère
+    const kRetrait = (n >= 10 && retraits.length && (R() < 0.55 || rep)) ? Math.floor(n * R.entre(0.45, 0.75)) : -1;   // un repère a toujours son retrait
     const rythme = sd.trans_tous || 0;
     const poser = (mod, role, rotMod = 0) => {
       const L = new THREE.Matrix4().compose(_v.set(ox, z, oz), _q.setFromAxisAngle(_Y, rotMod), _s.set(1, 1, 1));
@@ -375,7 +377,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
       poser(varCourante, 'etage', rotEt); z += varCourante.h;
     }
     if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans'), 'trans'); z += mods('trans')[0].h; }   // surélévation
-    const toit = choisir('toit'); info.toit = z; dalleToit.set(ib, base + z); poser(toit, 'toit'); info.hauteur = z + (toit.haut ?? toit.h);
+    const toit = choisir(rep && mods('toit_repere').length ? 'toit_repere' : 'toit'); info.toit = z; dalleToit.set(ib, base + z); poser(toit, 'toit'); info.hauteur = z + (toit.haut ?? toit.h);
     // rajouts dosés pour tenir le budget de triangles (modules d'abord, puis rajouts au prorata, plafond strict)
     let est = 0;
     for (const [mod] of poses) for (const pr of (mod.prises || [])) {
