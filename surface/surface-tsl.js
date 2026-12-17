@@ -45,11 +45,12 @@ export function cielMat(uni) {
   m.vertexNode = vec4(p.x, p.y, p.w.mul(0.99999), p.w);   // au fond, sans toucher au plan lointain
   const h3 = (q0) => { const q = fract(q0.mul(vec3(443.897, 441.423, 437.195))).toVar(); q.addAssign(dot(q, q.yzx.add(19.19))); return fract(q.x.add(q.y).mul(q.z)); };
   // ce point d'altitude s (au-dessus de la tour) est-il au soleil ou dans l'ombre de la planète ?
-  const lit = Fn(([s]) => {
-    const q = vec3(0.0, s.add(PR), 0.0), d = dot(q, U.uSun);
+  // (pas une fonction setLayout : son code, généré une fois, garderait le nom d'uniforme d'un autre shader)
+  const lit = (s) => {
+    const q = vec3(0.0, float(s).add(PR), 0.0), d = dot(q, U.uSun);
     const r = length(q.sub(U.uSun.mul(d)));
     return select(d.greaterThan(0.0), 1.0, smoothstep(PR * 0.995, PR * 1.01, r));
-  }).setLayout({ name: 'cielLit', type: 'float', inputs: [{ name: 's', type: 'float' }] });
+  };
   m.colorNode = Fn(() => {
     const rd = normalize(vDir).toVar(), y = rd.y.toVar(), sd = max(dot(rd, U.uSun), 0.0).toVar();
     const hz = pow(un.sub(max(y, 0.0)), 5.0);
@@ -248,9 +249,10 @@ export function postSurface({ renderer, scene, camera, lowEnd }) {
   const finish = { uniforms: { uT: uniform(0), uV: uniform(0.32), uG: uniform(0.018) } };
   const pipeline = new (THREE.RenderPipeline ?? THREE.PostProcessing)(renderer);
   pipeline.outputColorTransform = false;
-  pipeline.outputNode = finitionSurface(tonalite(renderer, vec4(hdr0.rgb.add(B.node.rgb), 1.0)), finish.uniforms);
+  const T = tonalite(renderer, vec4(hdr0.rgb.add(B.node.rgb), 1.0));
+  pipeline.outputNode = finitionSurface(T.node, finish.uniforms);
   return { composer: null, ao, bloom: B.reglages, finish, rt: null, pipeline,
-    render: () => pipeline.render(), resize: () => {}, dispose: () => { pipeline.dispose?.(); } };
+    render: () => { T.maj(); pipeline.render(); }, resize: () => {}, dispose: () => { pipeline.dispose?.(); } };
 }
 
 // la PMREM du ciel (refreshEnv de surface.js) capturerait une scène vide tant que le matériau du ciel n'est pas compilé

@@ -1,7 +1,7 @@
 // ============================================================================
 //  Moteur de rendu de la page (migration WebGPU) : partagé par index.html et ses modules.
-//  ?rendu=webgl   WebGLRenderer, shaders GLSL (onBeforeCompile, ShaderMaterial) et EffectComposer
-//  ?rendu=webgpu  WebGPURenderer, matériaux en nœuds (TSL) et RenderPipeline ; repli WebGL2 automatique sans WebGPU
+//  (défaut)       WebGPURenderer, matériaux en nœuds (TSL) et RenderPipeline ; repli WebGL2 automatique sans WebGPU
+//  ?rendu=webgl   l'ancienne voie : WebGLRenderer, shaders GLSL (onBeforeCompile, ShaderMaterial) et EffectComposer
 //  ?rendu=webgl2  le même WebGPURenderer, forcé sur WebGL2 (ce qu'ont les machines sans WebGPU)
 //  La page écrit sa carte d'imports d'après ?rendu (voir index.html) : en WebGPU, 'three' pointe sur build/three.webgpu.js.
 //  NOEUDS dit donc, pour chaque module, s'il doit fabriquer des matériaux en nœuds, sans passer le renderer partout.
@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 
 const Q = new URLSearchParams(location.search);
-export const RENDU = ['webgl', 'webgpu', 'webgl2'].includes(Q.get('rendu')) ? Q.get('rendu') : 'webgl';
+export const RENDU = ['webgl', 'webgpu', 'webgl2'].includes(Q.get('rendu')) ? Q.get('rendu') : 'webgpu';
 export const NOEUDS = 'WebGPURenderer' in THREE;
 export const TSL = NOEUDS ? await import('three/tsl') : null;
 

@@ -60,13 +60,15 @@ export function occlusion(scene, camera, { echelle = 0.6, gtao: g = {}, pd = {} 
 }
 
 // ---------- tonalité et sRGB (OutputPass) ----------
-// renderer.toneMapping (ACES ou Neutral) et l'exposition relus à chaque image : pas de recompilation au changement de mode
+// renderer.toneMapping (ACES ou Neutral) et l'exposition, relevés par maj() juste AVANT pipeline.render() : pendant sa
+// passe, RenderPipeline remet renderer.toneMapping à NoToneMapping (un onRenderUpdate lirait celle-là). Pas de
+// recompilation au changement de mode. Renvoie { node, maj }.
 export function tonalite(renderer, hdr) {
-  const neutre = uniform(0).onRenderUpdate(() => (renderer.toneMapping === THREE.NeutralToneMapping ? 1 : 0));
-  const expo = uniform(1).onRenderUpdate(() => renderer.toneMappingExposure);
+  const neutre = uniform(0), expo = uniform(1);
   const c = hdr.rgb;
   const t = mix(acesFilmicToneMapping(c, expo), neutralToneMapping(c, expo), neutre);
-  return vec4(sRGBTransferOETF(t), 1.0);
+  return { node: vec4(sRGBTransferOETF(t), 1.0),
+    maj: () => { neutre.value = renderer.toneMapping === THREE.NeutralToneMapping ? 1 : 0; expo.value = renderer.toneMappingExposure; } };
 }
 
 const h = (p) => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.5453));

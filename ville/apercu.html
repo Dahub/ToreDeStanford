@@ -86,14 +86,16 @@ const controls = new OrbitControls(cam, renderer.domElement); controls.enableDam
 // post.render(), post.setSize(w, h), post.bloom(seuil, force)
 let post;
 if (GPU) {   // PostProcessing de WebGPU : passe de scène, BloomNode (portage d'UnrealBloomPass), tonalité du renderer en sortie
-  const { pass, vec3 } = await import('three/tsl');
-  const { bloomCommeWebGL: bloom } = await import('./bloom-webgpu.js');   // flou du bloom de r170 (BloomNode l'a resserré depuis)
+  const { pass, vec4 } = await import('three/tsl');
+  // bloom de r170 : flou de r170 (BloomNode l'a resserré depuis) et force effective 3 × force², comme l'UnrealBloomPass de
+  // r170 (voir bloom-r170.js et post-tsl.js) ; entrée écrêtée à 6
   // samples: 0 comme l'EffectComposer de r170 (cible sans MSAA) : avec le MSAA du renderer, les fenêtres lointaines
   // (sous-pixel) sont moyennées sous le seuil du bloom et la ville lointaine perd son halo la nuit
   const pp = new (THREE.RenderPipeline ?? THREE.PostProcessing)(renderer), scenePass = pass(scene, cam, { samples: 0 }), couleur = scenePass.getTextureNode('output');
-  const bl = bloom(couleur.rgb.min(vec3(6.0)), 0.55, 0.55, 2.6);
-  pp.outputNode = couleur.add(bl);
-  post = { render: () => pp.render(), setSize: () => {}, bloom: (seuil, force) => { bl.threshold.value = seuil; bl.strength.value = force; },
+  const { bloomR170 } = await import('../post-tsl.js');
+  const B = bloomR170(couleur.rgb, 0.55, 0.55, 2.6), bl = B.node;
+  pp.outputNode = couleur.add(vec4(bl.rgb, 0.0));
+  post = { render: () => pp.render(), setSize: () => {}, bloom: (seuil, force) => { B.reglages.threshold = seuil; B.reglages.strength = force; },
     hdr: (x, y, l = 1, h = 1) => renderer.readRenderTargetPixelsAsync(scenePass.renderTarget, x, y, l, h),
     halo: (x, y, l = 1, h = 1) => renderer.readRenderTargetPixelsAsync(bl._renderTargetsHorizontal[0], x, y, l, h) };   // bloom seul (demi-résolution)   // image HDR avant bloom (mise au point)
 } else {

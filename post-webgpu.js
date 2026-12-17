@@ -91,10 +91,11 @@ export function creerPost({ renderer, scene, farScene, cam, farCam, walkCam }) {
   const finish = { uniforms: reglages({ uT: 0, uV: 0.3, uG: 0.016, uGrade: 1 }) };
   const pipeline = new (THREE.RenderPipeline ?? THREE.PostProcessing)(renderer);
   pipeline.outputColorTransform = false;   // tonalité et sRGB faits ici, avant la finition (comme OutputPass puis finish)
-  pipeline.outputNode = finitionStation(tonalite(renderer, reflet), finish.uniforms);
+  const T = tonalite(renderer, reflet);
+  pipeline.outputNode = finitionStation(T.node, finish.uniforms);
 
   return { composer: null, farPass, skyGrade, nearPass, ao, bloom, flarePass, finish, pipeline,
-    render: () => pipeline.render(),
+    render: () => { T.maj(); pipeline.render(); },
     // pipelines des passes pour leurs propres cibles (MSAA ×4 pour la proche), avant la première image
     compile: async () => { await farPass.compileAsync(renderer); await nearPass.compileAsync(renderer); },
     setSize: () => {} };

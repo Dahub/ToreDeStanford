@@ -170,8 +170,9 @@ body.locked #prompt{opacity:0}
 
 <script>
 // one version of three for the whole page and its modules (?three=0.170.0 to compare with the old one);
-// ?rendu=webgpu|webgl2: WebGPURenderer, 'three' is then build/three.webgpu.js (one copy of three for the page, see rendu.js)
-{const Q=new URLSearchParams(location.search),v=Q.get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`,gpu=['webgpu','webgl2'].includes(Q.get('rendu'));
+// WebGPURenderer by default ('three' is then build/three.webgpu.js: one copy of three for the page, see rendu.js);
+// ?rendu=webgl: the former WebGLRenderer path (GLSL, EffectComposer), kept to compare; ?rendu=webgl2: WebGPURenderer on WebGL2
+{const Q=new URLSearchParams(location.search),v=Q.get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`,gpu=Q.get('rendu')!=='webgl';
  const s=document.createElement('script');s.type='importmap';
  s.textContent=JSON.stringify({imports:{three:V+(gpu?'build/three.webgpu.js':'build/three.module.js'),'three/webgpu':V+'build/three.webgpu.js',
    'three/tsl':V+'build/three.tsl.js','three/addons/':V+'examples/jsm/'}});document.currentScript.after(s);}
