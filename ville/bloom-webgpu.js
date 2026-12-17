@@ -3,14 +3,16 @@
 //  Après r170, BloomNode a changé son flou : noyaux de rayon [6, 10, 14, 18, 22] au lieu de [3, 5, 7, 9, 11], σ = rayon / 3
 //  au lieu de σ = rayon, échantillons fusionnés en lectures bilinéaires. À mêmes force, rayon et seuil, le halo des néons
 //  est plus court et son pic plus faible qu'en WebGL (mesuré : pic du halo 0,97 contre 1,42 sur l'enseigne « Bouquins »).
-//  BloomR170 rend le flou de r170 (rayon r = rayon r187 / 2, gaussienne σ = r tronquée à r, normalisée) avec la structure
-//  de r187 ; en three r170 c'est le BloomNode d'origine.
+//  BloomR170 rend le flou de r170 (rayon r = rayon r187 / 2) avec la structure de r187 ; en three r170 c'est le BloomNode
+//  d'origine. Le noyau de r170 (gaussienne σ = r tronquée à r) étant presque une boîte, ses halos étaient carrés : on prend
+//  la gaussienne ronde de même étendue et de même énergie (noyauRond, bloom-noyau.js), comme la voie WebGL (bloom-r170.js).
 //
 //  const bl = await bloomCommeWebGL(entree, force, rayon, seuil)   → nœud ; bl.threshold.value, bl.strength.value
 // ============================================================================
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import BloomNode, { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { noyauRond } from '../bloom-noyau.js';
 
 export function bloomCommeWebGL(entree, force, rayon, seuil) {
   if (+THREE.REVISION <= 170) return bloom(entree, force, rayon, seuil);
@@ -21,15 +23,13 @@ class BloomR170 extends BloomNode {
   _getSeparableBlurMaterial(sharedContext, rayon187) {
     const { texture, uniform, uv, Fn, Loop, int, vec4, add, array } = TSL;
     const kernelRadius = Math.round(rayon187 / 2);   // [6, 10, 14, 18, 22] → [3, 5, 7, 9, 11] (r170)
-    const coef = [];
-    for (let i = 0; i < kernelRadius; i++) coef.push(Math.exp(-0.5 * i * i / (kernelRadius * kernelRadius)));   // σ = rayon (r170)
-    const somme = coef[0] + 2 * coef.slice(1).reduce((a, b) => a + b, 0);                                       // normalisée (r170)
+    const coef = noyauRond(kernelRadius).poids;       // gaussienne ronde de même étendue que celle de r170 (bloom-noyau.js)
     const offsets = [], weights = [];
-    for (let i = 1; i < kernelRadius; i += 2) {   // paires de lectures fusionnées en une lecture bilinéaire (comme r187)
-      const wa = coef[i] / somme, wb = (i + 1) < kernelRadius ? coef[i + 1] / somme : 0, w = wa + wb;
+    for (let i = 1; i < coef.length; i += 2) {   // paires de lectures fusionnées en une lecture bilinéaire (comme r187)
+      const wa = coef[i], wb = (i + 1) < coef.length ? coef[i + 1] : 0, w = wa + wb;
       offsets.push((i * wa + (i + 1) * wb) / w); weights.push(w);
     }
-    const centre = coef[0] / somme;
+    const centre = coef[0];
     const colorTexture = texture(null), gOff = array(offsets), gW = array(weights);
     const invSize = uniform(new THREE.Vector2()), direction = uniform(new THREE.Vector2(0.5, 0.5)), uvNode = uv();
     const passe = Fn(() => {

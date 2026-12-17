@@ -212,17 +212,45 @@ export function planeteMat(o, { sunDir, sunCol }) {
     const term = mix(vec3(1.0, 0.5, 0.32), vec3(1.0), smoothstep(0.0, 0.3, mu0));
     const col = alb.mul(U.uSunCol).mul(diff).mul(term).mul(2.2).add(alb.mul(0.0015)).toVar();
     if (gaz) col.mulAssign(pow(ndv, 0.35).mul(0.45).add(0.55));
-    // la colonie au pied de l'ascenseur, et quelques avant-postes : des lumières côté nuit
+    // la colonie au pied de l'ascenseur, les avant-postes et les mines : des lumières côté nuit (planetFS d'index.html).
+    // De petits points chauds (îlots éclairés sur une grille de 300 m), jamais coupés au bord d'une case (3 × 3 voisines) ;
+    // leur densité suit la colonie (≈ 3 km), ses abords (≈ 12 km) et les avant-postes (une case de 24 km sur cinq, sur
+    // ≈ 300 km). Plus petits qu'un pixel, ils sont remplacés par leur moyenne (densité × énergie) : ni scintillement, ni pavés.
     If(U.uCity.greaterThan(0.0), () => {
-      const ca = acos(clamp(dot(p, U.uAnchor), -1.0, 1.0)).toVar();
       const tx = normalize(cross(U.uAnchor, vec3(0.0, 1.0, 0.0))), ty = cross(U.uAnchor, tx);
-      const g = vec2(dot(p, tx), dot(p, ty)).div(0.006), id = floor(g), f = fract(g).sub(0.5);
-      const hh = fract(sin(dot(id, vec2(127.1, 311.7))).mul(43758.5453)).toVar();
-      const of = vec2(fract(hh.mul(13.7)), fract(hh.mul(71.3))).sub(0.5), fo = f.sub(of.mul(0.5));
-      const k1 = ca.div(0.07), k2 = ca.div(0.0042), k3 = ca.div(0.012);
-      const pt = exp(dot(fo, fo).mul(12.0).negate()).mul(step(0.8, hh)).mul(exp(k1.mul(k1).negate()));
-      const core = exp(k2.mul(k2).negate()).mul(1.6).add(exp(k3.mul(k3).negate()).mul(0.3));
-      col.addAssign(vec3(1.0, 0.6, 0.28).mul(core.add(pt.mul(0.9))).mul(float(1.0).sub(smoothstep(-0.06, 0.1, mu0))).mul(U.uCity));
+      const g = vec2(dot(p, tx), dot(p, ty)).toVar();                       // plan tangent à la colonie (rad)
+      const gf = g.div(7.5e-5).toVar(), fw = length(fwidth(gf)).toVar();    // cases de 300 m ; cases par pixel
+      const nuit = float(1.0).sub(smoothstep(-0.06, 0.1, mu0)).mul(step(0.97, dot(p, U.uAnchor)));   // côté nuit, à moins de ≈ 1 000 km
+      // avant-postes : la case de 24 km allumée la plus proche (mêmes endroits qu'avant : une chance sur cinq, décalage ≤ ¼ de case)
+      const gc = g.div(0.006).toVar(), ic = floor(gc), co = vec2(1e4).toVar(), dm = float(1e7).toVar();
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const id = ic.add(vec2(i, j)), hh = fract(sin(dot(id, vec2(127.1, 311.7))).mul(43758.5453)).toVar();
+        const c = id.add(0.5).add(vec2(fract(hh.mul(13.7)), fract(hh.mul(71.3))).sub(0.5).mul(0.5)).toVar();
+        const d = gc.sub(c), dd = dot(d, d).add(step(hh, 0.8).mul(1e8)).toVar();
+        const plus = dd.lessThan(dm);
+        co.assign(select(plus, c, co)); dm.assign(select(plus, dd, dm));
+      }
+      const kO = exp(length(co).mul(0.006 / 0.07).pow(2.0).negate()).toVar();   // de moins en moins loin de la colonie
+      const densite = (gp, dO) => exp(dot(gp, gp).div(-6.4e-7)).mul(1.25).add(exp(dot(gp, gp).div(-9e-6)).mul(0.25))
+        .add(kO.mul(1.1).mul(exp(dot(dO, dO).div(-2.9))));
+      // îlots éclairés : densité × énergie (0,6 par case) donne la luminance moyenne
+      const s2 = fw.mul(fw).mul(0.25).add(0.0324).toVar(), fi = floor(gf), pts = float(0).toVar();
+      for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+        const id = fi.add(vec2(i, j));
+        const h0 = fract(vec3(id.x, id.y, id.x).mul(vec3(0.1031, 0.1030, 0.0973))).toVar();
+        h0.addAssign(dot(h0, h0.yxz.add(33.33)));
+        const h3 = fract(h0.xxy.add(h0.yxx).mul(h0.zyx)).toVar();
+        const cf = id.add(0.5).add(h3.xy.sub(0.5).mul(0.6)).toVar(), gp = cf.mul(7.5e-5);
+        const dO = gp.div(0.006).sub(co).mul(24.0);                           // km jusqu'à l'avant-poste
+        const d = gf.sub(cf);
+        pts.addAssign(step(h3.z, densite(gp, dO)).mul(exp(dot(d, d).div(s2.mul(-2.0)))));
+      }
+      pts.mulAssign(float(0.6 / 6.2832).div(s2));
+      const dO = gc.sub(co).mul(24.0).toVar(), dens = densite(g, dO);
+      const lum = mix(pts, dens.min(1.0).mul(0.6), smoothstep(0.6, 1.4, fw)).toVar();
+      // lumière diffusée par l'air poussiéreux au-dessus de la colonie et des avant-postes
+      lum.addAssign(exp(dot(g, g).div(-1.6e-5)).mul(0.1).add(kO.mul(0.05).mul(exp(dot(dO, dO).div(-16.0)))));
+      col.addAssign(vec3(1.0, 0.6, 0.28).mul(lum).mul(nuit).mul(U.uCity));
     });
     return col;
   })();
