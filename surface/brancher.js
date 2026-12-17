@@ -48,7 +48,7 @@ export function surfaceHandler({ preload = false, THREE: T0 = null, renderer: R0
     const onKey = e => { if (e.code === 'Escape') quit(false); }; addEventListener('keydown', onKey);  // la station traite aussi Échap (retour)
     window.__surfaceOn = true; S.setActive(true);
     // accès pour le menu Lieux pendant qu'on est au sol
-    window.__surface = { goTo: id => { S.skipArrival(); S.goTo(id); }, back: () => quit(true) };
+    window.__surface = { goTo: id => { S.skipArrival(); S.goTo(id); }, back: () => quit(true), S };   // S : mise au point (heure, captures)
     function quit(callBack) {
       if (!alive) return; alive = false; window.__surfaceOn = false; window.__surface = null;
       removeEventListener('resize', onResize); removeEventListener('keydown', onKey);

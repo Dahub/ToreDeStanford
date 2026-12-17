@@ -147,7 +147,8 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
   const waterMat=new THREE.MeshPhysicalMaterial({color:0x07242a,roughness:0.06,metalness:0,transparent:true,opacity:0.9,normalMap:wn1,normalScale:new THREE.Vector2(0.28,0.28),
     clearcoat:0.6,clearcoatRoughness:0.03,clearcoatNormalMap:wn2,clearcoatNormalScale:new THREE.Vector2(0.2,0.2),envMapIntensity:1.0,depthWrite:false,side:THREE.DoubleSide});
   const wU={uData:{value:dataTex},uWT:{value:0},tRefl:{value:null},uTexMat:{value:new THREE.Matrix4()},uReflOn:{value:0}};
-  if(NOEUDS)AT.eauNoeuds(waterMat,wU,{FLOOR,C,NS,NY,HALF,WATER});
+  // WebGPU: the mirror's render target is made here and reused by index.html (reflRT), so the water's texture never changes
+  if(NOEUDS){wU.reflRT=new THREE.RenderTarget(1,1,{type:THREE.HalfFloatType});wU.tRefl.value=wU.reflRT.texture;AT.eauNoeuds(waterMat,wU,{FLOOR,C,NS,NY,HALF,WATER});}
   else waterMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,wU);
     sh.vertexShader='uniform mat4 uTexMat;varying vec2 vSY;varying vec4 vRC;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloat wphi=atan(position.z,position.x);if(wphi<0.0)wphi+=6.2831853;vSY=vec2(wphi*'+FLOOR.toFixed(1)+',position.y);vRC=uTexMat*(modelMatrix*vec4(position,1.0));');
     sh.fragmentShader='uniform sampler2D uData;uniform sampler2D tRefl;uniform float uWT,uReflOn;varying vec2 vSY;varying vec4 vRC;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
@@ -212,8 +213,10 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
     if(player){GU.uCenter.value.set(player.s,player.y);grass.visible=player.alt<26;}else grass.visible=false;
   }
   async function loadTextures(ANISO,onStep){
-    U.tAlb.value=await loadLayerArray('diff',true,ANISO,onStep);
-    U.tNor.value=await loadLayerArray('nor_gl',false,ANISO,onStep);
+    // WebGPU: loaded into the placeholder texture itself (its texture nodes, and their .sample() clones, keep pointing at it)
+    const put=(u,t)=>{if(NOEUDS){u.value.copy(t);u.value.needsUpdate=true;}else u.value=t;};
+    put(U.tAlb,await loadLayerArray('diff',true,ANISO,onStep));
+    put(U.tNor,await loadLayerArray('nor_gl',false,ANISO,onStep));
   }
   return {meshes,water,grass,update,loadTextures,dataTex,darken,waterU:wU,waterMat};
 }

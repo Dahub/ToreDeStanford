@@ -10,6 +10,7 @@ import {
   length, normalize, select, If, Discard, positionGeometry, positionView, cameraProjectionMatrix, cameraViewMatrix, modelViewMatrix,
   screenSize,
 } from 'three/tsl';
+import { cleUnique } from './rendu.js';
 
 // des uniformes TSL à la place des { value } d'un ShaderMaterial (même objet : u.cle.value se lit et s'écrit pareil)
 export const enNoeuds = (u) => { const U = {}; for (const [k, v] of Object.entries(u)) U[k] = uniform(v.value); return U; };
@@ -58,7 +59,7 @@ export function ligneMat(U) {
     If(U.uFogD.greaterThan(0.0), () => { const x = vDist.mul(U.uFogD); c.assign(mix(c, U.uFogC, float(1.0).sub(exp(x.mul(x).negate())))); });
     return vec4(c, al);
   })();
-  return m;
+  return cleUnique(m, 'cable');   // un câble par matériau : chacun ses uniformes
 }
 
 // ---------- quads instanciés à la place de points GL : taille en pixels de l'écran, coordonnée du point dans le quad ----------
@@ -93,6 +94,7 @@ export function balises(K, U) {
   const taille = select(cache, 0.0, clamp(px, U.uMinPx, 22.0).mul(on.mul(0.8).add(1.0)));
   m.vertexNode = coin(cameraProjectionMatrix.mul(vec4(vue3(rel), 1.0)), taille);
   m.colorNode = disque((d2) => vec4(U.uCol.mul(exp(d2.mul(d2).mul(-5.0))).mul(vOn.mul(1.4).add(0.18)).mul(vF), 1.0));
+  cleUnique(m, 'balises');
   const o = new THREE.Mesh(quads(K + 1, { aK: [aKa, 1] }), m); o.frustumCulled = false;
   return o;
 }
@@ -109,7 +111,7 @@ export function feux({ pos, col, ph, sz }, u) {
   const taille = select(d.lessThan(U.uCutIn), 0.0, clamp(px, U.uMinPx, 40.0));
   m.vertexNode = coin(cameraProjectionMatrix.mul(mv), taille);
   m.colorNode = disque((d2) => vec4(vC.mul(exp(d2.mul(d2).mul(-5.0))), 1.0));
-  m.uniforms = U;
+  m.uniforms = U; cleUnique(m, 'feux');
   const o = new THREE.Mesh(quads(n, { aPos: [pos, 3], aCol: [col, 3], aPh: [ph, 1], aSz: [sz, 1] }), m); o.frustumCulled = false;
   return o;
 }

@@ -25,7 +25,17 @@ export function partage(o) {
 // Posé sur le matériau classique : WebGPURenderer recopie ses propriétés (emissiveNode compris) dans le matériau en nœuds.
 export function appointNoeuds(mat, fillU) {
   mat.emissiveNode = TSL.materialEmissive.add(TSL.diffuseColor.rgb.mul(partage(fillU)));
+  mat.customProgramCacheKey = () => 'appoint';   // pas le même programme qu'un matériau identique sans appoint (voir cleUnique)
   return mat;
+}
+
+// Clé de programme propre à un matériau. WebGPURenderer met en cache l'état construit (nœuds, uniformes, textures
+// capturées) par clé de matériau, et cette clé ignore l'identité du matériau, la valeur des uniformes et, pour un
+// matériau classique, ses nœuds (seul customProgramCacheKey(), par défaut le texte d'onBeforeCompile, et des propriétés
+// ramenées à 0/1). Deux matériaux de même forme partageraient donc les uniformes et textures du premier construit.
+export function cleUnique(m, prefixe = 'm') {
+  m.customProgramCacheKey = () => prefixe + ':' + m.uuid;
+  return m;
 }
 
 // ---- migration : inventaire de ce qui n'est pas encore porté (voie WebGPU) ----

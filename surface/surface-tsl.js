@@ -13,6 +13,7 @@ import {
 } from 'three/tsl';
 import { PLANET_R, STATION_ALT } from './site.js';
 import { bloomR170, occlusion, tonalite, finitionSurface } from '../post-tsl.js';
+import { cleUnique } from '../rendu.js';
 
 const un = float(1.0);
 // { value } → uniforme TSL vivant : objets (Vector3, Color, Matrix3) partagés par référence, nombres relus à chaque rendu
@@ -123,7 +124,10 @@ export function solNoeuds(m, U, atmo) {
   const sat = (c, s) => mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, s);
   // masque (raccord entre le maillage proche et le lointain)
   const dm = length(vWP.xz.sub(uMask.xy));
-  m.maskNode = select(uMask.w.greaterThan(0.5), dm.greaterThanEqual(uMask.z), select(uMask.w.lessThan(-0.5), dm.lessThanEqual(uMask.z), true));
+  // en flottants : des select imbriqués sur des booléens donnaient le masque inverse pour le maillage de la mine
+  const pos = step(0.5, uMask.w), neg = step(uMask.w, -0.5);   // mode 1 : trou au centre ; mode −1 : seulement le centre
+  const garde = mix(mix(float(1.0), step(dm, uMask.z), neg), step(uMask.z, dm), pos);
+  m.maskNode = garde.greaterThan(0.5);
   const wp = vWP.xz.toVar('solWp');
   const suv = wp.div(2.0 * uMapHalf).add(0.5), inMap = step(abs(suv.x.sub(0.5)), 0.499).mul(step(abs(suv.y.sub(0.5)), 0.499));
   const siteK = texture(T('tSite'), suv).mul(inMap).toVar('solSite'), glowK = texture(T('tGlow'), suv).mul(inMap).toVar('solGlow');
@@ -161,7 +165,7 @@ export function solNoeuds(m, U, atmo) {
   const pn = normalize(vWN.add(vec3(nm.x, 0.0, nm.y.negate()).mul(kN)));
   m.normalNode = normalize(cameraViewMatrix.mul(vec4(pn, 0.0)).xyz);
   m.emissiveNode = materialEmissive.add(vec3(1.0, 0.72, 0.42).mul(glowK.r.mul(glowK.r)).mul(uNight).mul(0.55)).add(vec3(0.9, 0.95, 1.0).mul(siteK.b).mul(uNight).mul(0.05));
-  return m;
+  return cleUnique(m, 'sol');   // deux sols (principal, mine) de même forme : chacun son masque
 }
 
 // ---------------------------------------------------------------- verre des dômes : structure géodésique (coordonnées barycentriques)
@@ -171,7 +175,7 @@ export function verreNoeuds(m) {
   const base = diffuseColorBase();
   m.colorNode = vec4(mix(base.rgb, vec3(0.32, 0.32, 0.34), fr), mix(base.a, 1.0, fr));
   m.opacityNode = float(1.0);   // l'opacité du matériau est déjà dans base.a
-  return m;
+  return cleUnique(m, 'verre');
 }
 // couleur × opacité du matériau (diffuseColor avant alphamap, sans carte ici)
 const diffuseColorBase = () => vec4(materialColor.rgb, materialOpacity);

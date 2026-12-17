@@ -378,7 +378,7 @@ export function buildShip({ THREE, ANISO = 8, onProgress = () => { }, texBase } 
 #endif` : o.soft ? `#include <emissivemap_fragment>
   totalEmissiveRadiance *= pow( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 2.5 );` : '#include <emissivemap_fragment>');
     };
-    M.customProgramCacheKey = () => 'astree' + (o.lights ? 'L' : '') + (o.soft ? 'S' : '') + (o.lm ? 'B' : '') + (o.vc ? 'C' : '');
+    if (!NOEUDS) M.customProgramCacheKey = () => 'astree' + (o.lights ? 'L' : '') + (o.soft ? 'S' : '') + (o.lm ? 'B' : '') + (o.vc ? 'C' : '');
     M.userData.uBk = U.uBk;   // force de la carte cuite (occlusion, crasse, usure), réglable
     M.name = o.name || '';
     own.mat.add(M); return M;

@@ -520,7 +520,8 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
   async function loadTextures(ANISO,onStep){const S=512,data=new Uint8Array(S*S*4*FAC.length),cv=document.createElement('canvas');cv.width=cv.height=S;const cx=cv.getContext('2d',{willReadFrequently:true});
     for(let i=0;i<FAC.length;i++){const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('texture '+FAC[i]));im.src='tex/f/'+FAC[i]+'.jpg';});
       cx.setTransform(1,0,0,-1,0,S);cx.drawImage(img,0,0,S,S);data.set(cx.getImageData(0,0,S,S).data,i*S*S*4);onStep&&onStep();}
-    const t=new THREE.DataArrayTexture(data,S,S,FAC.length);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=ANISO;t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;U.tFac.value=t;}
+    const t=new THREE.DataArrayTexture(data,S,S,FAC.length);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=ANISO;t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;
+    if(NOEUDS){U.tFac.value.copy(t);U.tFac.value.needsUpdate=true;}else U.tFac.value=t;} // WebGPU: into the placeholder its texture node points at
   const box=new THREE.BoxGeometry(1,1,1).translate(0,0.5,0),cbox=new THREE.BoxGeometry(1,1,1);
   const facMat=facadeMaterial(U,fillU);
   // facade boxes: {s,y,ls,ly,rot} (city) or {s0,w,y0,y1} (wall terraces), with base/top, style, floor height, bay, seed, tint, palette, colour

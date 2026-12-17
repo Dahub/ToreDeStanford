@@ -74,9 +74,8 @@ const un = float(1.0);
 export function facadeMaterialTSL(U, fillU) {
   const m = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 });
   const uNight = partage(U.uNight), uFill = partage(fillU);
+  // la texture des façades arrive après coup : city.js la recopie dans cette même texture (U.tFac.value), que le nœud garde
   const tFacN = texture(U.tFac.value);
-  // la texture des façades arrive après coup (loadTextures remplace U.tFac.value) : le nœud suit la valeur
-  tFacN.onRenderUpdate(() => { if (tFacN.value !== U.tFac.value) tFacN.value = U.tFac.value; });
 
   // ---- sommet : repère de la façade (instance), coordonnées de façade, toit ou mur
   const aSty = attribute('aSty', 'vec4'), aSty2 = attribute('aSty2', 'vec4');

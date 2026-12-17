@@ -297,7 +297,7 @@ export function makeKit({ THREE, ANISO = 8, onProgress = () => { }, texBase, see
   totalEmissiveRadiance *= pow( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), ${(o.softPow ?? 2.5).toFixed(2)} );` : '#include <emissivemap_fragment>');
     };
     // même code injecté que l'Astrée pour une même clé : les programmes peuvent être partagés sans risque
-    M.customProgramCacheKey = () => 'shipkit' + (o.lights ? 'L' : '') + (o.soft ? 'S' + (o.softPow ?? 2.5) : '');
+    if (!NOEUDS) M.customProgramCacheKey = () => 'shipkit' + (o.lights ? 'L' : '') + (o.soft ? 'S' + (o.softPow ?? 2.5) : '');
     M.name = o.name || '';
     own.mat.add(M); return M;
   }

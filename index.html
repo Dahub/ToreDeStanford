@@ -1060,7 +1060,8 @@ function shipShadow(C,rad){const sc=sunLight.shadow.camera,h=rad*1.18,L=rad*2.6+
   sunLight.target.position.copy(C);sunLight.position.copy(C).addScaledVector(sunDir,L);sunLight.target.updateMatrixWorld();
   sunLight.shadow.bias=-0.0003;sunLight.shadow.normalBias=0.6*rad/520;}
 // ---------- water reflections (mirror camera across the local water plane) ----------
-const reflRT=new (NOEUDS?THREE.RenderTarget:THREE.WebGLRenderTarget)(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*dpr*0.5),{type:THREE.HalfFloatType});
+const reflRT=NOEUDS?interior.terrain.waterU.reflRT:new THREE.WebGLRenderTarget(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*dpr*0.5),{type:THREE.HalfFloatType});
+if(NOEUDS)reflRT.setSize(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*dpr*0.5)); // WebGPU: made by terrain.js with the water's texture node
 const mirrorCam=new THREE.PerspectiveCamera();
 const _rn=V3(),_rp=V3(),_cp=V3(),_vw=V3(),_tg=V3(),_la=V3(),_rot=new THREE.Matrix4(),_pl=new THREE.Plane(),_cl=new THREE.Vector4(),_qv=new THREE.Vector4();
 let reflOn=0;

@@ -27,10 +27,8 @@ const TN = [[0.84, 1.1, 0.72], [0.92, 1.0, 0.84], [1, 1, 1], [1, 1, 1], [1, 1, 1
 
 const terrainN = property('vec3', 'terrainN');   // normale de détail mélangée, posée par le calcul de la couleur
 export function terrainNoeuds(mat, U, fillU, o) {
+  // les tableaux de textures arrivent après coup : terrain.js (loadTextures) les recopie dans ces mêmes textures
   const tAlb = texture(U.tAlb.value), tNor = texture(U.tNor.value);
-  // les tableaux de textures arrivent après coup (loadTextures remplace U.tAlb.value / U.tNor.value)
-  tAlb.onRenderUpdate(() => { if (tAlb.value !== U.tAlb.value) tAlb.value = U.tAlb.value; });
-  tNor.onRenderUpdate(() => { if (tNor.value !== U.tNor.value) tNor.value = U.tNor.value; });
   const vW = varying(attribute('aW', 'vec4')), vW2 = varying(attribute('aW2', 'vec4')), vW3 = varying(attribute('aW3', 'vec2')), vCrop = varying(attribute('aCrop', 'vec3'));
   const vM = varying(uv(), 'vM');
   const calc = Fn(() => {
@@ -82,9 +80,9 @@ export function terrainNoeuds(mat, U, fillU, o) {
 // wU : { uData, uWT, tRefl, uTexMat, uReflOn } ({ value }) ; o : { FLOOR, C, NS, NY, HALF, WATER }
 export function eauNoeuds(mat, wU, o) {
   const uWT = partage(wU.uWT), uReflOn = partage(wU.uReflOn), uTexMat = uniform(wU.uTexMat.value);
-  // valeur initiale : une texture de cible de rendu, pour que TextureNode retourne l'axe v en WebGPU (comme pour reflRT)
-  const tRefl = texture(new THREE.RenderTarget(1, 1).texture);
-  tRefl.onRenderUpdate(() => { if (wU.tRefl.value && tRefl.value !== wU.tRefl.value) tRefl.value = wU.tRefl.value; });
+  // la cible du miroir est créée ici (terrain.js, voie WebGPU) et réutilisée par index.html : la texture ne change jamais
+  // (changer la valeur d'un TextureNode après coup n'atteint pas ses clones .sample())
+  const tRefl = texture(wU.tRefl.value);
   const vSY = varying(Fn(() => {
     const p = positionGeometry, wphi = atan(p.z, p.x).toVar();
     If(wphi.lessThan(0.0), () => { wphi.addAssign(6.2831853); });
@@ -103,8 +101,10 @@ export function eauNoeuds(mat, wU, o) {
     If(uReflOn.greaterThan(0.01), () => {
       const ndv = clamp(dot(normalView, positionViewDirection), 0.0, 1.0);
       const fr = float(0.02).add(pow(un.sub(ndv), 5.0).mul(0.98));
-      const ruv = vRC.xy.div(vRC.w).add(normalView.xy.mul(0.025));
-      const rc = tRefl.sample(clamp(ruv, 0.001, 0.999)).rgb;
+      // coordonnées projetées à la convention WebGL (v vers le haut) ; les UV d'une texture de cible, en TSL, ont l'origine
+      // en haut (three retourne lui-même en WebGL2) : v retourné
+      const r = clamp(vRC.xy.div(vRC.w).add(normalView.xy.mul(0.025)), 0.001, 0.999);
+      const rc = tRefl.sample(vec2(r.x, float(1.0).sub(r.y))).rgb;
       e.addAssign(rc.mul(mix(0.35, 1.0, fr)).mul(uReflOn).mul(1.15));
     });
     return e;

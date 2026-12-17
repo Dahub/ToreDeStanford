@@ -10,6 +10,7 @@ import {
   materialColor, materialRoughness, materialMetalness, materialEmissive, materialNormal, positionView, positionViewDirection,
   normalView, faceDirection, instanceColor, vertexColor,
 } from 'three/tsl';
+import { cleUnique } from '../rendu.js';
 
 const un = float(1.0);
 
@@ -55,5 +56,6 @@ export function navireNoeuds(M, U, o) {
   } else if (o.soft) {   // panache : plus doux de profil
     M.emissiveNode = materialEmissive.mul(pow(abs(dot(normalView, positionViewDirection)), o.softPow ?? 2.5));
   }
-  return M;
+  // un programme par matériau : uDetA/uDetR et les textures capturées (texture(M.aoMap)…) lui sont propres
+  return cleUnique(M, 'navire');
 }

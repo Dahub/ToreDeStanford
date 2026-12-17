@@ -150,4 +150,6 @@ export function creerMateriauTSL(nom, def, K) {
   return fini(m, { fen, neon, vitre, cut: !!cut, trans });
 }
 
-function fini(m, kit) { m.userData.kit = kit; return m; }
+// un programme par matériau : uTeinte, uIntens, uAllumees, uRangs… lui sont propres (WebGPURenderer partagerait sinon
+// l'état construit, uniformes compris, entre matériaux de même forme ; voir cleUnique dans rendu.js)
+function fini(m, kit) { m.userData.kit = kit; m.customProgramCacheKey = () => 'kit:' + m.uuid; return m; }

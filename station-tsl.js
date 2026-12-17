@@ -10,6 +10,7 @@ import {
   positionWorld, normalWorld, cameraPosition, select,
 } from 'three/tsl';
 import { fbm, fbm4, snoise, craters } from './tsl-bruit.js';
+import { cleUnique } from './rendu.js';
 
 const carre = (x) => x.mul(x);   // pow(x, 2.0) de GLSL (le compilateur en fait x·x, x négatif compris)
 
@@ -226,7 +227,7 @@ export function planeteMat(o, { sunDir, sunCol }) {
     return col;
   })();
   m.uniforms = U;
-  return m;
+  return cleUnique(m, 'planete');   // Ashar IV, la lune et la géante : chacune ses couleurs
 }
 
 // ---------- atmosphère d'Ashar IV : diffusion simple (Rayleigh + poussière) par marche de rayon, avec l'ombre de la planète ----------
