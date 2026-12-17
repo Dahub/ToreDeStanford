@@ -163,6 +163,8 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
   const bl=new THREE.InstancedBufferGeometry();
   const bp=[],bi=[];const segs=4;for(let k=0;k<=segs;k++){const t=k/segs,w=(1-t*0.92)*0.5;bp.push(-w,t,0,w,t,0);}for(let k=0;k<segs;k++){const a0=k*2;bi.push(a0,a0+1,a0+2,a0+1,a0+3,a0+2);}
   bl.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));bl.setIndex(bi);
+  // normals are computed in the vertex shader; the attribute only keeps three r171+ from switching to flat shading (no normal attribute)
+  bl.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(bp.length),3));
   const off=new Float32Array(NB*2),rn=new Float32Array(NB*4);
   for(let i=0;i<NB;i++){off[i*2]=Math.random()*PATCH;off[i*2+1]=Math.random()*PATCH;rn[i*4]=Math.random();rn[i*4+1]=Math.random();rn[i*4+2]=Math.random();rn[i*4+3]=Math.random();}
   bl.setAttribute('aOff',new THREE.InstancedBufferAttribute(off,2));bl.setAttribute('aRnd',new THREE.InstancedBufferAttribute(rn,4));bl.instanceCount=NB;

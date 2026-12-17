@@ -168,8 +168,11 @@ body.locked #prompt{opacity:0}
   <div id="cross"></div>
 </div>
 
-<script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+<script>
+// one version of three for the whole page and its modules (?three=0.170.0 to compare with the old one)
+{const v=new URLSearchParams(location.search).get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`;
+ const s=document.createElement('script');s.type='importmap';
+ s.textContent=JSON.stringify({imports:{three:V+'build/three.module.js','three/addons/':V+'examples/jsm/'}});document.currentScript.after(s);}
 </script>
 <script>
 window.addEventListener('error',e=>{const m=document.getElementById('loadMsg');if(m){m.textContent='Erreur : '+(e.message||e);document.getElementById('load').style.opacity=1}});
@@ -182,6 +185,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { bloomR170 } from './bloom-r170.js';
 import { buildInterior } from './interior.js';
 import { createWalker } from './walker.js';
 import { buildHub, HUB_PROFILE } from './hub.js';
@@ -205,8 +209,9 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 // ambient occlusion that ignores cut-out foliage, grass, water and glass
 class AOPass extends GTAOPass{
-  overrideVisibility(){const c=this._visibilityCache;this.scene.traverse(o=>{c.set(o,o.visible);const m=o.material;
-    if(o.isPoints||o.isLine||o.isSprite||o.userData.noAO||(m&&!Array.isArray(m)&&(m.transparent||m.alphaTest>0)))o.visible=false;});}
+  noAO(o){const m=o.material;return o.isPoints||o.isLine||o.isSprite||o.userData.noAO||(m&&!Array.isArray(m)&&(m.transparent||m.alphaTest>0));}
+  overrideVisibility(){const c=this._visibilityCache;this.scene.traverse(o=>{c.set(o,o.visible);if(this.noAO(o))o.visible=false;});} // three r170: a Map, restored by GTAOPass
+  _overrideVisibility(){const c=this._visibilityCache;this.scene.traverse(o=>{if(o.visible&&this.noAO(o)){o.visible=false;c.push(o);}});} // r171+: a list of the hidden ones
   setSize(w,h){super.setSize(Math.max(1,Math.round(w*0.6)),Math.max(1,Math.round(h*0.6)));}
 }
 
@@ -251,7 +256,7 @@ renderer.setSize(innerWidth, innerHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = +THREE.REVISION>170?THREE.PCFShadowMap:THREE.PCFSoftShadowMap; // r187: PCFSoft is gone, PCF is soft (Vogel disk, shadow.radius)
 const ANISO = renderer.capabilities.getMaxAnisotropy();
 
 const scene = new THREE.Scene();       // meters, station frame
@@ -913,11 +918,12 @@ const rt=new THREE.WebGLRenderTarget(innerWidth*dpr,innerHeight*dpr,{type:THREE.
 const composer=new EffectComposer(renderer,rt);
 const farPass=new RenderPass(farScene,farCam);
 const nearPass=new RenderPass(scene,cam);nearPass.clear=false;nearPass.clearDepth=true;
-const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.55,0.55,1.9);
+const bloom=bloomR170(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.55,0.55,1.9));
 // cap what feeds the bloom: a near-point source thousands of times brighter than the scene would reveal
 // the square footprint of the separable blur kernels (the star's own round glow is drawn by its shader)
 {const m=bloom.materialHighPassFilter,k='vec4 texel = texture2D( tDiffuse, vUv );';
-  if(m.fragmentShader.includes(k)){m.fragmentShader=m.fragmentShader.replace(k,k+' texel.rgb = min( texel.rgb, vec3( 6.0 ) );');m.needsUpdate=true;}}
+  if(!m.fragmentShader.includes(k))console.error('bloom: high-pass shader changed, cap not applied');
+  m.fragmentShader=m.fragmentShader.replace(k,k+' texel.rgb = min( texel.rgb, vec3( 6.0 ) );');m.needsUpdate=true;}
 const finish=new ShaderPass({uniforms:{tDiffuse:{value:null},uT:{value:0},uV:{value:0.3},uG:{value:0.016},uGrade:{value:1}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
   fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uV,uG,uGrade;varying vec2 vUv;
@@ -1275,7 +1281,8 @@ function resize(){
 addEventListener('resize',resize);
 
 // ---------- loop ----------
-const clock=new THREE.Clock();let t=0,first=true,doorCur=0,rideSpd=0;const _pe=V3(),_fcp=V3();
+const clock={last:performance.now(),getDelta(){const n=performance.now(),d=(n-this.last)/1000;this.last=n;return d;}}; // THREE.Clock is deprecated (r183)
+let t=0,first=true,doorCur=0,rideSpd=0;const _pe=V3(),_fcp=V3();
 function frame(){
   nav.setCurrent(navCurrent());
   // on the colony's ground, the surface module draws in its own loop: the station pauses
@@ -1409,7 +1416,7 @@ function navCurrent(){
 }
 const nav=createNav({places:navPlaces()});
 
-window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior};
+window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
 resize();
 requestAnimationFrame(frame);
 }

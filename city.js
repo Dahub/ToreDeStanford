@@ -738,7 +738,7 @@ function tiersKit(inf,kit){const out=[];let toit=inf.base;
 // glTF pieces → Map(name → [{geometrie, materiau, tris}]), materials of the kit's shared library (by name)
 async function chargerPieces(kit,url){
   const [{GLTFLoader},{DRACOLoader}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/DRACOLoader.js')]);
-  const draco=new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
+  const draco=new DRACOLoader().setDecoderPath(new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href);
   const g=await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);draco.dispose();
   g.scene.updateMatrixWorld(true);const out=new Map(),repli=kit.materiaux.get('ville_metal_sombre');
   // the glass of the tubes: the library's clear glass (ville_vitre_claire) when the kit has it, otherwise its ville_vitre

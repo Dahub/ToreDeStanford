@@ -371,7 +371,7 @@ export function buildShip({ THREE, ANISO = 8, onProgress = () => { }, texBase } 
 #endif`)
         .replace('#include <emissivemap_fragment>', o.lights ? `#include <emissivemap_fragment>
 #ifdef USE_COLOR
-  totalEmissiveRadiance *= vColor;
+  totalEmissiveRadiance *= vColor.rgb;
 #endif` : o.soft ? `#include <emissivemap_fragment>
   totalEmissiveRadiance *= pow( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 2.5 );` : '#include <emissivemap_fragment>');
     };

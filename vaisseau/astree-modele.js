@@ -17,7 +17,7 @@
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 
-const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/';
+const DRACO = new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href;
 const KEEP = /^(feux-|S:lamp:)/;   // éléments procéduraux conservés : feux de position et lampes (émissifs animés)
 
 export function createAstreeModel({ THREE, ship, ANISO = 8, url, lightUrl }) {
