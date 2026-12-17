@@ -172,7 +172,7 @@ body.locked #prompt{opacity:0}
 // one version of three for the whole page and its modules (?three=0.170.0 to compare with the old one);
 // WebGPURenderer by default ('three' is then build/three.webgpu.js: one copy of three for the page, see rendu.js);
 // ?rendu=webgl: the former WebGLRenderer path (GLSL, EffectComposer), kept to compare; ?rendu=webgl2: WebGPURenderer on WebGL2
-{const Q=new URLSearchParams(location.search),v=Q.get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`,gpu=Q.get('rendu')!=='webgl';
+{const Q=new URLSearchParams(location.search),v=Q.get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`,gpu=Q.get('rendu')!=='webgl'&&+v.split('.')[1]>170; // the TSL modules need r171+
  const s=document.createElement('script');s.type='importmap';
  s.textContent=JSON.stringify({imports:{three:V+(gpu?'build/three.webgpu.js':'build/three.module.js'),'three/webgpu':V+'build/three.webgpu.js',
    'three/tsl':V+'build/three.tsl.js','three/addons/':V+'examples/jsm/'}});document.currentScript.after(s);}
@@ -1082,7 +1082,7 @@ function renderReflection(dt){
   _pl.setFromNormalAndCoplanarPoint(_rn,_rp).applyMatrix4(mirrorCam.matrixWorldInverse);
   _cl.set(_pl.normal.x,_pl.normal.y,_pl.normal.z,_pl.constant);const pm=mirrorCam.projectionMatrix.elements;
   _qv.set((Math.sign(_cl.x)+pm[8])/pm[0],(Math.sign(_cl.y)+pm[9])/pm[5],-1,(1+pm[10])/pm[14]);
-  _cl.multiplyScalar(2/_cl.dot(_qv));pm[2]=_cl.x;pm[6]=_cl.y;pm[10]=_cl.z+(NOEUDS?0:1)-0.003;pm[14]=_cl.w; // WebGPU: clip-space z in [0,1] (as ReflectorNode)
+  _cl.multiplyScalar(2/_cl.dot(_qv));pm[2]=_cl.x;pm[6]=_cl.y;pm[10]=_cl.z+(renderer.coordinateSystem===THREE.WebGPUCoordinateSystem?0:1)-0.003;pm[14]=_cl.w; // WebGPU backend: clip-space z in [0,1] (as ReflectorNode); the WebGL2 fallback keeps [-1,1]
   const w=interior.terrain.water,g=interior.terrain.grass,gv=g.visible;w.visible=false;g.visible=false;
   const shipsG=[astree.group,pelerin.group,martinet.group,elev.group];if(warFleet)shipsG.push(warFleet.group);const shipsV=shipsG.map(o=>o.visible);shipsG.forEach(o=>o.visible=false); // ships: not in the river's reflection
   const au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;

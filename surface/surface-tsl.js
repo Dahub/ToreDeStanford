@@ -256,7 +256,9 @@ export function postSurface({ renderer, scene, camera, lowEnd }) {
   const T = tonalite(renderer, vec4(hdr0.rgb.add(B.node.rgb), 1.0));
   pipeline.outputNode = finitionSurface(T.node, finish.uniforms);
   return { composer: null, ao, bloom: B.reglages, finish, rt: null, pipeline,
-    render: () => { T.maj(); pipeline.render(); }, resize: () => {}, dispose: () => { pipeline.dispose?.(); } };
+    render: () => { T.maj(); pipeline.render(); }, resize: () => {}, dispose: () => { pipeline.dispose?.(); },
+    // pipelines de la passe pour sa propre cible (MSAA), pas pour le canevas (renderer.compileAsync ne sert à rien ici)
+    compile: async () => { await scenePass.compileAsync(renderer); } };
 }
 
 // la PMREM du ciel (refreshEnv de surface.js) capturerait une scène vide tant que le matériau du ciel n'est pas compilé

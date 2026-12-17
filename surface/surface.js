@@ -356,7 +356,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   update(0, 0); refreshEnv(true);
   if (fromCtx) arriveFrom(fromCtx); else if (autoArrival) arrive(startAlt); else { camera.position.set(900, 520, 1100); ctl.setMode('orbit', { force: true }); ctl.orbit.target.set(0, 120, 0); ctl.orbit.update(); }
   update(0, 0);
-  try { await renderer.compileAsync(scene, camera); } catch (_) { }
+  try { if (PP.compile) await PP.compile(); else await renderer.compileAsync(scene, camera); } catch (_) { }
   prog(1, 'Prêt');
 
   return {

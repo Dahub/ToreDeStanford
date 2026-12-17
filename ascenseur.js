@@ -195,6 +195,7 @@ export function buildElevator(o) {
   const lineGeo = N => { const n = (N + 1) * 2, g = new THREE.BufferGeometry(), aJ = new Float32Array(n), aS = new Float32Array(n), idx = [];
     for (let j = 0; j <= N; j++) { aJ[2 * j] = aJ[2 * j + 1] = j; aS[2 * j] = -1; aS[2 * j + 1] = 1; if (j < N) { const a = 2 * j; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aJ', new THREE.BufferAttribute(aJ, 1)); g.setAttribute('aSide', new THREE.BufferAttribute(aS, 1)); g.setIndex(idx);
+    if (NOEUDS) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));   // WebGPU : le matériau en nœuds réclame uv (inutilisé)
     g.boundingSphere = new THREE.Sphere(V3(), 1e12); return g; };
   function makeLine({ A, B, rad, col, segs = 64, pattern = 1, far = false, atmoH = 0, minPx = 1.1, opacity = 1, amb = 0.012, cutIn = 0 }) {
     const L = A.distanceTo(B), dir = B.clone().sub(A).normalize(), seg = L / segs;
