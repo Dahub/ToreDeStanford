@@ -43,13 +43,8 @@
 //  Rendu : l'appelant fixe renderer.shadowMap.enabled = true AVANT le premier rendu (le module le fait aussi).
 //  Le module règle toneMapping / exposition à chaque render() et ne suppose pas qu'ils persistent.
 // ============================================================================
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-import { bloomR170 } from '../bloom-r170.js';
+import { NOEUDS } from '../rendu.js';
+const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders et chaîne de rendu de la surface en TSL
 import { heightAt, roadDist, ROADS, SITE, DAY, TILT, PLANET_R } from './site.js';
 import { makeAtmo, buildSky, skyState } from './ciel.js';
 import { buildSiteMaps, buildTerrain, buildRocks } from './terrain.js';
@@ -57,14 +52,6 @@ import { loadTextures, makeMaterials } from './materiaux.js';
 import { buildColony } from './colonie.js';
 import { buildAnchor, ANCH, PAX_R, BAYS, PAX_BAY } from './ancrage.js';
 import { createControls } from './controles.js';
-
-// occlusion ambiante qui ignore le verre, les points et le ciel (même principe que la station)
-class AOPass extends GTAOPass {
-  noAO(o) { const m = o.material; return o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0)); }
-  overrideVisibility() { const c = this._visibilityCache; this.scene.traverse(o => { c.set(o, o.visible); if (this.noAO(o)) o.visible = false; }); }   // three r170 : une Map
-  _overrideVisibility() { const c = this._visibilityCache; this.scene.traverse(o => { if (o.visible && this.noAO(o)) { o.visible = false; c.push(o); } }); }   // r171+ : la liste des objets masqués
-  setSize(w, h) { super.setSize(Math.max(1, Math.round(w * 0.55)), Math.max(1, Math.round(h * 0.55))); }
-}
 
 export async function buildSurface({ THREE, renderer, ANISO = 8, container = null, startAlt = 20000, arrivalDuration = 70, autoArrival = true, arrival: fromCtx = null,
   hour = 1.45, timeScale = 60, lowEnd = null, onProgress = () => { } } = {}) {
@@ -134,29 +121,47 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
         vF=smoothstep(80.0,40.0,length(p-uCam))*smoothstep(0.5,3.0,d); gl_PointSize=clamp(uPx*0.06/d,1.0,6.0); }`,
     fragmentShader: `uniform vec3 uCol; uniform float uA; varying float vF; void main(){ vec2 c=gl_PointCoord-0.5; float a=smoothstep(0.5,0.1,length(c))*vF*uA; if(a<0.004) discard; gl_FragColor=vec4(uCol,a); }`,
   }); own.mat.add(dmat);
-  const dust = new THREE.Points(dgeo, dmat); dust.frustumCulled = false; dust.name = 'poussière'; scene.add(dust);
+  const dust = NOEUDS ? SN.poussiere(dpos, dmat.uniforms) : new THREE.Points(dgeo, dmat); dust.frustumCulled = false; dust.name = 'poussière'; scene.add(dust);
 
-  // ---------------------------------------------------------------- chaîne de rendu
+  // ---------------------------------------------------------------- chaîne de rendu (EffectComposer en WebGL, RenderPipeline en WebGPU)
   const pr = renderer.getPixelRatio(), W0 = Math.max(1, dom.clientWidth), H0 = Math.max(1, dom.clientHeight);
-  const rt = new THREE.WebGLRenderTarget(W0 * pr, H0 * pr, { type: THREE.HalfFloatType, samples: lowEnd ? 0 : 4 });
-  const composer = new EffectComposer(renderer, rt);
-  composer.addPass(new RenderPass(scene, camera));
-  let ao = null;
-  if (!lowEnd) { ao = new AOPass(scene, camera, Math.round(W0 * pr * 0.55), Math.round(H0 * pr * 0.55));
-    ao.updateGtaoMaterial({ radius: 2.5, distanceExponent: 1.4, thickness: 2, scale: 1.1, samples: 12, distanceFallOff: 1.0 });
-    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 10 }); composer.addPass(ao); }
-  const bloom = bloomR170(new UnrealBloomPass(new THREE.Vector2(W0, H0), 0.5, 0.6, 1.6));
-  { const m = bloom.materialHighPassFilter, k = 'vec4 texel = texture2D( tDiffuse, vUv );'; if (m.fragmentShader.includes(k)) { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
-  const finish = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uV: { value: 0.32 }, uG: { value: 0.018 } },
-    vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-    fragmentShader: `uniform sampler2D tDiffuse;uniform float uT,uV,uG;varying vec2 vUv;
-      float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-      void main(){vec4 c=texture2D(tDiffuse,vUv); float l=dot(c.rgb,vec3(0.299,0.587,0.114));
-        vec3 g=c.rgb*mix(vec3(0.92,0.97,1.08),vec3(1.05,1.0,0.93),smoothstep(0.05,0.6,l)); g=mix(g,g*g*(3.0-2.0*g),0.25);
-        c.rgb=clamp(g,0.0,1.0); vec2 q=vUv-0.5; c.rgb*=1.0-uV*dot(q,q)*2.0; c.rgb+=(h(gl_FragCoord.xy+fract(uT)*91.7)-0.5)*uG; gl_FragColor=c;}` });
-  composer.addPass(finish);
+  const PP = NOEUDS ? SN.postSurface({ renderer, scene, camera, lowEnd }) : await postWebGL();
+  const { composer, ao, bloom, finish, rt } = PP;
+  async function postWebGL() {
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }, { GTAOPass }, { bloomR170 }] = await Promise.all([
+      import('three/addons/postprocessing/EffectComposer.js'), import('three/addons/postprocessing/RenderPass.js'), import('three/addons/postprocessing/UnrealBloomPass.js'),
+      import('three/addons/postprocessing/OutputPass.js'), import('three/addons/postprocessing/ShaderPass.js'), import('three/addons/postprocessing/GTAOPass.js'), import('../bloom-r170.js')]);
+    // occlusion ambiante qui ignore le verre, les points et le ciel (même principe que la station)
+    class AOPass extends GTAOPass {
+      noAO(o) { const m = o.material; return o.isPoints || o.isLine || o.isSprite || o.userData.noAO || (m && !Array.isArray(m) && (m.transparent || m.alphaTest > 0)); }
+      overrideVisibility() { const c = this._visibilityCache; this.scene.traverse(o => { c.set(o, o.visible); if (this.noAO(o)) o.visible = false; }); }   // three r170 : une Map
+      _overrideVisibility() { const c = this._visibilityCache; this.scene.traverse(o => { if (o.visible && this.noAO(o)) { o.visible = false; c.push(o); } }); }   // r171+ : la liste des objets masqués
+      setSize(w, h) { super.setSize(Math.max(1, Math.round(w * 0.55)), Math.max(1, Math.round(h * 0.55))); }
+    }
+    const rt = new THREE.WebGLRenderTarget(W0 * pr, H0 * pr, { type: THREE.HalfFloatType, samples: lowEnd ? 0 : 4 });
+    const composer = new EffectComposer(renderer, rt);
+    composer.addPass(new RenderPass(scene, camera));
+    let ao = null;
+    if (!lowEnd) { ao = new AOPass(scene, camera, Math.round(W0 * pr * 0.55), Math.round(H0 * pr * 0.55));
+      ao.updateGtaoMaterial({ radius: 2.5, distanceExponent: 1.4, thickness: 2, scale: 1.1, samples: 12, distanceFallOff: 1.0 });
+      ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 10 }); composer.addPass(ao); }
+    const bloom = bloomR170(new UnrealBloomPass(new THREE.Vector2(W0, H0), 0.5, 0.6, 1.6));
+    { const m = bloom.materialHighPassFilter, k = 'vec4 texel = texture2D( tDiffuse, vUv );'; if (m.fragmentShader.includes(k)) { m.fragmentShader = m.fragmentShader.replace(k, k + ' texel.rgb = min( texel.rgb, vec3( 6.0 ) );'); m.needsUpdate = true; } }
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    const finish = new ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uV: { value: 0.32 }, uG: { value: 0.018 } },
+      vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+      fragmentShader: `uniform sampler2D tDiffuse;uniform float uT,uV,uG;varying vec2 vUv;
+        float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+        void main(){vec4 c=texture2D(tDiffuse,vUv); float l=dot(c.rgb,vec3(0.299,0.587,0.114));
+          vec3 g=c.rgb*mix(vec3(0.92,0.97,1.08),vec3(1.05,1.0,0.93),smoothstep(0.05,0.6,l)); g=mix(g,g*g*(3.0-2.0*g),0.25);
+          c.rgb=clamp(g,0.0,1.0); vec2 q=vUv-0.5; c.rgb*=1.0-uV*dot(q,q)*2.0; c.rgb+=(h(gl_FragCoord.xy+fract(uT)*91.7)-0.5)*uG; gl_FragColor=c;}` });
+    composer.addPass(finish);
+    return { composer, ao, bloom, finish, rt,
+      render: (dt) => composer.render(dt),
+      resize: (w, h) => { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); bloom.resolution.set(w, h); },
+      dispose: () => { composer.dispose?.(); rt.dispose(); bloom.dispose?.(); ao?.dispose?.(); } };
+  }
 
   // ---------------------------------------------------------------- environnement (reflets) : régénéré quand le ciel change
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -326,15 +331,15 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = exposure;
     renderer.shadowMap.enabled = true; renderer.shadowMap.autoUpdate = true;
     renderer.info.autoReset = false; renderer.info.reset();
-    composer.render(dt);
+    PP.render(dt);
     stats.calls = renderer.info.render.calls; stats.tris = renderer.info.render.triangles; renderer.info.autoReset = true;
   }
   function resize(w, h) {
     camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
-    composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); bloom.resolution.set(w, h);
+    PP.resize(w, h);
   }
   function dispose() {
-    ctl.dispose(); composer.dispose?.(); rt.dispose(); if (envRT) envRT.dispose(); pmrem.dispose(); bloom.dispose?.(); ao?.dispose?.();
+    ctl.dispose(); PP.dispose(); if (envRT) envRT.dispose(); pmrem.dispose();
     own.geo.forEach(g => g.dispose()); own.mat.forEach(m => m.dispose()); own.tex.forEach(t => t.dispose());
     scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); }); scene.clear();
   }
@@ -343,6 +348,11 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   // premiers calculs puis compilation, pour éviter les à-coups au premier rendu
   await T.ready;
   prog(0.9, 'Compilation');
+  if (NOEUDS) {   // brouillard d'altitude pour tous les matériaux « fogify », aucun pour les autres (comme scene.fog = null en WebGL)
+    scene.fogNode = SN.brouillard(atmo);
+    scene.traverse(o => { for (const m of [].concat(o.material || [])) if (!m.isNodeMaterial && !m.userData.brouillard) m.fog = false; });
+    await SN.compilerEnv(renderer, envScene);
+  }
   update(0, 0); refreshEnv(true);
   if (fromCtx) arriveFrom(fromCtx); else if (autoArrival) arrive(startAlt); else { camera.position.set(900, 520, 1100); ctl.setMode('orbit', { force: true }); ctl.orbit.target.set(0, 120, 0); ctl.orbit.update(); }
   update(0, 0);

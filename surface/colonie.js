@@ -6,6 +6,9 @@
 import { heightAt, SITE, ROADS, polyAt, polyLength, mulberry32, roadDist } from './site.js';
 import { Batch, boxParts, geoDome } from './materiaux.js';
 import { ANCH, PAX_BAY, BAYS } from './ancrage.js';
+import { NOEUDS } from '../rendu.js';
+const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders de la surface en TSL
+
 
 // câble : faisceau de nanotubes de 20 m de large (comme côté station), plan x-y, centré sur l'axe ;
 // deux voies de grimpeurs, une sur chaque face du faisceau : A (côté nord, montées) et B (côté sud, cabine d'arrivée)
@@ -488,11 +491,11 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null) {
   // ---------------------------------------------------------------- halos des éclairages (nuit, brume)
   { const pos = new Float32Array(lampPts.length * 3), sz = new Float32Array(lampPts.length); lampPts.forEach((p, i) => { pos.set([p[0], p[1], p[2]], i * 3); sz[i] = p[3]; });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aS', new THREE.BufferAttribute(sz, 1)); own.geo.add(g);
-    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uN: { value: 0 }, uPx: { value: 800 } },
+    const halo = NOEUDS ? SN.halos(pos, sz) : null, mat = halo ? halo.material : new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uN: { value: 0 }, uPx: { value: 800 } },
       vertexShader: `attribute float aS; uniform float uPx; varying float vF; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mv; float d=-mv.z; vF=smoothstep(2500.0,300.0,d); gl_PointSize=clamp(uPx*7.0*aS/d,2.0,90.0); }`,
       fragmentShader: `uniform float uN; varying float vF; void main(){ vec2 c=gl_PointCoord-0.5; float r=length(c)*2.0; float a=exp(-r*r*5.0)*0.55+exp(-r*r*40.0)*0.6; gl_FragColor=vec4(vec3(1.0,0.78,0.5)*a*uN*vF,1.0); }` });
-    own.mat.add(mat); const halo = new THREE.Points(g, mat); halo.frustumCulled = false; halo.userData.noAO = true; halo.name = 'halos'; root.add(halo);
-    anim.push((t, simT, night) => { mat.uniforms.uN.value = night * 0.9; mat.uniforms.uPx.value = innerHeight; halo.visible = night > 0.02; }); }
+    own.mat.add(mat); const halos = halo || new THREE.Points(g, mat); halos.frustumCulled = false; halos.userData.noAO = true; halos.name = 'halos'; root.add(halos);
+    anim.push((t, simT, night) => { mat.uniforms.uN.value = night * 0.9; mat.uniforms.uPx.value = innerHeight; halos.visible = night > 0.02; }); }
   return { group: root, plan, anim, portPads, domes };
 }
 

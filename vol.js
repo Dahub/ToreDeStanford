@@ -13,6 +13,7 @@
 // ============================================================================
 import { buildEscadrille, PATROLS } from './vaisseau/taon.js';
 
+import { NOEUDS, TSL } from './rendu.js';
 export const SECTOR = 30000;          // rayon du secteur (m)
 const HARD = 2000;                    // le mur amorti, au-delà de la limite
 const RHO = 10;                       // rayon de collision du chasseur (23 m de long, 17 m d'envergure)
@@ -61,7 +62,10 @@ export function createFlight(o) {
   const dotT = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
-  const dust = new THREE.Points(dustG, new THREE.PointsMaterial({ size: 0.5, map: dotT, color: 0x8fa4b8, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  const dustM = { size: 0.5, map: dotT, color: 0x8fa4b8, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false };
+  // WebGPU ne trace que des points d'un pixel : un sprite instancié par grain, même taille (atténuée avec la distance)
+  const dust = NOEUDS ? (() => { const m = new THREE.PointsNodeMaterial(dustM); m.positionNode = TSL.instancedBufferAttribute(dustG.attributes.position);
+    const sp = new THREE.Sprite(m); sp.count = DUST; return sp; })() : new THREE.Points(dustG, new THREE.PointsMaterial(dustM));
   dust.frustumCulled = false; dust.visible = false; dust.userData.noAO = true; scene.add(dust);
   const dustO = V3();
 

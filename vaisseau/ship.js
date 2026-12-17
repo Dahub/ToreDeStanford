@@ -13,6 +13,8 @@
 //    pour la peinture, les panneaux, l'usure, les marquages et les hublots
 // ============================================================================
 
+import { NOEUDS } from '../rendu.js';
+const VT = NOEUDS ? await import('./vaisseau-tsl.js') : null;
 export const SHIP_INFO = {
   name: 'Astrée', registry: 'CTA-1147', length: 1000,
   spinRadius: 72, spinRPM: 0, // rempli plus bas
@@ -345,7 +347,8 @@ export function buildShip({ THREE, ANISO = 8, onProgress = () => { }, texBase } 
     if (o.lm) { M.lightMap = o.lm; M.lightMapIntensity = 0; }
     if (o.vc) M.vertexColors = true;
     const U = { uDetA: { value: o.detA ?? 0.9 }, uDetR: { value: o.detR ?? 1 }, uBk: { value: new THREE.Vector3(...(o.bk || [0.85, 0.75, 0.5])) } };
-    M.onBeforeCompile = sh => {
+    if (NOEUDS) VT.navireNoeuds(M, U, o);   // WebGPU : les mêmes retouches en nœuds (vaisseau-tsl.js)
+    else M.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.fragmentShader = 'uniform float uDetA, uDetR;\nuniform vec3 uBk;\n' + sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

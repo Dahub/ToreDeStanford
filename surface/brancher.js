@@ -25,7 +25,7 @@ const HIDE = `body.sf-on #hud,body.sf-on #ihud,body.sf-on #cap,body.sf-on #bSnd,
 
 export function surfaceHandler({ preload = false, THREE: T0 = null, renderer: R0 = null } = {}) {
   let pre = null;
-  if (preload && T0 && R0) pre = buildSurface({ THREE: T0, renderer: R0, ANISO: R0.capabilities.getMaxAnisotropy(), autoArrival: false }).then(S => { S.setActive(false); return S; });
+  if (preload && T0 && R0) pre = buildSurface({ THREE: T0, renderer: R0, ANISO: (R0.capabilities?.getMaxAnisotropy?.() ?? R0.getMaxAnisotropy()), autoArrival: false }).then(S => { S.setActive(false); return S; });
   let used = false;
   const handler = async function (ctx, api) {
     used = true;
@@ -36,7 +36,7 @@ export function surfaceHandler({ preload = false, THREE: T0 = null, renderer: R0
     root.append(msg); document.head.append(style); document.body.append(root); document.body.classList.add('sf-on');
     let S;
     try {
-      S = pre ? await pre : await buildSurface({ THREE: api.THREE, renderer: api.renderer, ANISO: api.renderer.capabilities.getMaxAnisotropy(), container: root, autoArrival: false });
+      S = pre ? await pre : await buildSurface({ THREE: api.THREE, renderer: api.renderer, ANISO: (api.renderer.capabilities?.getMaxAnisotropy?.() ?? api.renderer.getMaxAnisotropy()), container: root, autoArrival: false });
     } catch (e) { console.warn('surface', e); root.remove(); style.remove(); document.body.classList.remove('sf-on'); api.back(); return; }
     msg.remove();
     S.arriveFrom(ctx || {});

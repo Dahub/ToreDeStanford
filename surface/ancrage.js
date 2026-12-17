@@ -13,6 +13,9 @@
 // ============================================================================
 import { Batch } from './materiaux.js';
 import { fogify } from './ciel.js';
+import { NOEUDS } from '../rendu.js';
+const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders de la surface en TSL
+
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mulberry32 } from './site.js';
 
@@ -102,7 +105,7 @@ export function buildAnchor(THREE, M, own, lowEnd, plan, H, atmo = null) {
   }
 
   // ================================================================ faisceaux de nuit sur la structure de tension
-  const beamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uI: { value: 0 } },
+  const beamMat = NOEUDS ? SN.faisceauMat(0) : new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uI: { value: 0 } },
     vertexShader: `varying float vH; varying vec3 vN, vV; void main(){ vH=uv.y; vec4 w=modelMatrix*vec4(position,1.0); vN=normalize(mat3(modelMatrix)*normal); vV=normalize(cameraPosition-w.xyz); gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: `uniform float uI; varying float vH; varying vec3 vN, vV; void main(){ float e=pow(abs(dot(vN,vV)),1.5); float a=(1.0-vH)*(1.0-vH)*e*uI; gl_FragColor=vec4(vec3(1.0,0.86,0.66)*a,1.0); }` });
   own.mat.add(beamMat);
