@@ -18,7 +18,7 @@ const un = float(1.0);
 function relief(base, M) {
   const tex = texture(M.bumpMap), s = uniform(M.bumpScale);
   // même TextureNode, UV décalées d'une dérivée écran (la transformation d'UV de la texture reste appliquée)
-  const lire = (f) => float(tex.cache().context({ getUV: (t) => f(t.uvNode || uv()), forceUVContext: true }).x);
+  const lire = (f) => float(tex.isolate().context({ getUV: (t) => f(t.uvNode || uv()), forceUVContext: true }).x);
   const Hll = lire((u) => u);
   const dx = lire((u) => u.add(dFdx(u))).sub(Hll).mul(s), dy = lire((u) => u.add(dFdy(u))).sub(Hll).mul(s);
   const sx = normalize(dFdx(positionView)), sy = normalize(dFdy(positionView));
@@ -49,11 +49,9 @@ export function navireNoeuds(M, U, o) {
   if (rough !== materialRoughness) M.roughnessNode = rough;
   if (metal) M.metalnessNode = metal;
   if (M.bumpMap && M.normalMap) M.normalNode = relief(materialNormal, M);   // la carte de normales seule sinon (comme en GLSL)
-  if (o.lights) {   // feux : émission × couleur d'instance ou de sommet
-    M.emissiveNode = Fn((a, b) => {
-      const obj = (b ?? a).object;
-      return obj?.instanceColor ? materialEmissive.mul(instanceColor) : M.vertexColors ? materialEmissive.mul(vertexColor().rgb) : materialEmissive;
-    })();
+  if (o.lights) {   // feux : émission × couleur de sommet (variante du modèle Blender) ou d'instance (InstancedMesh des feux)
+    // choisi à la création, pas par objet dans une Fn : le résultat d'une Fn se garde d'un objet à l'autre (même matériau)
+    M.emissiveNode = o.vc ? materialEmissive.mul(vertexColor().rgb) : materialEmissive.mul(instanceColor);
   } else if (o.soft) {   // panache : plus doux de profil
     M.emissiveNode = materialEmissive.mul(pow(abs(dot(normalView, positionViewDirection)), o.softPow ?? 2.5));
   }
