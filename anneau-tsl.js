@@ -1,0 +1,170 @@
+// ============================================================================
+//  Shaders de l'intérieur de l'anneau en TSL (voie WebGPU) : terrain (mélange de 10 matériaux PBR), eau (profondeur,
+//  écume, reflet), herbe et cultures (brins posés sur le GPU), feuillage (balancement). Portage des onBeforeCompile de
+//  terrain.js et flora.js, qui restent la voie WebGL. Chargé seulement en WebGPU.
+// ============================================================================
+import * as THREE from 'three/webgpu';
+import {
+  Fn, uniform, attribute, varying, vec2, vec3, vec4, float, floor, fract, sin, cos, dot, mix, smoothstep, clamp, max, abs, pow,
+  length, normalize, cross, select, texture, dFdx, dFdy, If, uv, normalMap, positionGeometry, positionLocal, positionWorld,
+  positionView, normalLocal, normalView, modelWorldMatrix, materialEmissive, diffuseColor, instancedBufferAttribute, atan, mod,
+  textureLevel, positionViewDirection, property, varyingProperty,
+} from 'three/tsl';
+import { partage } from './rendu.js';
+
+const un = float(1.0);
+
+// ---------- terrain : SPLAT_HEAD / SPLAT de terrain.js ----------
+// o : { SC (10 échelles), M1, P1, M2, P2, CS, CC, W1, W2 } (les valeurs que terrain.js écrit dans le GLSL)
+const th = (p) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+const thp = (i, P) => th(vec2(mod(i.x, P), i.y));
+const tn = Fn(([p, P]) => {
+  const i = floor(p).toVar(), f0 = fract(p), f = f0.mul(f0).mul(float(3.0).sub(f0.mul(2.0))).toVar();
+  return mix(mix(thp(i, P), thp(i.add(vec2(1.0, 0.0)), P), f.x), mix(thp(i.add(vec2(0.0, 1.0)), P), thp(i.add(vec2(1.0, 1.0)), P), f.x), f.y);
+}).setLayout({ name: 'terrainTn', type: 'float', inputs: [{ name: 'p', type: 'vec2' }, { name: 'P', type: 'float' }] });
+const RG = [0.93, 0.95, 0.8, 0.9, 0.96, 0.72, 0.45, 0.94, 0.68, 0.74];
+const TN = [[0.84, 1.1, 0.72], [0.92, 1.0, 0.84], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0.95, 0.95, 0.95], [0.86, 1.08, 0.7], [1.12, 1.12, 1.12], [1, 1, 1]];
+
+const terrainN = property('vec3', 'terrainN');   // normale de détail mélangée, posée par le calcul de la couleur
+export function terrainNoeuds(mat, U, fillU, o) {
+  const tAlb = texture(U.tAlb.value), tNor = texture(U.tNor.value);
+  // les tableaux de textures arrivent après coup (loadTextures remplace U.tAlb.value / U.tNor.value)
+  tAlb.onRenderUpdate(() => { if (tAlb.value !== U.tAlb.value) tAlb.value = U.tAlb.value; });
+  tNor.onRenderUpdate(() => { if (tNor.value !== U.tNor.value) tNor.value = U.tNor.value; });
+  const vW = varying(attribute('aW', 'vec4')), vW2 = varying(attribute('aW2', 'vec4')), vW3 = varying(attribute('aW3', 'vec2')), vCrop = varying(attribute('aCrop', 'vec3'));
+  const vM = varying(uv(), 'vM');
+  const calc = Fn(() => {
+    const wt = [vW.x, vW.y, vW.z, vW.w, vW2.x, vW2.y, vW2.z, vW2.w, vW3.x, vW3.y];
+    const gx = dFdx(vM).toVar(), gy = dFdy(vM).toVar();
+    const mac = tn(vM.div(o.M1), o.P1).toVar(), mac2 = tn(vM.div(o.M2).add(vec2(0.0, 5.3)), o.P2);
+    const albAcc = vec3(0.0).toVar(), norAcc = vec3(0.0).toVar(), tot = float(0.0).toVar(), rAcc = float(0.0).toVar();
+    for (let i = 0; i < 10; i++) {
+      const w = wt[i];
+      If(w.greaterThanEqual(0.004), () => {
+        const sc = o.SC[i], sc2 = o.CC / Math.floor(o.CC / (sc * 3.0) + 0.5);
+        const u1 = vM.div(sc), u2 = vM.div(sc2).add(vec2(0.37, 0.11));
+        const a1 = tAlb.sample(u1).depth(i).grad(gx.div(sc), gy.div(sc)).rgb;
+        const a2 = tAlb.sample(u2).depth(i).grad(gx.div(sc2), gy.div(sc2)).rgb;
+        const a = mix(a1, a2, mac.mul(0.35).add(0.2)).mul(vec3(...TN[i])).toVar();
+        const hgt = dot(a, vec3(0.3, 0.5, 0.2));
+        const b = w.mul(hgt.mul(1.4).add(0.3));
+        const bw = b.mul(b).mul(b).add(1e-6).toVar();
+        const n = tNor.sample(u1).depth(i).grad(gx.div(sc), gy.div(sc)).xyz.mul(2.0).sub(1.0);
+        albAcc.addAssign(a.mul(bw)); norAcc.addAssign(n.mul(bw)); rAcc.addAssign(bw.mul(RG[i])); tot.addAssign(bw);
+      });
+    }
+    const alb = albAcc.div(tot).toVar(), trough = rAcc.div(tot).toVar();
+    terrainN.assign(normalize(norAcc.div(tot).add(vec3(0.0, 0.0, 0.001))));
+    alb.mulAssign(mac2.mul(0.24).add(0.88));
+    const wet = un.sub(smoothstep(o.W1, o.W2, vCrop.z));
+    alb.mulAssign(mix(1.0, 0.56, wet)); trough.assign(mix(trough, 0.28, wet.mul(0.85)));
+    If(vCrop.y.greaterThan(0.01), () => {
+      const ct = floor(vCrop.x.add(0.5)), cs = o.CS;
+      const det = tAlb.sample(vM.div(cs)).depth(7).grad(gx.div(cs), gy.div(cs)).rgb, dl = dot(det, vec3(0.33)).mul(2.3);
+      const c4 = floor(vM.mul(3.1)), f4 = select(th(c4).greaterThanEqual(0.95), 1.0, 0.0);   // step(0.95, th(c))
+      const cc = select(ct.equal(1), vec3(0.80, 0.62, 0.30).mul(dl), select(ct.equal(2), vec3(0.15, 0.29, 0.09).mul(dl), select(ct.equal(3), vec3(0.88, 0.78, 0.16).mul(dl),
+        select(ct.equal(4), mix(alb, mix(vec3(0.9, 0.78, 0.3), vec3(0.78, 0.42, 0.62), th(c4.add(3.0))), f4.mul(0.45)), alb))));
+      const pat = select(ct.equal(2), smoothstep(0.12, 0.3, abs(fract(vM.y.div(0.9)).sub(0.5))), 1.0);
+      alb.assign(mix(alb, cc, vCrop.y.mul(pat)));
+    });
+    return vec4(alb, trough);
+  });
+  const res = calc().toVar('terrainRes');
+  mat.colorNode = vec4(res.rgb, 1.0);
+  mat.roughnessNode = res.a;
+  // normale mélangée (calculée avec la couleur, voir terrainN) : repère tangent d'après les dérivées des UV, comme getTangentFrame
+  mat.normalNode = normalMap(terrainN.mul(0.5).add(0.5));
+  mat.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(partage(fillU)));
+  return mat;
+}
+
+// ---------- eau : profondeur lue dans la texture du terrain, écume, reflet de la caméra miroir ----------
+// wU : { uData, uWT, tRefl, uTexMat, uReflOn } ({ value }) ; o : { FLOOR, C, NS, NY, HALF, WATER }
+export function eauNoeuds(mat, wU, o) {
+  const uWT = partage(wU.uWT), uReflOn = partage(wU.uReflOn), uTexMat = uniform(wU.uTexMat.value);
+  // valeur initiale : une texture de cible de rendu, pour que TextureNode retourne l'axe v en WebGPU (comme pour reflRT)
+  const tRefl = texture(new THREE.RenderTarget(1, 1).texture);
+  tRefl.onRenderUpdate(() => { if (wU.tRefl.value && tRefl.value !== wU.tRefl.value) tRefl.value = wU.tRefl.value; });
+  const vSY = varying(Fn(() => {
+    const p = positionGeometry, wphi = atan(p.z, p.x).toVar();
+    If(wphi.lessThan(0.0), () => { wphi.addAssign(6.2831853); });
+    return vec2(wphi.mul(o.FLOOR), p.y);
+  })(), 'vSY');
+  const vRC = varying(uTexMat.mul(modelWorldMatrix.mul(vec4(positionGeometry, 1.0))), 'vRC');
+  const hb = textureLevel(wU.uData.value, vec2(vSY.x.div(o.C).add(0.5 / o.NS), vSY.y.add(o.HALF + 0.5).div(o.NY)), 0).x;
+  const dep = float(o.WATER).sub(hb).toVar('eauDep');
+  const shd = smoothstep(0.0, 1.7, dep);
+  const base = mix(vec3(0.045, 0.055, 0.03), vec3(0.006, 0.02, 0.024), shd);
+  const foam = un.sub(smoothstep(0.0, 0.06, dep)).mul(sin(vSY.x.mul(1.3).add(vSY.y.mul(1.1)).add(uWT.mul(1.1))).mul(0.4).add(0.6));
+  mat.colorNode = vec4(mix(base, vec3(0.5, 0.53, 0.5), foam.mul(0.12)), mix(0.18, 0.94, smoothstep(0.0, 0.95, dep)));
+  // reflet : la caméra miroir (index.html) rend la rivière ; Fresnel de Schlick, ajouté à l'émission
+  mat.emissiveNode = Fn(() => {
+    const e = materialEmissive.toVar();
+    If(uReflOn.greaterThan(0.01), () => {
+      const ndv = clamp(dot(normalView, positionViewDirection), 0.0, 1.0);
+      const fr = float(0.02).add(pow(un.sub(ndv), 5.0).mul(0.98));
+      const ruv = vRC.xy.div(vRC.w).add(normalView.xy.mul(0.025));
+      const rc = tRefl.sample(clamp(ruv, 0.001, 0.999)).rgb;
+      e.addAssign(rc.mul(mix(0.35, 1.0, fr)).mul(uReflOn).mul(1.15));
+    });
+    return e;
+  })();
+  return mat;
+}
+
+// ---------- herbe et cultures : brins posés au sommet d'après la texture du terrain ----------
+// GU : { uData, uCenter, uTime, uC, uFloor, uP, uNS } ({ value }) ; o : { HALF, NY, eauHerbe, eauJonc } (seuils d'eau)
+export function herbeNoeuds(mat, GU, o) {
+  const uData = GU.uData.value, uCenter = uniform(GU.uCenter.value), uTime = partage(GU.uTime);
+  const uC = GU.uC.value, uFloor = GU.uFloor.value, uP = GU.uP.value, uNS = GU.uNS.value;
+  const aOff = attribute('aOff', 'vec2'), aRnd = attribute('aRnd', 'vec4');
+  const vGCol = varyingProperty('vec3', 'vGCol');
+  mat.positionNode = Fn(() => {
+    const gS = aOff.x.add(floor(uCenter.x.sub(aOff.x).div(uP).add(0.5)).mul(uP)).toVar();
+    const gY = aOff.y.add(floor(uCenter.y.sub(aOff.y).div(uP).add(0.5)).mul(uP)).toVar();
+    const dat = textureLevel(uData, vec2(gS.div(uC).mul(uNS).div(uNS).add(0.5 / uNS), gY.add(o.HALF + 0.5).div(o.NY)), 0).toVar();
+    const gh = dat.x, dens = dat.y, ct = dat.z, cov = dat.w;
+    const dist = length(vec2(gS, gY).sub(uCenter)), fade = un.sub(smoothstep(uP * 0.32, uP * 0.5, dist));
+    const ht = float(0.0).toVar(), wd = float(0.07).toVar(), keep = dens.toVar();
+    const cB = vec3(0.07, 0.14, 0.035).toVar(), cT = vec3(0.42, 0.56, 0.2).toVar();
+    If(ct.greaterThan(0.5).and(ct.lessThan(1.5)), () => { keep.assign(cov); ht.assign(0.95); wd.assign(0.018); cB.assign(vec3(0.36, 0.30, 0.12)); cT.assign(vec3(0.95, 0.80, 0.44)); })
+      .ElseIf(ct.greaterThan(1.5).and(ct.lessThan(2.5)), () => { keep.assign(cov.mul(select(abs(fract(gY.div(0.9)).sub(0.5)).mul(2.0).greaterThanEqual(0.42), 1.0, 0.0))); ht.assign(0.34); wd.assign(0.13); cB.assign(vec3(0.05, 0.14, 0.04)); cT.assign(vec3(0.22, 0.42, 0.14)); })
+      .ElseIf(ct.greaterThan(2.5).and(ct.lessThan(3.5)), () => { keep.assign(cov); ht.assign(1.05); wd.assign(0.03); cB.assign(vec3(0.12, 0.24, 0.06)); cT.assign(vec3(0.98, 0.85, 0.12)); })
+      .ElseIf(ct.greaterThan(4.5).and(ct.lessThan(5.5)), () => { keep.assign(cov); ht.assign(1.75); wd.assign(0.03); cB.assign(vec3(0.14, 0.19, 0.07)); cT.assign(vec3(0.56, 0.53, 0.32)); })
+      .Else(() => {
+        ht.assign(aRnd.y.mul(0.22).add(0.2));
+        If(ct.greaterThan(3.5).and(aRnd.x.greaterThan(0.92)), () => { cT.assign(mix(vec3(0.98, 0.9, 0.4), vec3(0.9, 0.45, 0.75), aRnd.z)); ht.addAssign(0.12); });
+      });
+    const seuil = select(ct.greaterThan(4.5).and(ct.lessThan(5.5)), o.eauJonc, o.eauHerbe);
+    const alive = select(aRnd.w.lessThanEqual(keep.mul(fade)), 1.0, 0.0).mul(select(gh.greaterThanEqual(seuil), 1.0, 0.0));
+    ht.mulAssign(aRnd.y.mul(0.56).add(0.72).mul(alive));
+    const phi = gS.div(uFloor), radial = vec3(cos(phi), 0.0, sin(phi)), Uu = radial.negate(), Tt = vec3(sin(phi).negate(), 0.0, cos(phi)), Aa = vec3(0.0, 1.0, 0.0);
+    const ang = aRnd.x.mul(6.2831), side = Tt.mul(cos(ang)).add(Aa.mul(sin(ang))), face = normalize(cross(side, Uu));
+    const t = positionGeometry.y;
+    const wind = vec2(sin(uTime.mul(1.7).add(gS.mul(0.33)).add(gY.mul(0.21))), cos(uTime.mul(1.3).add(gS.mul(0.19)).sub(gY.mul(0.27)))).mul(0.16).add(aRnd.zw.sub(0.5).mul(0.35));
+    const gpos = radial.mul(float(uFloor).sub(gh)).add(Aa.mul(gY)).add(side.mul(positionGeometry.x).mul(wd)).add(Uu.mul(t.mul(ht))).add(Tt.mul(wind.x).add(Aa.mul(wind.y)).mul(t).mul(t).mul(ht));
+    normalLocal.assign(normalize(Uu.mul(0.92).add(face.mul(0.2))));   // la normale du brin, pour l'éclairage et le biais des ombres
+    vGCol.assign(mix(cB, cT, smoothstep(0.0, 0.9, t)).mul(aRnd.z.mul(0.44).add(0.78)));
+    return gpos;
+  })();
+  mat.colorNode = vec4(vGCol, 1.0);   // couleur blanche × couleur du brin (color_fragment puis *= vGCol)
+  return mat;
+}
+
+// ---------- feuillage : balancement au vent, lumière propre (émission += diffuse × 0,08) ----------
+// En GLSL le balancement se calcule dans le repère du modèle (transformed) avec la position de l'instance comme phase.
+// En WebGPU, positionNode s'applique après l'instanciation et la matrice d'instance n'est pas exposée : lue par objet,
+// elle se mélange entre InstancedMesh qui partagent un matériau (tampon du premier objet, erreur de validation). On prend
+// donc la position après instanciation pour la phase et pour le déplacement (même amplitude, phase variant un peu dans
+// la couronne) : invisible à l'arrêt, le mouvement reste un léger balancement.
+export function feuilleNoeuds(mat, uT) {
+  const t = partage(uT);
+  const p = positionGeometry, ip = positionLocal;
+  const sway = sin(t.mul(1.3).add(ip.x.mul(0.05)).add(ip.z.mul(0.07))).mul(0.06).add(sin(t.mul(3.1).add(p.x.mul(1.7)).add(p.z.mul(1.3))).mul(0.035));
+  const k = max(0.0, p.y.sub(1.0)).mul(0.25);
+  // expression simple, sans Fn : un positionNode Fn(...)() garde la position instanciée du premier InstancedMesh qui partage
+  // le matériau (tampon de matrices d'un autre maillage, erreur de validation WebGPU)
+  mat.positionNode = positionLocal.add(vec3(sway.mul(k), 0.0, sway.mul(0.7).mul(k)));
+  mat.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(0.08));
+  return mat;
+}

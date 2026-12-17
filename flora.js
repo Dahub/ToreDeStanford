@@ -3,6 +3,8 @@
 // ne traitent que les tronçons visibles.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { NOEUDS } from './rendu.js';
+const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: the foliage shader in TSL
 import { register as lodRegister, thinCards } from './lod.js';
 import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW} from './zones.js';
 
@@ -102,7 +104,8 @@ export function createFlora({ANISO,addCirc}){
   const uT={value:0};
   function leafMat(url){
     const m=new THREE.MeshStandardMaterial({map:typeof url==='string'?T(url,true):url,alphaTest:0.42,side:THREE.DoubleSide,roughness:0.78,metalness:0});
-    m.onBeforeCompile=sh=>{sh.uniforms.uT=uT;
+    if(NOEUDS)AT.feuilleNoeuds(m,uT);
+    else m.onBeforeCompile=sh=>{sh.uniforms.uT=uT;
       sh.vertexShader='uniform float uT;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         #ifdef USE_INSTANCING
         vec3 ip=instanceMatrix[3].xyz;

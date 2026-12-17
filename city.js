@@ -17,6 +17,8 @@
 import * as THREE from 'three';
 import { chunkify } from './lod.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { NOEUDS } from './rendu.js';
+const CT=NOEUDS?await import('./city-tsl.js'):null; // WebGPU: the facade and sign shaders in TSL
 import {canalStairs,bridgeS} from './canal.js';
 import {C,FLOOR,SEC,OFF,TUBE,MONO_Y,zoneW,riverY,riverHalf,towerD,cityPark,fbm,sm,wrapS,NS,NY,HALF,TER_C,spokeS} from './zones.js';
 
@@ -435,6 +437,7 @@ vec3 roomCol(vec2 cf,vec2 ci,float W,float Hh,vec3 d,float seed,out float lit,bo
   lit=step(0.42,r);return c;
 }`;
 function facadeMaterial(U,fillU){
+  if(NOEUDS)return CT.facadeMaterialTSL(U,fillU);
   const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.8,metalness:0});
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);sh.uniforms.uFill=fillU;
     sh.vertexShader='attribute vec4 aSty;attribute vec4 aSty2;varying vec4 vSty;varying vec4 vSty2;varying vec2 vFac;varying float vRoof;varying vec3 vRw;varying vec3 vUw;varying vec3 vNw;varying vec3 vView;\n'
@@ -528,11 +531,13 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     const im=new THREE.InstancedMesh(g,facMat,list.length);
     list.forEach((p,i)=>im.setMatrixAt(i,p.ls!==undefined?mtx(p.s,p.y,p.base,p.ls,p.top-p.base,p.ly,p.rot||0):mtx(p.s0+p.w/2,(p.y0+p.y1)/2,p.base,p.w,p.top-p.base,p.y1-p.y0)));
     if(list.length&&list[0].col)list.forEach((p,i)=>im.setColorAt(i,p.col));
+    if(NOEUDS)CT.colonnesInstance(g,im); // WebGPU: the instance frame as plain instanced attributes (city-tsl.js)
     im.castShadow=im.receiveShadow=true;im.computeBoundingSphere();parent.add(im);return im;}
 
   const M=(c,o={})=>addFill(new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.7},o)));
   const signM=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.5});const sU={value:0};
-  signM.onBeforeCompile=sh=>{sh.uniforms.uSN=sU;sh.fragmentShader='uniform float uSN;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*(0.25+uSN*2.2);');};signM.customProgramCacheKey=()=>'sign';
+  if(NOEUDS)CT.enseigneTSL(signM,sU);
+  else signM.onBeforeCompile=sh=>{sh.uniforms.uSN=sU;sh.fragmentShader='uniform float uSN;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*(0.25+uSN*2.2);');};signM.customProgramCacheKey=()=>'sign';
   const inst=(geo,mat,L,cols,r,shadow=true,parent=root)=>{if(!L.length)return;const im=new THREE.InstancedMesh(geo,mat,L.length);L.forEach((m,i)=>{im.setMatrixAt(i,m);if(cols)im.setColorAt(i,cols[i]);});
     im.castShadow=shadow;im.receiveShadow=true;im.computeBoundingSphere();parent.add(im);if(r<Infinity){im.layers.set(1);im.userData.noAO=true;}chunkify(im,48,r);};
 
