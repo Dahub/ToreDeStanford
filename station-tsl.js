@@ -233,8 +233,8 @@ export function planeteMat(o, { sunDir, sunCol }) {
       const kO = exp(length(co).mul(0.006 / 0.07).pow(2.0).negate()).toVar();   // de moins en moins loin de la colonie
       const densite = (gp, dO) => exp(dot(gp, gp).div(-6.4e-7)).mul(1.25).add(exp(dot(gp, gp).div(-9e-6)).mul(0.25))
         .add(kO.mul(1.1).mul(exp(dot(dO, dO).div(-2.9))));
-      // îlots éclairés : densité × énergie (0,6 par case) donne la luminance moyenne
-      const s2 = fw.mul(fw).mul(0.25).add(0.0324).toVar(), fi = floor(gf), pts = float(0).toVar();
+      // îlots éclairés : densité × énergie (0,8 par case) donne la luminance moyenne ; 0,6 px au moins (pas de scintillement)
+      const s2 = fw.mul(fw).mul(0.36).add(0.0324).toVar(), fi = floor(gf), pts = float(0).toVar();
       for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
         const id = fi.add(vec2(i, j));
         const h0 = fract(vec3(id.x, id.y, id.x).mul(vec3(0.1031, 0.1030, 0.0973))).toVar();
@@ -245,11 +245,12 @@ export function planeteMat(o, { sunDir, sunCol }) {
         const d = gf.sub(cf);
         pts.addAssign(step(h3.z, densite(gp, dO)).mul(exp(dot(d, d).div(s2.mul(-2.0)))));
       }
-      pts.mulAssign(float(0.6 / 6.2832).div(s2));
+      pts.mulAssign(float(0.8 / 6.2832).div(s2));
       const dO = gc.sub(co).mul(24.0).toVar(), dens = densite(g, dO);
-      const lum = mix(pts, dens.min(1.0).mul(0.6), smoothstep(0.6, 1.4, fw)).toVar();
-      // lumière diffusée par l'air poussiéreux au-dessus de la colonie et des avant-postes
-      lum.addAssign(exp(dot(g, g).div(-1.6e-5)).mul(0.1).add(kO.mul(0.05).mul(exp(dot(dO, dO).div(-16.0)))));
+      const lum = mix(pts, dens.min(1.0).mul(0.8), smoothstep(0.3, 0.7, fw)).toVar();
+      // lumière diffusée par l'air poussiéreux au-dessus de la colonie (≈ 12 km) et des avant-postes (≈ 2 km) : c'est elle
+      // qui les garde visibles depuis la station
+      lum.addAssign(exp(dot(g, g).div(-9e-6)).mul(0.3).add(kO.mul(0.3).mul(exp(dot(dO, dO).div(-6.5)))));
       col.addAssign(vec3(1.0, 0.6, 0.28).mul(lum).mul(nuit).mul(U.uCity));
     });
     return col;

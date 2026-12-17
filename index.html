@@ -466,8 +466,8 @@ void main(){
       if(dd<dm){dm=dd;co=c;}
     }
     float kO=exp(-pow(length(co)*0.006/0.07,2.0));       // outposts thin out away from the colony
-    // lit blocks: density × energy (0.6 per cell) gives the mean luminance
-    float pts=0.0,s2=0.0324+0.25*fw*fw;vec2 fi=floor(gf);
+    // lit blocks: density × energy (0.8 per cell) gives the mean luminance; at least 0.6 px wide (no flicker)
+    float pts=0.0,s2=0.0324+0.36*fw*fw;vec2 fi=floor(gf);
     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
       vec2 id=fi+vec2(float(i),float(j));vec3 h3=fract(vec3(id.xyx)*vec3(0.1031,0.1030,0.0973));h3+=dot(h3,h3.yxz+33.33);
       h3=fract((h3.xxy+h3.yxx)*h3.zyx);
@@ -476,12 +476,13 @@ void main(){
       float dens=1.25*exp(-r2/6.4e-7)+0.25*exp(-r2/9e-6)+1.1*kO*exp(-dot(dO,dO)/2.9);
       vec2 d=gf-cf;pts+=step(h3.z,dens)*exp(-dot(d,d)/(2.0*s2));
     }
-    pts*=0.6/(6.2832*s2);
+    pts*=0.8/(6.2832*s2);
     float r2=dot(g,g);vec2 dO=(gc-co)*24.0;
     float dens=1.25*exp(-r2/6.4e-7)+0.25*exp(-r2/9e-6)+1.1*kO*exp(-dot(dO,dO)/2.9);
-    float lum=mix(pts,0.6*min(dens,1.0),smoothstep(0.6,1.4,fw));
-    // light scattered by the dusty air above the colony and the outposts
-    lum+=0.1*exp(-r2/1.6e-5)+0.05*kO*exp(-dot(dO,dO)/16.0);
+    float lum=mix(pts,0.8*min(dens,1.0),smoothstep(0.3,0.7,fw));
+    // light scattered by the dusty air above the colony (≈ 12 km) and the outposts (≈ 2 km): seen from the station,
+    // it is what keeps them visible
+    lum+=0.3*exp(-r2/9e-6)+0.3*kO*exp(-dot(dO,dO)/6.5);
     col+=vec3(1.0,0.6,0.28)*lum*night*uCity;
   }
   gl_FragColor=vec4(col,1.0);
