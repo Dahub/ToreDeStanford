@@ -61,6 +61,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { NOEUDS } from '../rendu.js';   // page en WebGPU (index.html ?rendu=webgpu) : matériaux en TSL
 
 const DRACO = new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href;
 const BASE = new URL('../modeles/ville/', import.meta.url);
@@ -188,7 +189,7 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
   // WebGPURenderer (pilote WebGPU) : getMaxAnisotropy() sur le renderer (après await renderer.init()), et matériaux en TSL
   const maxAniso = renderer?.capabilities?.getMaxAnisotropy?.() ?? renderer?.getMaxAnisotropy?.();
   const aniso = maxAniso ? Math.min(anisotropie, maxAniso) : anisotropie;
-  const creer = renderer?.isWebGPURenderer ? (await import('./kit-tsl.js')).creerMateriauTSL : creerMateriau;
+  const creer = renderer?.isWebGPURenderer || NOEUDS ? (await import('./kit-tsl.js')).creerMateriauTSL : creerMateriau;
   const tl = new THREE.TextureLoader();
   const sources = new Map(), copiesDe = new Map();
   function texture(nom, srgb, echelle) {

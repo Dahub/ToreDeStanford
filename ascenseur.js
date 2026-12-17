@@ -24,6 +24,8 @@
 // ============================================================================
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { NOEUDS } from './rendu.js';
+const AS = NOEUDS ? await import('./ascenseur-tsl.js') : null;   // WebGPU : câbles, balises, feux et coupe en TSL
 
 export const ELEV = {
   SQ: 10, RW: 5, RT: 0.35,         // demi-côté du carré (m), largeur et épaisseur d'un ruban
@@ -119,7 +121,7 @@ export function buildElevator(o) {
   const photo = n => { if (texCache[n]) return texCache[n];
     const t = loader.load(new URL('./vaisseau/tex/' + n + '.jpg', import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; t.colorSpace = THREE.NoColorSpace; return (texCache[n] = t); };
   const cutU = { value: E.TILE_CUT };
-  const cutPatch = (m, key) => { m.onBeforeCompile = sh => { sh.uniforms.uCut = cutU;
+  const cutPatch = (m, key) => { if (NOEUDS) return AS.coupe(m, cutU); m.onBeforeCompile = sh => { sh.uniforms.uCut = cutU;
     sh.vertexShader = 'varying float vCutD;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvCutD=length(mvPosition.xyz);');
     sh.fragmentShader = 'uniform float uCut;varying float vCutD;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\nif(vCutD>uCut)discard;'); };
     m.customProgramCacheKey = () => 'cut-' + key; return m; };
@@ -193,6 +195,7 @@ export function buildElevator(o) {
   const lineGeo = N => { const n = (N + 1) * 2, g = new THREE.BufferGeometry(), aJ = new Float32Array(n), aS = new Float32Array(n), idx = [];
     for (let j = 0; j <= N; j++) { aJ[2 * j] = aJ[2 * j + 1] = j; aS[2 * j] = -1; aS[2 * j + 1] = 1; if (j < N) { const a = 2 * j; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('aJ', new THREE.BufferAttribute(aJ, 1)); g.setAttribute('aSide', new THREE.BufferAttribute(aS, 1)); g.setIndex(idx);
+    if (NOEUDS) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));   // WebGPU : le matériau en nœuds réclame uv (inutilisé)
     g.boundingSphere = new THREE.Sphere(V3(), 1e12); return g; };
   function makeLine({ A, B, rad, col, segs = 64, pattern = 1, far = false, atmoH = 0, minPx = 1.1, opacity = 1, amb = 0.012, cutIn = 0 }) {
     const L = A.distanceTo(B), dir = B.clone().sub(A).normalize(), seg = L / segs;
@@ -200,10 +203,11 @@ export function buildElevator(o) {
       uRad: { value: rad }, uMinPx: { value: minPx }, uVH: { value: 1000 }, uPat: { value: 0 }, uSun: { value: sunDir }, uSunCol: { value: sunCol }, uCol: { value: new THREE.Color(col) },
       uCam: { value: V3() }, uPC: { value: V3(0, far ? -P_DIST : -P_DIST * 1000, 0) }, uPR: { value: far ? P_RAD : P_RAD * 1000 }, uCutIn: { value: 0 }, uCutOut: { value: 1e12 },
       uFogD: { value: 0 }, uFogC: { value: new THREE.Color(0, 0, 0) }, uAtmoH: { value: atmoH }, uAmb: { value: amb }, uPatOn: { value: pattern }, uOpacity: { value: opacity }, uLitMin: { value: 0 } };
-    const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: LINE_VS, fragmentShader: LINE_FS, transparent: true, depthWrite: false, fog: false });
+    const U = NOEUDS ? AS.enNoeuds(u) : u;
+    const mat = NOEUDS ? AS.ligneMat(U) : new THREE.ShaderMaterial({ uniforms: u, vertexShader: LINE_VS, fragmentShader: LINE_FS, transparent: true, depthWrite: false, fog: false });
     const m = new THREE.Mesh(lineGeo(segs), mat); m.frustumCulled = false; m.userData.noAO = true; m.renderOrder = 1;
     (far ? farGroup : group).add(m);
-    const Ln = { A, B, L, dir, seg, mat, u, mesh: m, far, pattern, cutIn }; lines.push(Ln); return Ln;
+    const Ln = { A, B, L, dir, seg, mat, u: U, mesh: m, far, pattern, cutIn }; lines.push(Ln); return Ln;
   }
   const footOn = (Ln, P) => _t.subVectors(P, Ln.A).dot(Ln.dir);
   function updLine(Ln, P, vh, cutIn, cutOut) {
@@ -220,9 +224,10 @@ export function buildElevator(o) {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((K + 1) * 3), 3)); g.setAttribute('aK', new THREE.BufferAttribute(aK, 1)); g.boundingSphere = new THREE.Sphere(V3(), 1e12);
     const u = { uPerp: { value: V3() }, uDir: { value: Ln.dir }, uLat: { value: toW(V3(1, 0, 0)) }, uLat2: { value: toW(V3(0, 0, 1)) }, uK0: { value: 0 }, uFrac: { value: 0 }, uSp: { value: sp }, uT: { value: 0 }, uVH: { value: 1000 },
       uSize: { value: size }, uMinPx: { value: minPx }, uLatR: { value: lat }, uCutIn: { value: 0 }, uCutOut: { value: 1e12 }, uHide: { value: 0 }, uWave: { value: wave }, uCol: { value: new THREE.Color(...col) } };
-    const pts = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: u, vertexShader: BEA_VS, fragmentShader: BEA_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const U = NOEUDS ? AS.enNoeuds(u) : u;
+    const pts = NOEUDS ? AS.balises(K, U) : new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: u, vertexShader: BEA_VS, fragmentShader: BEA_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     pts.frustumCulled = false; pts.userData.noAO = true; (Ln.far ? farGroup : group).add(pts);
-    const B = { Ln, sp, u, pts }; bea.push(B); return B;
+    const B = { Ln, sp, u: U, pts }; bea.push(B); return B;
   }
   function updBea(B, P, vh, t, cutIn, cutOut, hide) {
     const u = B.u, s = footOn(B.Ln, P), K0 = Math.floor(s / B.sp);
@@ -243,7 +248,9 @@ export function buildElevator(o) {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 0, E.CW_Y / 1000, 0]), 3));
     g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array([5, 4.6, 4.2, 2.4, 2.1, 1.8]), 3));
     g.setAttribute('aPh', new THREE.BufferAttribute(new Float32Array([-1, -1]), 1)); g.setAttribute('aSz', new THREE.BufferAttribute(new Float32Array([4.6, 1.0]), 1));
-    const p = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uVH: { value: 1000 }, uMinPx: { value: 2.4 }, uCutIn: { value: 60 } }, vertexShader: GLI_VS, fragmentShader: GLI_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const gu = { uT: { value: 0 }, uVH: { value: 1000 }, uMinPx: { value: 2.4 }, uCutIn: { value: 60 } }, ga = g.attributes;
+    const p = NOEUDS ? AS.feux({ pos: ga.position.array, col: ga.aCol.array, ph: ga.aPh.array, sz: ga.aSz.array }, gu)
+      : new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: gu, vertexShader: GLI_VS, fragmentShader: GLI_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     p.frustumCulled = false; farGroup.add(p); return p; })();
 
   // ------------------------------------------------ câble détaillé : un tronçon de 100 m (2 entretoises), instancié autour de la caméra
@@ -583,7 +590,9 @@ export function buildElevator(o) {
     for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; add(V3(Math.cos(a) * 560, E.CW_Y - 260 + (i % 3) * 120, Math.sin(a) * 480), [4.4, 3.8, 3.0], -1, 30); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aCol', new THREE.Float32BufferAttribute(C, 3));
     g.setAttribute('aPh', new THREE.Float32BufferAttribute(H, 1)); g.setAttribute('aSz', new THREE.Float32BufferAttribute(S, 1));
-    const p = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 }, uVH: { value: 1000 }, uMinPx: { value: 1.6 }, uCutIn: { value: 0 } }, vertexShader: GLI_VS, fragmentShader: GLI_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    const gu = { uT: { value: 0 }, uVH: { value: 1000 }, uMinPx: { value: 1.6 }, uCutIn: { value: 0 } }, ga = g.attributes;
+    const p = NOEUDS ? AS.feux({ pos: ga.position.array, col: ga.aCol.array, ph: ga.aPh.array, sz: ga.aSz.array }, gu)
+      : new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: gu, vertexShader: GLI_VS, fragmentShader: GLI_FS, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
     p.frustumCulled = false; p.userData.noAO = true; group.add(p); return p; })();
 
   // ------------------------------------------------ trafic : grimpeurs de fret (montée), à quai, passagers, navettes de liaison

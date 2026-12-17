@@ -3,6 +3,9 @@
 //  brouillard de poussière en altitude (même formule pour le ciel et pour tous les matériaux).
 // ============================================================================
 import { PLANET_R, STATION_ALT } from './site.js';
+import { NOEUDS } from '../rendu.js';
+const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders de la surface en TSL
+
 
 // uniformes partagés par tous les matériaux de la surface
 export function makeAtmo(THREE) {
@@ -36,6 +39,8 @@ export const FOG_F = `{ float fa=fogAmount(vFogW); gl_FragColor.rgb=mix(gl_FragC
 
 // greffe le brouillard (et des uniformes) dans un matériau standard, sans toucher aux ShaderChunk globaux
 export function fogify(mat, atmo, extra) {
+  // WebGPU : le brouillard est un scene.fogNode (surface-tsl.js, brouillard) ; les retouches « extra » ont leur portage
+  if (NOEUDS) { mat.userData.brouillard = true; return mat; }
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     Object.assign(sh.uniforms, atmo);
@@ -56,7 +61,7 @@ export function buildSky(THREE, atmo) {
     uSunI: { value: 40 }, uPix: { value: 0.001 }, uCabs: { value: new Array(8).fill(0) },
     uStarRot: { value: new THREE.Matrix3() }, uCableTop: { value: 30000 },
   };
-  const mat = new THREE.ShaderMaterial({
+  const mat = NOEUDS ? SN.cielMat(uni) : new THREE.ShaderMaterial({
     uniforms: uni, depthWrite: false, side: THREE.BackSide,
     vertexShader: `varying vec3 vDir; void main(){ vDir=(modelMatrix*vec4(position,0.0)).xyz; vec4 p=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.0); gl_Position=p.xyww; gl_Position.z=p.w*0.99999; }`,
     fragmentShader: `varying vec3 vDir;

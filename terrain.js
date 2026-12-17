@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import {FLOOR,FLOOR_W,C,WATER,sample,NS,NY,HALF} from './zones.js';
 import {register as lodRegister} from './lod.js';
+import {NOEUDS} from './rendu.js';
+const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: terrain, water and grass shaders in TSL
 const WY=Math.round(FLOOR_W-8);   // half-width of the water sheet (rivers, canal, lake)
 
 export const LAYERS=['forrest_ground_01','leafy_grass','aerial_rocks_02','coast_sand_01','farm_soil','concrete_pavers_02','brown_mud_rocks_01','grass_ground','concrete_tiles_02','cobblestone_pavement'];
@@ -80,7 +82,9 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
   const U={tAlb:{value:placeholder([128,128,128,255])},tNor:{value:placeholder([128,128,255,255])}};
   const dummy=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);dummy.needsUpdate=true;
   const mat=new THREE.MeshStandardMaterial({map:dummy,normalMap:dummy,vertexColors:true,roughness:1,metalness:0});
-  mat.onBeforeCompile=sh=>{
+  if(NOEUDS)AT.terrainNoeuds(mat,U,fillU,{SC:[2.6,3.2,7.0,3.4,3.0,2.6,2.4,3.4,2.4,1.8].map(fit),M1:fit(41),P1:Math.round(C/41),M2:fit(13),P2:Math.round(C/13),
+    CS:fit(2.2),CC:C,W1:WATER+0.04,W2:WATER+0.75});
+  else mat.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,U);sh.uniforms.uFill=fillU;
     sh.vertexShader='attribute vec4 aW;attribute vec4 aW2;attribute vec2 aW3;attribute vec3 aCrop;varying vec4 vW;varying vec4 vW2;varying vec2 vW3;varying vec3 vCrop;varying vec2 vM;\n'
       +sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvW=aW;vW2=aW2;vW3=aW3;vCrop=aCrop;vM=uv;');
@@ -143,7 +147,9 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
   const waterMat=new THREE.MeshPhysicalMaterial({color:0x07242a,roughness:0.06,metalness:0,transparent:true,opacity:0.9,normalMap:wn1,normalScale:new THREE.Vector2(0.28,0.28),
     clearcoat:0.6,clearcoatRoughness:0.03,clearcoatNormalMap:wn2,clearcoatNormalScale:new THREE.Vector2(0.2,0.2),envMapIntensity:1.0,depthWrite:false,side:THREE.DoubleSide});
   const wU={uData:{value:dataTex},uWT:{value:0},tRefl:{value:null},uTexMat:{value:new THREE.Matrix4()},uReflOn:{value:0}};
-  waterMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,wU);
+  // WebGPU: the mirror's render target is made here and reused by index.html (reflRT), so the water's texture never changes
+  if(NOEUDS){wU.reflRT=new THREE.RenderTarget(1,1,{type:THREE.HalfFloatType});wU.tRefl.value=wU.reflRT.texture;AT.eauNoeuds(waterMat,wU,{FLOOR,C,NS,NY,HALF,WATER});}
+  else waterMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,wU);
     sh.vertexShader='uniform mat4 uTexMat;varying vec2 vSY;varying vec4 vRC;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloat wphi=atan(position.z,position.x);if(wphi<0.0)wphi+=6.2831853;vSY=vec2(wphi*'+FLOOR.toFixed(1)+',position.y);vRC=uTexMat*(modelMatrix*vec4(position,1.0));');
     sh.fragmentShader='uniform sampler2D uData;uniform sampler2D tRefl;uniform float uWT,uReflOn;varying vec2 vSY;varying vec4 vRC;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       if(uReflOn>0.01){vec3 Vv=normalize(vViewPosition);float ndv=clamp(dot(normal,Vv),0.0,1.0);float fr=0.02+0.98*pow(1.0-ndv,5.0);
@@ -170,7 +176,8 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
   bl.setAttribute('aOff',new THREE.InstancedBufferAttribute(off,2));bl.setAttribute('aRnd',new THREE.InstancedBufferAttribute(rn,4));bl.instanceCount=NB;
   const GU={uData:{value:dataTex},uCenter:{value:new THREE.Vector2()},uTime:{value:0},uC:{value:C},uFloor:{value:FLOOR},uP:{value:PATCH},uNS:{value:NS}};
   const gm=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.82,side:THREE.DoubleSide});
-  gm.onBeforeCompile=sh=>{
+  if(NOEUDS)AT.herbeNoeuds(gm,GU,{HALF,NY,eauHerbe:WATER+0.25,eauJonc:WATER-0.45});
+  else gm.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,GU);
     sh.vertexShader=`uniform sampler2D uData;uniform vec2 uCenter;uniform float uTime,uC,uFloor,uP,uNS;attribute vec2 aOff;attribute vec4 aRnd;varying vec3 vGCol;varying float vGt;\n`+sh.vertexShader
       .replace('#include <beginnormal_vertex>',`
@@ -206,8 +213,10 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
     if(player){GU.uCenter.value.set(player.s,player.y);grass.visible=player.alt<26;}else grass.visible=false;
   }
   async function loadTextures(ANISO,onStep){
-    U.tAlb.value=await loadLayerArray('diff',true,ANISO,onStep);
-    U.tNor.value=await loadLayerArray('nor_gl',false,ANISO,onStep);
+    // WebGPU: loaded into the placeholder texture itself (its texture nodes, and their .sample() clones, keep pointing at it)
+    const put=(u,t)=>{if(NOEUDS){u.value.copy(t);u.value.needsUpdate=true;}else u.value=t;};
+    put(U.tAlb,await loadLayerArray('diff',true,ANISO,onStep));
+    put(U.tNor,await loadLayerArray('nor_gl',false,ANISO,onStep));
   }
   return {meshes,water,grass,update,loadTextures,dataTex,darken,waterU:wU,waterMat};
 }

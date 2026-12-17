@@ -3,6 +3,9 @@
 // ============================================================================
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fogify } from './ciel.js';
+import { NOEUDS } from '../rendu.js';
+const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders de la surface en TSL
+
 import { mulberry32 } from './site.js';
 
 export function loadTextures(THREE, ANISO, base, own) {
@@ -121,6 +124,7 @@ export function makeMaterials(THREE, ANISO, atmo, T, own) {
         float eb=min(min(vBary.x,vBary.y),vBary.z); float fw=fwidth(eb); float fr=1.0-smoothstep(0.018,0.018+fw*1.5,eb);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.32,0.32,0.34),fr); diffuseColor.a=mix(diffuseColor.a,1.0,fr);`);
   });
+  if (NOEUDS) SN.verreNoeuds(glass);
   glass.userData.noAO = true;
   // flamme des navettes et halos : additifs
   M.flamme = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.6, 1.2), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }); own.mat.add(M.flamme);

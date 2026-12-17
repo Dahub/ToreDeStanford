@@ -9,6 +9,8 @@
 //  Aucun état partagé entre deux appels : chaque vaisseau a son propre générateur aléatoire.
 // ============================================================================
 
+import { NOEUDS } from '../rendu.js';
+const VT = NOEUDS ? await import('./vaisseau-tsl.js') : null;
 export function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 export function makeKit({ THREE, ANISO = 8, onProgress = () => { }, texBase, seed = 1, name = 'vaisseau', labels = ['ÉVENT'] } = {}) {
@@ -274,7 +276,8 @@ export function makeKit({ THREE, ANISO = 8, onProgress = () => { }, texBase, see
     else if (o.nor) { M.normalMap = rep(o.nor, ...(o.norRep || mr)); M.normalScale.set(o.ns ?? 1, o.ns ?? 1); }
     if (o.transparent) Object.assign(M, { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: true, color: new THREE.Color(0, 0, 0), metalness: 1, envMapIntensity: 0 }); // pas de reflet du soleil : seulement l'émission
     const U = { uDetA: { value: o.detA ?? 0.9 }, uDetR: { value: o.detR ?? 1 } };
-    M.onBeforeCompile = sh => {
+    if (NOEUDS) VT.navireNoeuds(M, U, o);   // WebGPU : les mêmes retouches en nœuds (vaisseau-tsl.js)
+    else M.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
       sh.fragmentShader = 'uniform float uDetA, uDetR;\n' + sh.fragmentShader
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -294,7 +297,7 @@ export function makeKit({ THREE, ANISO = 8, onProgress = () => { }, texBase, see
   totalEmissiveRadiance *= pow( abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), ${(o.softPow ?? 2.5).toFixed(2)} );` : '#include <emissivemap_fragment>');
     };
     // même code injecté que l'Astrée pour une même clé : les programmes peuvent être partagés sans risque
-    M.customProgramCacheKey = () => 'shipkit' + (o.lights ? 'L' : '') + (o.soft ? 'S' + (o.softPow ?? 2.5) : '');
+    if (!NOEUDS) M.customProgramCacheKey = () => 'shipkit' + (o.lights ? 'L' : '') + (o.soft ? 'S' + (o.softPow ?? 2.5) : '');
     M.name = o.name || '';
     own.mat.add(M); return M;
   }

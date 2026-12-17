@@ -169,10 +169,13 @@ body.locked #prompt{opacity:0}
 </div>
 
 <script>
-// one version of three for the whole page and its modules (?three=0.170.0 to compare with the old one)
-{const v=new URLSearchParams(location.search).get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`;
+// one version of three for the whole page and its modules (?three=0.170.0 to compare with the old one);
+// WebGPURenderer by default ('three' is then build/three.webgpu.js: one copy of three for the page, see rendu.js);
+// ?rendu=webgl: the former WebGLRenderer path (GLSL, EffectComposer), kept to compare; ?rendu=webgl2: WebGPURenderer on WebGL2
+{const Q=new URLSearchParams(location.search),v=Q.get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`,gpu=Q.get('rendu')!=='webgl'&&+v.split('.')[1]>170; // the TSL modules need r171+
  const s=document.createElement('script');s.type='importmap';
- s.textContent=JSON.stringify({imports:{three:V+'build/three.module.js','three/addons/':V+'examples/jsm/'}});document.currentScript.after(s);}
+ s.textContent=JSON.stringify({imports:{three:V+(gpu?'build/three.webgpu.js':'build/three.module.js'),'three/webgpu':V+'build/three.webgpu.js',
+   'three/tsl':V+'build/three.tsl.js','three/addons/':V+'examples/jsm/'}});document.currentScript.after(s);}
 </script>
 <script>
 window.addEventListener('error',e=>{const m=document.getElementById('loadMsg');if(m){m.textContent='Erreur : '+(e.message||e);document.getElementById('load').style.opacity=1}});
@@ -180,12 +183,8 @@ window.addEventListener('error',e=>{const m=document.getElementById('loadMsg');i
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { bloomR170 } from './bloom-r170.js';
+import { RENDU, NOEUDS, TSL, appointNoeuds, masquerNonPortes } from './rendu.js';
 import { buildInterior } from './interior.js';
 import { createWalker } from './walker.js';
 import { buildHub, HUB_PROFILE } from './hub.js';
@@ -205,15 +204,6 @@ import { createDescent } from './descente.js';
 import { riverY, lakeE, WATER, R as ZR, TUBE as ZTUBE, FLOOR as ZFLOOR, SECTORS, sectorAt, spokeS, SEC as ZSEC, C as ZC } from './zones.js';
 const KS = ZR/1200;      // growth since the 2.4 km version (exterior distances)
 const SPR = 11;          // spoke tube radius (m)
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
-// ambient occlusion that ignores cut-out foliage, grass, water and glass
-class AOPass extends GTAOPass{
-  noAO(o){const m=o.material;return o.isPoints||o.isLine||o.isSprite||o.userData.noAO||(m&&!Array.isArray(m)&&(m.transparent||m.alphaTest>0));}
-  overrideVisibility(){const c=this._visibilityCache;this.scene.traverse(o=>{c.set(o,o.visible);if(this.noAO(o))o.visible=false;});} // three r170: a Map, restored by GTAOPass
-  _overrideVisibility(){const c=this._visibilityCache;this.scene.traverse(o=>{if(o.visible&&this.noAO(o)){o.visible=false;c.push(o);}});} // r171+: a list of the hidden ones
-  setSize(w,h){super.setSize(Math.max(1,Math.round(w*0.6)),Math.max(1,Math.round(h*0.6)));}
-}
 
 {
 const $ = id => document.getElementById(id);
@@ -249,7 +239,11 @@ const sunCol = new THREE.Color(1.0,0.83,0.64);
 
 // ---------- renderer ----------
 const canvas = $('c');
-const renderer = new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
+const renderer = NOEUDS ? new THREE.WebGPURenderer({canvas, antialias:false, powerPreference:'high-performance', forceWebGL:RENDU==='webgl2'})
+  : new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
+if(NOEUDS) await renderer.init(); // before the sky bake, PMREM and the anisotropy
+// shaders of this page in TSL for the WebGPU path (station-tsl.js); the GLSL below stays the WebGL path
+const ST = NOEUDS ? await import('./station-tsl.js') : null;
 const dpr = Math.min(window.devicePixelRatio||1, 1.5);
 renderer.setPixelRatio(dpr);
 renderer.setSize(innerWidth, innerHeight, false);
@@ -257,7 +251,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = +THREE.REVISION>170?THREE.PCFShadowMap:THREE.PCFSoftShadowMap; // r187: PCFSoft is gone, PCF is soft (Vogel disk, shadow.radius)
-const ANISO = renderer.capabilities.getMaxAnisotropy();
+const ANISO = NOEUDS ? renderer.getMaxAnisotropy() : renderer.capabilities.getMaxAnisotropy();
 
 const scene = new THREE.Scene();       // meters, station frame
 const farScene = new THREE.Scene();    // km, origin = the station; farCam = view camera position / 1000
@@ -339,7 +333,8 @@ const skyMat = new THREE.ShaderMaterial({
     gl_FragColor=vec4(col*uInt,1.0);
   }`
 });
-{ // bake the milky way once into a cube map
+if(NOEUDS){farScene.background=await ST.voieLactee(renderer,{gN,gCore});skyMat.dispose();}
+else{ // bake the milky way once into a cube map
   const skyScene=new THREE.Scene();skyScene.add(new THREE.Mesh(new THREE.SphereGeometry(1000,64,32),skyMat));
   const cubeRT=new THREE.WebGLCubeRenderTarget(1024,{type:THREE.HalfFloatType});
   new THREE.CubeCamera(1,5000,cubeRT).update(renderer,skyScene);
@@ -363,6 +358,8 @@ let starsU=null;
     col.set([c[0]*b,c[1]*b,c[2]*b],i*3);
     siz[i]=0.9+m*5.5;
   }
+  if(NOEUDS){const e=ST.etoiles({pos,col,siz});e.objet.renderOrder=-9;sky.add(e.objet);starsU=e.uniforms;}
+  else{
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));
   g.setAttribute('aCol',new THREE.BufferAttribute(col,3));
@@ -378,11 +375,12 @@ let starsU=null;
       gl_FragColor=vec4(vC*(core+halo+sp)*uDim,1.0);}`
   });
   const s=new THREE.Points(g,m); s.renderOrder=-9; sky.add(s); starsU=m.uniforms;
+  }
 }
 
 // the star: hot core, corona, faint diffraction spikes
 const SUN_D=120000, SUN_R=SUN_D*Math.tan(deg(0.42)), SUN_S=40;
-const sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(2*SUN_R*SUN_S,2*SUN_R*SUN_S), new THREE.ShaderMaterial({
+const sunMesh = NOEUDS ? ST.soleil({taille:2*SUN_R*SUN_S,couleur:sunCol,S:SUN_S}) : new THREE.Mesh(new THREE.PlaneGeometry(2*SUN_R*SUN_S,2*SUN_R*SUN_S), new THREE.ShaderMaterial({
   transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
   uniforms:{uCol:{value:sunCol},S:{value:SUN_S}},
   vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -464,6 +462,7 @@ void main(){
   gl_FragColor=vec4(col,1.0);
 }`;
 function planetMat(o){
+  if(NOEUDS)return ST.planeteMat(o,{sunDir,sunCol});
   const C=h=>new THREE.Color(h);
   return new THREE.ShaderMaterial({uniforms:{
     uSun:{value:sunDir},uSunCol:{value:sunCol},cA:{value:C(o.a)},cB:{value:C(o.b)},cC:{value:C(o.c)},cD:{value:C(o.d)},cF:{value:o.f?C(o.f):C(o.d).multiplyScalar(1.15)},
@@ -485,7 +484,8 @@ planetPivot.add(planet);
   U.uImpact.value.copy(U.uAnchor.value).multiplyScalar(Math.cos(deg(5.5))).addScaledVector(V3(0,1,0),Math.sin(deg(5.5))).normalize();
   U.uImpR.value=0.07; U.uCity.value=2.4; }                                        // basin ≈ 560 km wide, 380 km north of the colony
 // atmosphere: single scattering, ray-marched through the shell (Rayleigh + dust), with the planet's shadow
-const atmo = new THREE.Mesh(new THREE.SphereGeometry(P_RAD*1.035,128,64), new THREE.ShaderMaterial({
+const atmo = new THREE.Mesh(new THREE.SphereGeometry(P_RAD*1.035,128,64), NOEUDS ? ST.atmosphereMat({sunDir,centre:planetPivot.position,R0:P_RAD,R1:P_RAD*1.035,
+    bR:new THREE.Vector3(0.0058,0.0135,0.0331).multiplyScalar(0.5),bM:new THREE.Vector3(0.021,0.0142,0.0084)}) : new THREE.ShaderMaterial({
   side:THREE.FrontSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
   uniforms:{uSun:{value:sunDir},uC:{value:planetPivot.position},R0:{value:P_RAD},R1:{value:P_RAD*1.035},HR:{value:16.0},HM:{value:7.0},
     // ≈ 0,3 bar of CO₂ and N₂ (CO₂ scatters ~2,4× more than air) + ochre dust
@@ -527,7 +527,7 @@ giant.rotation.set(deg(24),deg(30),deg(-18));
 giant.add(new THREE.Mesh(new THREE.SphereGeometry(4600,96,48), planetMat({a:'#8fb3b8',b:'#cbd9cf',c:'#5f8a99',d:'#e3ede6',type:2,seed:5.2})));
 {
   const r0=6000,r1=10500;
-  const ring=new THREE.Mesh(new THREE.RingGeometry(r0,r1,256,1), new THREE.ShaderMaterial({
+  const ring=new THREE.Mesh(new THREE.RingGeometry(r0,r1,256,1), NOEUDS ? ST.anneauMat({r0,r1,couleur:new THREE.Color('#c9d6cf').multiplyScalar(0.5)}) : new THREE.ShaderMaterial({
     side:THREE.DoubleSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
     uniforms:{r0:{value:r0},r1:{value:r1},uCol:{value:new THREE.Color('#c9d6cf').multiplyScalar(0.5)}},
     vertexShader:`varying vec3 vL;void main(){vL=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -552,7 +552,8 @@ sunLight.shadow.bias=-0.0003; sunLight.shadow.normalBias=0.8;
 scene.add(sunLight, sunLight.target);
 {
   const envScene=new THREE.Scene();
-  envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32), new THREE.ShaderMaterial({
+  if(NOEUDS)envScene.add(ST.envDehors({planetDir,sunDir,cosP:Math.cos(deg(P_ANG))}));
+  else envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32), new THREE.ShaderMaterial({
     side:THREE.BackSide,
     uniforms:{pd:{value:planetDir},sd:{value:sunDir},pc:{value:new THREE.Color(0.36,0.18,0.09)}},
     vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
@@ -561,13 +562,13 @@ scene.add(sunLight, sunLight.target);
       float lit=0.25+0.75*smoothstep(-0.5,0.6,dot(normalize(n-pd*0.75),sd));
       gl_FragColor=vec4(pc*cp*lit+vec3(0.006,0.008,0.014),1.0);}`
   })));
-  const pmrem=new THREE.PMREMGenerator(renderer);
-  scene.environment=pmrem.fromScene(envScene,0,0.1,1000).texture;
+  scene.environment=NOEUDS?await ST.pmremScene(renderer,envScene):new THREE.PMREMGenerator(renderer).fromScene(envScene,0,0.1,1000).texture;
 }
 
 // ---------- interior fill light (outside view only) ----------
 const fillU={value:0.4};
 function addFill(mat,key='fill',extra){
+  if(NOEUDS)return appointNoeuds(mat,fillU);
   mat.onBeforeCompile=sh=>{sh.uniforms.uFill=fillU;
     sh.fragmentShader='uniform float uFill;\n'+sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*uFill;');
     if(extra)extra(sh);};
@@ -822,7 +823,7 @@ const collarGlow=new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(95.8,
 collarGlow.visible=false;outer.add(collarGlow);
 for(const grp of [outer,despun,...ships.map(s=>s.g),...approach])grp.traverse(o=>{if(o.material)o.material.fog=false;});
 const envOut=scene.environment;
-const envIn=(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
+const envIn=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envAnneau())):(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
   vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
   fragmentShader:`varying vec3 d;void main(){vec3 n=normalize(d);float u=n.y;
     float az=atan(n.z,n.x);
@@ -846,7 +847,7 @@ const walker=createWalker({cam:walkCam,canvas,FLOOR,R,OMEGA,world:interior.world
   document.body.classList.toggle('locked',st.locked);$('bFly').textContent=st.fly?'Marcher (F)':'Voler (F)';}});
 // ---------- hub interior (phase 3) ----------
 const hub=buildHub({parent:outer,canvasTex,rnd,ANISO});
-const envHub=(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
+const envHub=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envMoyeu())):(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
   vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
   fragmentShader:`varying vec3 d;void main(){vec3 n=normalize(d);float b=1.0-abs(n.y);vec3 c=mix(vec3(0.5,0.55,0.6),vec3(0.85,0.88,0.9),b*b);c+=vec3(1.5,1.3,1.1)*smoothstep(0.93,0.99,b);gl_FragColor=vec4(c*0.8,1.0);}`})));
   return new THREE.PMREMGenerator(renderer).fromScene(s,0,0.1,1000).texture;})();
@@ -913,61 +914,9 @@ const capArm=new THREE.Group();capArm.visible=false;station.add(capArm);
 for(const e of elevators){const pg=new THREE.Group();for(const k of['glass','frame','light'])pg.add(new THREE.Mesh(podG[k],podMats[k]));
   pg.scale.setScalar(0.7);pg.rotation.z=Math.PI/2;pg.position.copy(e.pod.position);pg.position.y=SPR+2.3;e.pod.parent.add(pg);e.pod.visible=false;e.pod=pg;}
 
-// ---------- post ----------
-const rt=new THREE.WebGLRenderTarget(innerWidth*dpr,innerHeight*dpr,{type:THREE.HalfFloatType,samples:4});
-const composer=new EffectComposer(renderer,rt);
-const farPass=new RenderPass(farScene,farCam);
-const nearPass=new RenderPass(scene,cam);nearPass.clear=false;nearPass.clearDepth=true;
-const bloom=bloomR170(new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),0.55,0.55,1.9));
-// cap what feeds the bloom: a near-point source thousands of times brighter than the scene would reveal
-// the square footprint of the separable blur kernels (the star's own round glow is drawn by its shader)
-{const m=bloom.materialHighPassFilter,k='vec4 texel = texture2D( tDiffuse, vUv );';
-  if(!m.fragmentShader.includes(k))console.error('bloom: high-pass shader changed, cap not applied');
-  m.fragmentShader=m.fragmentShader.replace(k,k+' texel.rgb = min( texel.rgb, vec3( 6.0 ) );');m.needsUpdate=true;}
-const finish=new ShaderPass({uniforms:{tDiffuse:{value:null},uT:{value:0},uV:{value:0.3},uG:{value:0.016},uGrade:{value:1}},
-  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float uT,uV,uG,uGrade;varying vec2 vUv;
-    float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-    void main(){vec4 c=texture2D(tDiffuse,vUv);
-      // cinematic grade (outside): cool shadows, warm highlights, gentle S-curve
-      float l=dot(c.rgb,vec3(0.299,0.587,0.114));
-      vec3 g=c.rgb*mix(vec3(0.9,0.97,1.1),vec3(1.07,1.0,0.9),smoothstep(0.05,0.6,l));
-      g=mix(vec3(l),g,1.1);g=mix(g,g*g*(3.0-2.0*g),0.35);
-      c.rgb=mix(c.rgb,clamp(g,0.0,1.0),uGrade);
-      vec2 q=vUv-0.5;c.rgb*=1.0-uV*dot(q,q)*2.0;c.rgb+=(h(gl_FragCoord.xy+fract(uT)*91.7)-0.5)*uG;gl_FragColor=c;}`});
-// sky seen from inside: same look as outside (compensates the interior exposure / tone curve)
-const skyGrade=new ShaderPass({uniforms:{tDiffuse:{value:null},uGain:{value:1.7}},
-  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float uGain;varying vec2 vUv;
-    void main(){vec3 c=texture2D(tDiffuse,vUv).rgb*uGain;float l=dot(c,vec3(0.2126,0.7152,0.0722));
-      c*=mix(vec3(0.92,0.98,1.1),vec3(1.06,1.0,0.9),smoothstep(0.02,0.5,l));c=max(mix(vec3(l),c,1.12),0.0);
-      gl_FragColor=vec4(c,1.0);}`});
-skyGrade.enabled=false;
-// lens flare in HDR: the star's visibility is read from the image itself (anything in front of the disc hides it)
-const flarePass=new ShaderPass({uniforms:{tDiffuse:{value:null},uSun:{value:new THREE.Vector2(0.5,0.5)},uOn:{value:0},uAsp:{value:1},uRad:{value:0.005},uThr:{value:40},uGain:{value:1}},
-  vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`uniform sampler2D tDiffuse;uniform vec2 uSun;uniform float uOn,uAsp,uRad,uThr,uGain;varying vec2 vUv;
-    vec3 ghost(vec2 c,float r,vec3 col){vec2 d=(vUv-c)*vec2(uAsp,1.0);float l=length(d);return col*smoothstep(r,r*0.55,l)*(0.6+0.4*smoothstep(r*0.4,r,l));}
-    void main(){vec4 c=texture2D(tDiffuse,vUv);
-      if(uOn>0.001){
-        float vis=0.0;
-        for(int i=0;i<12;i++){float a=float(i)*0.5236;vec2 o=vec2(cos(a)/uAsp,sin(a))*uRad*(i<6?0.35:0.7);
-          vis+=smoothstep(uThr*0.6,uThr,dot(texture2D(tDiffuse,uSun+o).rgb,vec3(0.333)));}
-        vis+=smoothstep(uThr*0.6,uThr,dot(texture2D(tDiffuse,uSun).rgb,vec3(0.333)))*2.0;vis/=14.0;
-        float k=vis*uOn*uGain;
-        if(k>0.001){vec2 axis=vec2(0.5)-uSun;vec3 f=vec3(0.0);
-          f+=ghost(uSun+axis*0.55,0.035,vec3(0.25,0.18,0.1));f+=ghost(uSun+axis*0.9,0.07,vec3(0.06,0.1,0.14));
-          f+=ghost(uSun+axis*1.25,0.025,vec3(0.2,0.12,0.06));f+=ghost(uSun+axis*1.55,0.12,vec3(0.05,0.08,0.06));
-          f+=ghost(uSun+axis*1.9,0.05,vec3(0.12,0.06,0.12));
-          vec2 dd=(vUv-uSun)*vec2(uAsp,1.0);f+=vec3(1.0,0.85,0.7)*exp(-abs(dd.y)*90.0)*exp(-abs(dd.x)*2.2)*0.22;
-          f+=vec3(1.0,0.88,0.75)*0.08*exp(-length(dd)*2.5);
-          c.rgb+=f*k;}}
-      gl_FragColor=c;}`});
-const ao=new AOPass(scene,walkCam,Math.round(innerWidth*dpr*0.6),Math.round(innerHeight*dpr*0.6));
-ao.updateGtaoMaterial({radius:1.8,distanceExponent:1.3,thickness:1.4,scale:1.2,samples:16,distanceFallOff:1.0});
-ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:6,rings:2,samples:12});
-ao.enabled=false;
-composer.addPass(farPass);composer.addPass(skyGrade);composer.addPass(nearPass);composer.addPass(ao);composer.addPass(bloom);composer.addPass(flarePass);composer.addPass(new OutputPass());composer.addPass(finish);
+// ---------- post (post-webgl.js: EffectComposer; post-webgpu.js: RenderPipeline) ----------
+const post=(await import(NOEUDS?'./post-webgpu.js':'./post-webgl.js')).creerPost({renderer,scene,farScene,cam,farCam,walkCam,dpr,THREE});
+const {composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}=post;
 
 // ---------- controls + intro ----------
 const controls=new OrbitControls(cam,canvas);
@@ -1111,7 +1060,8 @@ function shipShadow(C,rad){const sc=sunLight.shadow.camera,h=rad*1.18,L=rad*2.6+
   sunLight.target.position.copy(C);sunLight.position.copy(C).addScaledVector(sunDir,L);sunLight.target.updateMatrixWorld();
   sunLight.shadow.bias=-0.0003;sunLight.shadow.normalBias=0.6*rad/520;}
 // ---------- water reflections (mirror camera across the local water plane) ----------
-const reflRT=new THREE.WebGLRenderTarget(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*dpr*0.5),{type:THREE.HalfFloatType});
+const reflRT=NOEUDS?interior.terrain.waterU.reflRT:new THREE.WebGLRenderTarget(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*dpr*0.5),{type:THREE.HalfFloatType});
+if(NOEUDS)reflRT.setSize(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*dpr*0.5)); // WebGPU: made by terrain.js with the water's texture node
 const mirrorCam=new THREE.PerspectiveCamera();
 const _rn=V3(),_rp=V3(),_cp=V3(),_vw=V3(),_tg=V3(),_la=V3(),_rot=new THREE.Matrix4(),_pl=new THREE.Plane(),_cl=new THREE.Vector4(),_qv=new THREE.Vector4();
 let reflOn=0;
@@ -1132,11 +1082,12 @@ function renderReflection(dt){
   _pl.setFromNormalAndCoplanarPoint(_rn,_rp).applyMatrix4(mirrorCam.matrixWorldInverse);
   _cl.set(_pl.normal.x,_pl.normal.y,_pl.normal.z,_pl.constant);const pm=mirrorCam.projectionMatrix.elements;
   _qv.set((Math.sign(_cl.x)+pm[8])/pm[0],(Math.sign(_cl.y)+pm[9])/pm[5],-1,(1+pm[10])/pm[14]);
-  _cl.multiplyScalar(2/_cl.dot(_qv));pm[2]=_cl.x;pm[6]=_cl.y;pm[10]=_cl.z+1-0.003;pm[14]=_cl.w;
+  _cl.multiplyScalar(2/_cl.dot(_qv));pm[2]=_cl.x;pm[6]=_cl.y;pm[10]=_cl.z+(renderer.coordinateSystem===THREE.WebGPUCoordinateSystem?0:1)-0.003;pm[14]=_cl.w; // WebGPU backend: clip-space z in [0,1] (as ReflectorNode); the WebGL2 fallback keeps [-1,1]
   const w=interior.terrain.water,g=interior.terrain.grass,gv=g.visible;w.visible=false;g.visible=false;
   const shipsG=[astree.group,pelerin.group,martinet.group,elev.group];if(warFleet)shipsG.push(warFleet.group);const shipsV=shipsG.map(o=>o.visible);shipsG.forEach(o=>o.visible=false); // ships: not in the river's reflection
   const au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;
-  renderer.setRenderTarget(reflRT);renderer.clear();renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);
+  const bgn=scene.backgroundNode;scene.backgroundNode=null; // WebGPU: no far sky in the mirror (WebGL clears to black as well)
+  renderer.setRenderTarget(reflRT);renderer.clear();renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);scene.backgroundNode=bgn;
   renderer.shadowMap.autoUpdate=au;w.visible=true;g.visible=gv;shipsG.forEach((o,i)=>o.visible=shipsV[i]);wu.tRefl.value=reflRT.texture;
 }
 function useWalkCam(on){nearPass.camera=on?walkCam:cam;farCam.fov=(on?walkCam:cam).fov;farCam.updateProjectionMatrix();}
@@ -1276,7 +1227,7 @@ function pushOut(p){
 function resize(){
   const w=innerWidth,h=innerHeight;
   cam.aspect=farCam.aspect=walkCam.aspect=w/h;cam.updateProjectionMatrix();vol.resize(w,h);desc.resize(w,h);farCam.updateProjectionMatrix();walkCam.updateProjectionMatrix();
-  renderer.setSize(w,h,false);composer.setSize(w,h);bloom.setSize(w*dpr,h*dpr);reflRT.setSize(Math.round(w*dpr*0.5),Math.round(h*dpr*0.5));
+  renderer.setSize(w,h,false);post.setSize(w,h);reflRT.setSize(Math.round(w*dpr*0.5),Math.round(h*dpr*0.5));
 }
 addEventListener('resize',resize);
 
@@ -1364,7 +1315,8 @@ function frame(){
       steps:st.steps,lands:st.lands,night:nightK>0.5,nightK,engine:vol.engine,boost:vol.boost});}
   finish.uniforms.uT.value=t;
   renderReflection(dt);
-  composer.render();
+  if(NOEUDS&&(first||(t%1)<dt))masquerNonPortes(scene,farScene); // migration: unported shaders are hidden (rendu.js)
+  post.render();
   if(first){first=false;$('load').style.opacity=0;setTimeout(()=>$('load').remove(),1100);startIntro();setTimeout(buildWarFleet,300);}
   requestAnimationFrame(frame);
 }
@@ -1418,6 +1370,11 @@ const nav=createNav({places:navPlaces()});
 
 window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
 resize();
+// WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
+// station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)
+if(NOEUDS){const t0=performance.now();$('loadMsg').textContent='Compilation des shaders…';
+  masquerNonPortes(scene,farScene);try{await post.compile();}catch(e){console.warn('compileAsync',e);}
+  console.info('WebGPU : shaders compilés en',Math.round(performance.now()-t0),'ms');}
 requestAnimationFrame(frame);
 }
 </script>

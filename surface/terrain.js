@@ -4,6 +4,9 @@
 // ============================================================================
 import { heightAt, SITE, ROADS, FLATS, roadDist, mulberry32, noise2 } from './site.js';
 import { fogify } from './ciel.js';
+import { NOEUDS } from '../rendu.js';
+const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders de la surface en TSL
+
 
 export const MAP_HALF = 5200;   // la carte du site couvre ±5,2 km
 
@@ -70,6 +73,7 @@ export function terrainMaterial(THREE, atmo, tex, maps, mask) {
     uMask: { value: new THREE.Vector4(mask.x, mask.z, mask.r, mask.mode) },
     uCrater: { value: new THREE.Vector3(SITE.crater.x, SITE.crater.z, SITE.crater.R) },
   };
+  if (NOEUDS) { SN.solNoeuds(m, U, atmo); fogify(m, atmo); return m; }
   fogify(m, atmo, sh => {
     Object.assign(sh.uniforms, U);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
