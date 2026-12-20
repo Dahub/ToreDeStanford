@@ -50,6 +50,7 @@ import { makeAtmo, buildSky, skyState } from './ciel.js';
 import { buildSiteMaps, buildTerrain, buildRocks } from './terrain.js';
 import { loadTextures, makeMaterials } from './materiaux.js';
 import { buildColony } from './colonie.js';
+import { chargerHabitats } from './habitats.js';
 import { buildAnchor, ANCH, PAX_R, BAYS, PAX_BAY } from './ancrage.js';
 import { createControls } from './controles.js';
 
@@ -74,10 +75,11 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   await tick();
   prog(0.15, 'Colonie');
   const plan = { lights: [], pads: [], marks: [], disturb: [], tracks: [], obst: [] };
+  const habP = chargerHabitats({ THREE, renderer, ANISO, atmo });   // modèles Blender des habitats, chargés pendant l'ancrage
   const anc = buildAnchor(THREE, M, own, lowEnd, plan, heightAt, atmo); scene.add(anc.group);
   // le grimpeur passagers détaillé doit être en place avant l'arrivée (la caméra s'y assoit) ; 8 s au plus
   await Promise.race([anc.paxReady, new Promise(r => setTimeout(r, 8000))]);
-  const colony = buildColony(THREE, M, own, lowEnd, plan); scene.add(colony.group);
+  const colony = buildColony(THREE, M, own, lowEnd, plan, await habP); scene.add(colony.group);
   await tick();
   prog(0.35, 'Carte du site');
   const maps = buildSiteMaps(THREE, colony.plan, ANISO, lowEnd); own.tex.add(maps.site); own.tex.add(maps.glow);

@@ -47,7 +47,14 @@ Blender 5.2 ; la cuisson passe par la carte graphique (OptiX, sinon CUDA ; `ATEL
 ```
 blender -b --factory-startup -P blender/astree.py -- . [dossier des rendus de contrôle]
 blender -b --factory-startup -P blender/grimpeur_passagers.py -- . [dossier des rendus de contrôle]
+blender -b --factory-startup -P blender/colonie_habitats.py -- . [dossier des rendus de contrôle]
 ```
+
+Les habitats modulaires de la colonie (`surface/habitats.js`) viennent de `blender/colonie_habitats.py` :
+coques chanfreinées à panneaux et cerclages, hublots, portes étanches, pieds à vérin, sas et escalier, sacs de régolithe,
+équipements de toit, caisses et réservoirs, en `modeles/colonie/habitats.glb`. Ils prennent les matériaux du kit de la
+ville (`ville/kit.js`) et une peinture de coque procédurale (`modeles/colonie/materiaux/`) ; l'occlusion, la poussière
+de régolithe et l'usure sont cuites dans les sommets. Si le modèle manque, la colonie reprend ses modules simples.
 
 L'Astrée (`vaisseau/ship.js`) reste construite en procédural au chargement ; le modèle Blender la remplace
 quand la caméra s'en approche (`vaisseau/astree-modele.js`). Le modèle garde les matériaux de `ship.js`
