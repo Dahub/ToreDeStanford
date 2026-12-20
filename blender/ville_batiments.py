@@ -931,6 +931,310 @@ def pagode(W, D, loin, seed):
     return mods
 
 
+# ==== Bas-Quartiers (photo de référence)
+#  La rue d'Asie de l'Est, la nuit (docs/ville-verre.md § 1, photo de David) : immeubles de 3 à 8 étages (une variante
+#  haute jusqu'à 16 pour le relief), façades en mosaïque de carrelage de 5 cm (ville_mosaique, teintée gris ou beige par
+#  bâtiment), jardinières et dalles en saillie, fenêtres coulissantes en aluminium, et devant presque chaque fenêtre une
+#  cage à barreaux d'inox en saillie (ville_inox) coiffée d'un auvent de tôle. La cage fait partie du module : la page ne
+#  pose un rajout que sur une prise sur trois ou quatre (ville/kit.js, DENS) ; ses contenus (climatiseurs, plantes, linge)
+#  sont des rajouts. Rez-de-chaussée de boutiques éclairées, rideaux de fer, auvents de toile festonnés (ville_toile :
+#  quatre toiles dans une même carte) ; enseignes dorées, caissons lumineux, lanternes, câbles et scooters sont des
+#  rajouts (blender/ville_rajouts.py, prises enseigne_doree, enseigne_caisson, enseigne_lanterne, bq_cables, bq_scooters,
+#  bq_plantes, bq_linge).
+MOSA, INOX, TOILE, VITRE_BQ, TOLE_BQ = 'ville_mosaique', 'ville_inox', 'ville_toile', 'ville_fenetre_logement', 'ville_tole_ondulee'
+EMPR_BQ = [(8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (12, 12), (16, 12), (20, 12), (24, 12), (16, 16), (20, 16), (24, 16),
+           (20, 20), (24, 20)]
+
+_cuire_commun = VC.cuire_sommets
+def _cuire_bq(objs, contexte=None, pied=None, **k):
+    """Cuisson commune, puis crasse (vert de COLOR_0) adoucie sur les modules bq_* : le carrelage émaillé la retient
+    moins que le béton, et les cages, jardinières et auvents en saillie à chaque étage la feraient couler partout."""
+    import numpy as np
+    dt = _cuire_commun(objs, contexte, pied, **k)
+    for o in objs:
+        ca = o.data.color_attributes.get('couleur') if o.name.startswith('bq_') else None
+        if not ca: continue
+        c = np.empty(len(ca.data) * 4, np.float32); ca.data.foreach_get('color', c); c = c.reshape(-1, 4)
+        c[:, 1] *= 0.4; ca.data.foreach_set('color', c.ravel())
+    return dt
+VC.cuire_sommets = _cuire_bq
+
+def _face_n(m, pts, n, mat, uv=None):
+    """Face orientée vers n (retournée sinon)."""
+    a, b, c = V3(pts[0]), V3(pts[1]), V3(pts[2])
+    if (b - a).cross(c - a).dot(V3(n)) < 0:
+        pts = list(reversed(pts)); uv = list(reversed(uv)) if uv else None
+    m.face(pts, mat, uv)
+
+def fenetre_alu(M, F, u0, u1, z0, z1, d, loin, prof=0.1):
+    """Fenêtre coulissante en aluminium dans une baie creusée de prof : vitre (une pièce de l'atlas), dormant vu de face,
+    montant central où les deux vantaux se recouvrent."""
+    m = M.m; dv = d - prof
+    vitre(m, F, u0, u1, z0, z1, dv, VITRE_BQ, M.fen)
+    if loin: return
+    e, df = 0.05, dv + 0.02
+    for (a0, a1, b0, b1) in ((u0, u1, z0, z0 + e), (u0, u1, z1 - e, z1), (u0, u0 + e, z0 + e, z1 - e), (u1 - e, u1, z0 + e, z1 - e)):
+        m.quad(F.p(a0, b0, df), F.p(a1, b0, df), F.p(a1, b1, df), F.p(a0, b1, df), ALU)
+    um = (u0 + u1) / 2 + 0.02
+    boite_facade(m, F, um - 0.025, um + 0.025, z0 + e, z1 - e, dv, dv + 0.05, ALU, skip=('bas', 'haut'))
+
+def cage_inox(M, F, u0, u1, z0, z1, dd, loin, consoles=False):
+    """Cage de fenêtre en barreaux d'inox en saillie de dd (« iron window ») : montants d'angle, lisses, barreaux tous les
+    12 cm (un plat de face et une âme de côté, visibles de face et de biais), fond de tôle, auvent de tôle ondulée ;
+    consoles en équerre si elle n'est pas posée sur une jardinière. De loin : grillage de face et auvent."""
+    m = M.m
+    aw = [F.p(u0 - 0.06, z1 + 0.34, 0), F.p(u1 + 0.06, z1 + 0.34, 0), F.p(u1 + 0.06, z1 + 0.05, dd + 0.16), F.p(u0 - 0.06, z1 + 0.05, dd + 0.16)]
+    _face_n(m, aw, UP, TOLE_BQ); _face_n(m, aw, -UP, TOLE_BQ)
+    if loin:
+        grille_plane(m, F, u0, u1, z0, z1, dd, 'ville_grillage')
+        return
+    w = 0.022
+    for u in (u0, u1):   # montants d'angle
+        boite_facade(m, F, u - 0.02, u + 0.02, z0, z1, dd - 0.04, dd, INOX, skip=('bas', 'haut'))
+    for z in (z0, z0 + 0.95, z1 - 0.035):   # lisses de face
+        boite_facade(m, F, u0, u1, z, z + 0.035, dd - 0.035, dd, INOX, skip=())
+    for u in (u0, u1):   # lisses des joues
+        for z in (z0, z1 - 0.035): boite_facade(m, F, u - 0.017, u + 0.017, z, z + 0.035, 0, dd - 0.035, INOX, skip=())
+    nb = max(2, int(round((u1 - u0) / 0.12)))
+    for k in range(1, nb):
+        u = u0 + k * (u1 - u0) / nb
+        m.quad(F.p(u - w / 2, z0, dd), F.p(u + w / 2, z0, dd), F.p(u + w / 2, z1, dd), F.p(u - w / 2, z1, dd), INOX)
+        _face_n(m, [F.p(u, z0, dd - 0.028), F.p(u, z0, dd), F.p(u, z1, dd), F.p(u, z1, dd - 0.028)], F.t * (1 if k % 2 else -1), INOX)
+    ns = max(2, int(round(dd / 0.12)))
+    for u, sg in ((u0, -1), (u1, 1)):   # barreaux des joues
+        for k in range(1, ns):
+            d = k * dd / ns
+            _face_n(m, [F.p(u, z0, d - w / 2), F.p(u, z0, d + w / 2), F.p(u, z1, d + w / 2), F.p(u, z1, d - w / 2)], F.t * sg, INOX)
+    fond = [F.p(u0, z0 + 0.01, 0), F.p(u1, z0 + 0.01, 0), F.p(u1, z0 + 0.01, dd), F.p(u0, z0 + 0.01, dd)]
+    _face_n(m, fond, UP, INOX); _face_n(m, fond, -UP, INOX)
+    if consoles:
+        for u in (u0 + 0.15, u1 - 0.15):
+            m.tube([F.p(u, z0 - 0.55, 0.0), F.p(u, z0, dd - 0.05)], 0.018, INOX, n=3)
+
+def auvent_toile(M, F, a0, a1, z, loin, prof, k):
+    """Auvent de toile tendu sur bras (toile k de ville_toile : une bande de la carte), lambrequin festonné, joues.
+    z = haut de l'auvent contre le mur, prof = avancée."""
+    m = M.m; p = prof; drop, val = 0.38, 0.2
+    v0, v1 = k / 4 + 0.03, (k + 1) / 4 - 0.03
+    uvb = lambda L: [(0, v0), (L, v0), (L, v1), (0, v1)]
+    L = a1 - a0; zf = z - drop; zv = zf - val
+    pente = [F.p(a0, z, 0), F.p(a1, z, 0), F.p(a1, zf, p), F.p(a0, zf, p)]
+    _face_n(m, pente, UP + F.n, TOILE, uvb(L)); _face_n(m, pente, -UP - F.n, TOILE, uvb(L))
+    lamb = [F.p(a0, zv, p), F.p(a1, zv, p), F.p(a1, zf, p), F.p(a0, zf, p)]
+    _face_n(m, lamb, F.n, TOILE, uvb(L)); _face_n(m, lamb, -F.n, TOILE, uvb(L))
+    if loin: return
+    nf = max(2, int(round(L / 0.32))); hw = L / nf / 2; s = 0.09
+    for j in range(nf):   # festons : demi-disques sous le lambrequin
+        c = a0 + (2 * j + 1) * hw
+        arc = [(c - hw * math.cos(a), zv - s * math.sin(a)) for a in (0, math.pi / 3, 2 * math.pi / 3, math.pi)]
+        for (ua_, za_), (ub_, zb_) in zip(arc[:-1], arc[1:]):
+            tri = [F.p(c, zv, p), F.p(ua_, za_, p), F.p(ub_, zb_, p)]
+            uv = [(0.5, (v0 + v1) / 2), (0.3, v0 + 0.01), (0.7, v0 + 0.01)]
+            _face_n(m, tri, F.n, TOILE, uv); _face_n(m, tri, -F.n, TOILE, uv)
+    for a, sg in ((a0, 1), (a1, -1)):   # joues et bras
+        tri = [F.p(a, z, 0), F.p(a, zf, p), F.p(a, zv, p)]
+        uv = [(0, v0), (p, v1), (p, v0)]
+        _face_n(m, tri, F.t, TOILE, uv); _face_n(m, tri, -F.t, TOILE, uv)
+        m.tube([F.p(a + 0.08 * sg, z - 0.9, 0.0), F.p(a + 0.08 * sg, zf + 0.02, p - 0.05)], 0.014, ALU, n=3)
+
+def rdc_bq(M, W, D, HR, r, loin, ouvert=1.0):
+    """Rez-de-chaussée commerçant : boutiques éclairées (vitrines à montants d'aluminium, boutiques ouvertes sur la rue,
+    rideaux de fer à demi baissés ou fermés), porte d'immeuble ; auvents de toile ; bandeau d'enseignes au-dessus.
+    Le plan (baies, auvents) est tiré avant le dessin : la version lointaine reprend celui de la proche."""
+    m = M.m; zs = 3.25; z1 = HR - 0.22
+    dalle(m, W, D, z1, HR, MOSA, debord=0.25)
+    plans = []
+    for fi, F in enumerate(facades(W, D)):
+        rue = fi in (0, 2) or F.L <= 12
+        n = max(1, int(round(F.L / 3.8))); b = F.L / n
+        porte = r.randrange(n) if fi == 0 else -1
+        pl = []
+        for i in range(n):
+            u0, u1 = i * b, (i + 1) * b
+            kd = 'porte' if i == porte else r.choices(['vitrine', 'ouvert', 'rideau', 'ferme', 'mur'], [4, 3 * ouvert, 3, 1.2, 0.2] if rue else [2, 1, 2, 2, 2])[0]
+            if kd == 'porte': o = (u0 + b / 2 - 0.65, u0 + b / 2 + 0.65, 0.0, 2.45, 0.2)
+            elif kd == 'mur': o = None
+            else: o = (u0 + 0.28, u1 - 0.28, 0.0, zs, 0.3)
+            aw = None
+            if o and kd != 'porte' and (kd != 'ferme' or r.random() < 0.5) and r.random() < 0.82:
+                aw = (r.uniform(0.9, 1.45), r.randrange(4))
+            pl.append((kd, o, u0, u1, aw, r.random(), r.random()))
+        plans.append((F, rue, b, pl))
+    for fi, (F, rue, b, pl) in enumerate(plans):
+        ops = [o for kd, o, *_ in pl if o]
+        mur_perce(m, F, 0, F.L, 0, z1, ops if not loin else [], MOSA, pas=2.0 if not loin else 6, pasz=zs)
+        for kd, o, u0, u1, aw, x1, x2 in pl:
+            uc = (u0 + u1) / 2
+            if kd == 'mur': continue
+            if aw: auvent_toile(M, F, o[0] - 0.12, o[1] + 0.12, zs + 0.32, loin, *aw)
+            if loin:
+                vitre(m, F, o[0], o[1], 0.3 if kd != 'porte' else 0, o[3], 0.02, 'ville_fenetre_boutique' if kd != 'porte' else VITRE_BQ, M.fen)
+                continue
+            if kd == 'vitrine':
+                m.quad(F.p(o[0], 0, -0.3), F.p(o[1], 0, -0.3), F.p(o[1], 0.45, -0.3), F.p(o[0], 0.45, -0.3), MOSA)
+                vitre(m, F, o[0], o[1], 0.45, zs, -0.3, 'ville_fenetre_boutique', M.fen)
+                k = max(1, int(round((o[1] - o[0]) / 1.3)))
+                for j in range(k + 1):
+                    u = o[0] + j * (o[1] - o[0]) / k
+                    boite_facade(m, F, max(o[0], u - 0.035), min(o[1], u + 0.035), 0.45, zs, -0.3, -0.24, ALU, skip=('bas', 'haut'))
+                boite_facade(m, F, o[0], o[1], 0.42, 0.48, -0.3, -0.22, ALU, skip=('bas',))
+            elif kd == 'ouvert':   # boutique ouverte : l'intérieur éclairé au fond, rideau de fer roulé en haut
+                vitre(m, F, o[0], o[1], 0.0, zs, -1.6, 'ville_fenetre_boutique', M.fen)
+                for u, sg in ((o[0], 1), (o[1], -1)):
+                    _face_n(m, [F.p(u, 0, -0.3), F.p(u, 0, -1.6), F.p(u, zs, -1.6), F.p(u, zs, -0.3)], F.t * sg, MOSA)
+                _face_n(m, [F.p(o[0], zs, -0.3), F.p(o[1], zs, -0.3), F.p(o[1], zs, -1.6), F.p(o[0], zs, -1.6)], -UP, MOSA)
+                _face_n(m, [F.p(o[0], 0.01, -0.3), F.p(o[1], 0.01, -0.3), F.p(o[1], 0.01, -1.6), F.p(o[0], 0.01, -1.6)], UP, 'ville_rideau')
+                boite_facade(m, F, o[0], o[1], zs - 0.42, zs, -0.3, -0.05, 'ville_rideau', skip=('haut',))
+            elif kd in ('rideau', 'ferme'):
+                down = (0.25 + 0.45 * x1 if kd == 'rideau' else 1.0) * zs
+                if kd == 'rideau': vitre(m, F, o[0], o[1], 0.0, zs, -0.3, 'ville_fenetre_boutique', M.fen)
+                m.quad(F.p(o[0], zs - down, -0.1), F.p(o[1], zs - down, -0.1), F.p(o[1], zs, -0.1), F.p(o[0], zs, -0.1), 'ville_rideau',
+                       [(0, 0), (o[1] - o[0], 0), (o[1] - o[0], down), (0, down)])
+            else:   # porte d'immeuble : vantaux vitrés en aluminium
+                fenetre_alu(M, F, o[0] + 0.05, o[1] - 0.05, 0.0, 2.4, 0.0, False, prof=0.2)
+                M.pts.prise('enseigne_lanterne', F.p(o[1] + 0.25, 2.6, 0.0), F.n)
+            if kd != 'porte':
+                M.pts.prise('enseigne_doree', F.p(uc, HR + 0.1, 0.7), F.n, l=round(b - 0.6, 2), h=1.0)
+                M.pts.prise('enseigne_lanterne', F.p(o[0] + 0.3, zs - 0.15, 1.0 if aw else 0.25), F.n)
+                M.pts.prise('enseigne_lanterne', F.p(o[1] - 0.3, zs - 0.15, 1.0 if aw else 0.25), F.n)
+            if rue: M.pts.prise('bq_scooters', F.p(uc, 0, 2.1), F.n, l=round(b - 0.2, 2))
+            if x2 < 0.4: M.pts.prise('clim', F.p(o[1] - 0.6, zs + 0.45, 0.0), F.n)
+        if not loin:
+            M.pts.prise('bq_cables', F.p(F.L / 2, z1 - 0.1, 0.06), F.n, l=F.L)
+            M.pts.prise('enseigne_caisson', F.p(-0.12 if fi % 2 == 0 else F.L + 0.12, HR + 2.9, 0.02), F.n, h=round(HR + 2.9 - zs - 0.9, 2))
+            if fi in (1, 3): M.pts.prise('tuyau', F.p(0.02, 0, 0.0), F.n)
+    for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, z1, 0.25), F.n)
+
+def etage_bq(M, W, D, H, r, loin, p_cage, p_balcon=0.0, cotes=0.6, baie=3.3, caisson=False, jardin=0.6):
+    """Étage courant : baies de 3 à 4 m dans le carrelage ; cage d'inox (sur jardinière carrelée en saillie ou sur
+    consoles), balcon fermé de fenêtres d'aluminium, fenêtre nue avec son climatiseur, ou petite fenêtre haute.
+    Le plan est tiré avant le dessin : la version lointaine reprend celui de la proche."""
+    m = M.m
+    plans = []
+    for fi, F in enumerate(facades(W, D)):
+        principal = fi in (0, 2) or F.L <= 8
+        n = max(1, int(round(F.L / baie))); b = F.L / n
+        pc = p_cage * (1.0 if principal else cotes)
+        pl = []
+        for i in range(n):
+            u0, u1 = i * b, (i + 1) * b; uc = (u0 + u1) / 2
+            x = r.random()
+            kd = 'cage' if x < pc else 'balcon' if x < pc + p_balcon * (1.0 if principal else 0.4) else ('petite' if r.random() < 0.3 else 'fen')
+            if kd == 'balcon' and b < 2.9: kd = 'cage'
+            if kd == 'petite': o = (uc - 0.32, uc + 0.32, 1.6, 2.3, 0.1)
+            elif kd == 'balcon': o = (u0 + 0.2, u1 - 0.2, 0.18, H - 0.2, 0.0)
+            else:
+                ww = min(b - 0.8, r.choice([1.5, 1.8, 2.1, 2.1])); uc2 = uc + r.uniform(-0.5, 0.5) * max(0.0, b - ww - 0.9)
+                o = (uc2 - ww / 2, uc2 + ww / 2, 0.95, 2.4, 0.1)
+            pl.append((kd, o, u0, u1, r.random() < jardin, r.random(), r.random()))
+        k = r.randrange(1, n) if n >= 2 else 0
+        plans.append((F, principal, b, k, pl))
+    for fi, (F, principal, b, kcai, pl) in enumerate(plans):
+        mur_perce(m, F, 0, F.L, 0.0, H, [o for kd, o, *_ in pl if kd != 'balcon'], MOSA, pas=2.0 if not loin else 6, pasz=H / 2 if not loin else H)
+        boite_facade(m, F, -0.04, F.L + 0.04, 0.0, 0.16, 0.0, 0.07, MOSA, skip=())   # nez de dalle carrelé
+        for kd, o, u0, u1, sur, x1, x2 in pl:
+            uc = (o[0] + o[1]) / 2
+            if kd == 'balcon':
+                balcon_ferme(M, F, o[0], o[1], H, loin)
+                continue
+            fenetre_alu(M, F, o[0], o[1], o[2], o[3], 0.0, loin, prof=o[4])
+            if kd == 'cage':
+                cu0, cu1 = max(u0 + 0.12, o[0] - 0.4), min(u1 - 0.12, o[1] + 0.4)
+                z0, z1, dd = 0.8, H - 0.32, 0.6
+                if sur:   # jardinière carrelée en saillie sous la cage
+                    boite_facade(m, F, cu0, cu1, 0.16, z0, 0.0, dd + 0.02, MOSA, skip=())
+                cage_inox(M, F, cu0, cu1, z0, z1, dd, loin, consoles=not sur)
+                if not loin:
+                    side = x1 < 0.5
+                    M.pts.prise('clim', F.p(cu0 + 0.55 if side else cu1 - 0.55, z0 + 0.02, 0.0), F.n, l=round(min(1.0, (cu1 - cu0) / 2), 2))
+                    M.pts.prise('bq_plantes', F.p(cu1 - 0.6 if side else cu0 + 0.6, z0 + 0.02, dd - 0.28), F.n, l=round(min(1.2, (cu1 - cu0) / 2), 2))
+                    M.pts.prise('bq_linge', F.p(uc, z1 - 0.12, 0.0), F.n, l=round(cu1 - cu0 - 0.25, 2))
+            elif not loin:
+                appui(m, F, o[0], o[1], o[2], 0.0, ALU, saillie=0.06, h=0.04)
+                if kd == 'fen':
+                    M.pts.prise('clim', F.p(o[1] + 0.5 if o[1] + 1.0 < u1 else o[0] - 0.5, o[2] + 0.1, 0.0), F.n)
+                    if x2 < 0.5:   # auvent de tôle sur la fenêtre nue
+                        za, zb = o[3] + 0.32, o[3] + 0.08
+                        pts = [F.p(o[0] - 0.15, za, 0), F.p(o[1] + 0.15, za, 0), F.p(o[1] + 0.15, zb, 0.55), F.p(o[0] - 0.15, zb, 0.55)]
+                        _face_n(m, pts, UP, TOLE_BQ); _face_n(m, pts, -UP, TOLE_BQ)
+        if caisson and principal and not loin and kcai:
+            M.pts.prise('enseigne_caisson', F.p(kcai * b, H - 0.1, 0.02), F.n, h=round(H * 1.6, 2))
+        if not loin and fi in (1, 3): M.pts.prise('tuyau', F.p(0.02, 0, 0.0), F.n)
+        M.pts.ancre(F.p(F.L / 2, 0.0, 0.07), F.n)
+
+def balcon_ferme(M, F, u0, u1, H, loin, dd=0.95):
+    """Balcon fermé : dalle en saillie, allège carrelée, bande de fenêtres coulissantes d'aluminium sur trois côtés."""
+    m = M.m; za, zb, zt = 0.18, 1.05, H - 0.22
+    boite_facade(m, F, u0 - 0.05, u1 + 0.05, 0.0, za, 0.0, dd + 0.05, MOSA, skip=())   # dalle
+    boite_facade(m, F, u0 - 0.05, u1 + 0.05, zt, H, 0.0, dd + 0.05, MOSA, skip=())     # dalle haute
+    boite_facade(m, F, u0, u1, za, zb, dd - 0.1, dd, MOSA, skip=('haut',))              # allège de face
+    for u, sg in ((u0, -1), (u1, 1)):
+        _face_n(m, [F.p(u, za, 0), F.p(u, za, dd), F.p(u, zb, dd), F.p(u, zb, 0)], F.t * sg, MOSA)
+    k = max(2, int(round((u1 - u0) / 1.1)))
+    for j in range(k):
+        a, c = u0 + j * (u1 - u0) / k, u0 + (j + 1) * (u1 - u0) / k
+        fenetre_alu(M, F, a, c, zb, zt, dd, loin, prof=0.06)
+    for u, sg in ((u0, -1), (u1, 1)):   # vitrages des joues
+        _face_n(m, [F.p(u, zb, 0.05), F.p(u, zb, dd - 0.06), F.p(u, zt, dd - 0.06), F.p(u, zt, 0.05)], F.t * sg, VITRE_BQ, M.fen.uv())
+    if not loin:
+        boite_facade(m, F, u0, u1, zb - 0.03, zb + 0.03, dd - 0.1, dd + 0.02, ALU, skip=())
+        M.pts.prise('clim', F.p((u0 + u1) / 2, za + 0.05, dd), F.n)
+
+def toit_bq(M, W, D, r, loin, cabane_p=0.6):
+    """Toit-terrasse : acrotère carrelé, cage d'escalier, souvent une surélévation de tôle (« maison de tôle ») ;
+    prises d'équipements (citernes, antennes, paraboles)."""
+    m = M.m
+    toit_plat(M, W, D, 0, mat_sol='ville_bitume', parapet=1.0, ep=0.2, mat_par=MOSA, loin=loin)
+    ex = []
+    ex.append((W / 2 - 2.0, D / 2 - 1.8, 2.0))
+    m.box(W / 2 - 3.6, D / 2 - 3.2, 0, W / 2 - 0.4, D / 2 - 0.4, 2.7, MOSA, skip=('bas',), mt='ville_bitume')
+    m.quad(V3((W / 2 - 2.5, D / 2 - 3.22, 0)), V3((W / 2 - 1.6, D / 2 - 3.22, 0)), V3((W / 2 - 1.6, D / 2 - 3.22, 2.1)), V3((W / 2 - 2.5, D / 2 - 3.22, 2.1)), ALU)
+    M.haut = 2.8
+    if W * D >= 140 and r.random() < cabane_p:   # surélévation en tôle ondulée sur la moitié avant du toit
+        sx, sy = W * r.uniform(0.45, 0.65), min(D - 2.0, D * 0.5)
+        x0, y0 = -W / 2 + 0.6, -D / 2 + 0.6; x1, y1 = x0 + sx, y0 + sy; h = 2.6
+        Fc = Facade((x0, y0, 0), (1, 0, 0), (0, -1, 0), sx)
+        k = max(1, int(sx // 2.6)); ops = [((j + 0.5) * sx / k - 0.55, (j + 0.5) * sx / k + 0.55, 1.0, 2.0, 0.04) for j in range(k)]
+        mur_perce(m, Fc, 0, sx, 0, h, ops if not loin else [], TOLE_BQ, pas=3, pasz=h)
+        for o in ops: fenetre_alu(M, Fc, o[0], o[1], o[2], o[3], 0.0, loin, prof=0.04)
+        m.box(x0, y0, 0, x1, y1, h, TOLE_BQ, skip=('-y', 'bas', 'haut'))
+        hh = h + 0.3
+        roof = [V3((x0 - 0.25, y0 - 0.35, hh)), V3((x1 + 0.25, y0 - 0.35, hh)), V3((x1 + 0.25, y1 + 0.25, h)), V3((x0 - 0.25, y1 + 0.25, h))]
+        _face_n(m, roof, UP, TOLE_BQ); _face_n(m, roof, -UP, TOLE_BQ)
+        m.face([V3((x0, y0, h)), V3((x0, y1, h)), V3((x0, y0, hh))], TOLE_BQ); m.face([V3((x1, y1, h)), V3((x1, y0, h)), V3((x1, y0, hh))], TOLE_BQ)
+        ex.append(((x0 + x1) / 2, (y0 + y1) / 2, max(sx, sy) / 2 + 0.5)); M.haut = hh
+    if not loin: prises_toit(M, W, D, 0, r, 2 + int(W * D // 160), marge=1.4, exclus=ex)
+
+def _bq_style(W, D, loin, seed, H, HR, etages, cabane_p=0.6):
+    """Assemble rez-de-chaussée, trois étages courants (cages, balcons… selon `etages` : var → réglages) et toit."""
+    mods = []
+    M = Module('rdc', HR); rdc_bq(M, W, D, HR, random.Random(seed), loin); mods.append(M)
+    for var, kw in etages.items():
+        M = Module('etage', H, var); etage_bq(M, W, D, H, random.Random(seed * 7 + ord(var)), loin, **kw); mods.append(M)
+    M = Module('toit', 1.0); toit_bq(M, W, D, random.Random(seed + 5), loin, cabane_p); mods.append(M)
+    return mods
+
+@style(id='bq_cages', nom='Immeuble carrelé à cages', quartier='bas', etage=3.1, rdc=4.2, emprises=EMPR_BQ, etages=(3, 8),
+       fenetres=VITRE_BQ, teintes=['#c4c4c0', '#b6b8b6', '#cfcac0', '#aeb2b2', '#c8c0b4', '#bcc4c4', '#d2d0cc'], enseignes=1.6)
+def bq_cages(W, D, loin, seed):
+    return _bq_style(W, D, loin, seed, 3.1, 4.2, {'a': dict(p_cage=0.85, caisson=True), 'b': dict(p_cage=0.72, jardin=0.3),
+                                                  'c': dict(p_cage=0.92, jardin=0.8)})
+
+@style(id='bq_balcons', nom='Immeuble carrelé à balcons fermés', quartier='bas', etage=3.2, rdc=4.2, emprises=EMPR_BQ, etages=(3, 8),
+       fenetres=VITRE_BQ, teintes=['#e2d6be', '#d8c8a8', '#e6dcc6', '#d4c2a2', '#dcd0bc', '#cdbfa6', '#d8c4b8'], enseignes=1.4)
+def bq_balcons(W, D, loin, seed):
+    return _bq_style(W, D, loin, seed, 3.2, 4.2, {'a': dict(p_cage=0.55, p_balcon=0.35, caisson=True), 'b': dict(p_cage=0.4, p_balcon=0.5),
+                                                  'c': dict(p_cage=0.7, p_balcon=0.2, jardin=0.2)}, cabane_p=0.45)
+
+@style(id='bq_haut', nom='Immeuble-tour carrelé', quartier='bas', etage=3.0, rdc=4.2,
+       emprises=[(8, 8), (12, 8), (16, 8), (12, 12), (16, 12), (20, 12), (16, 16), (20, 16)], etages=(8, 16),
+       fenetres=VITRE_BQ, teintes=['#d6d6d0', '#c4c8c4', '#dad2c2', '#b8c4c4', '#ccc4b4', '#e0dcd4'], enseignes=1.2)
+def bq_haut(W, D, loin, seed):
+    return _bq_style(W, D, loin, seed, 3.0, 4.2, {'a': dict(p_cage=0.5, p_balcon=0.15, caisson=True, baie=3.0),
+                                                  'b': dict(p_cage=0.35, p_balcon=0.2, baie=3.0), 'c': dict(p_cage=0.6, baie=3.0, jardin=0.3)},
+                     cabane_p=0.3)
+
+
 # ================================================================ STYLES DE LA VAGUE 2
 CARROSSERIES = ['rouge', 'bleu', 'blanc', 'noir', 'jaune', 'gris', 'blanc', 'gris']
 def voiture(m, cx, cy, z, r, axe='x'):

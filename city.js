@@ -102,11 +102,6 @@ function rayIn(o,ps,py,nx,ny){const [lx,lz]=toLoc(o,ps,py),dx=nx*o.ux+ny*o.uy,dz
 // 90°), failing that one at most RETRAIT m smaller, centred: the kit never stretches a module. A plot that no footprint
 // fits is cut into adjoining buildings (planCity); as soon as the catalogue lists a footprint, the plots of that size
 // take it, with no change here.
-// Affinity of the provisional styles of the plan for the styles of the kit (the rest weighs 0.15)
-const AFF={corpo:{corpo:3,brutal:1,capsules:0.4,galerie:0.3},megabloc:{brutal:3,capsules:1,corpo:0.5,silo:0.4},conteneurs:{conteneurs:3,capsules:1,ancien:0.5,hotel:0.5},
-  ancien:{ancien:3,conteneurs:0.6,pagode:0.4,hotel:0.3},capsules:{capsules:3,conteneurs:1,brutal:0.6,hotel:0.8},marche:{marche:3,atelier:1,ancien:0.3,galerie:0.4},
-  atelier:{atelier:3,marche:0.6,conteneurs:0.6,silo:0.3},antennes:{antennes:3,capsules:0.8,corpo:1,brutal:0.5},pagode:{pagode:3,ancien:0.5},
-  silo:{silo:3,brutal:1,atelier:0.5},hotel:{hotel:3,capsules:1,conteneurs:0.5},galerie:{galerie:3,marche:0.5,corpo:0.4}};
 // pilote « ville de métal et de verre » : dans le secteur Ville, les styles verre, exo et lames prennent le pas sur le
 // béton et la brique (les anciens styles n'y gardent qu'un poids résiduel) ; ils ne vont pas dans les Bas-Quartiers
 const NOUVEAUX=new Set(['verre','exo','lames']);
@@ -114,6 +109,23 @@ const AFF_VILLE={corpo:{verre:3,exo:1.4,lames:0.5,corpo:0.2},megabloc:{lames:2.5
   antennes:{exo:1.6,verre:1,lames:0.5,antennes:0.6},silo:{lames:1.6,verre:0.4,silo:0.3},pagode:{verre:1,exo:0.6,pagode:0.3},
   galerie:{lames:1.5,galerie:0.8,verre:0.5},ancien:{lames:2,verre:0.6},conteneurs:{lames:2,verre:0.4},marche:{lames:1.5,marche:0.5},
   atelier:{lames:1.5,atelier:0.4},hotel:{lames:1.5,verre:0.5}};
+// Affinity of the provisional styles of the plan for the styles of the kit (the rest weighs 0.15)
+const AFF_ANCIENNE={corpo:{corpo:3,brutal:1,capsules:0.4,galerie:0.3},megabloc:{brutal:3,capsules:1,corpo:0.5,silo:0.4},conteneurs:{conteneurs:3,capsules:1,ancien:0.5,hotel:0.5},
+  ancien:{ancien:3,conteneurs:0.6,pagode:0.4,hotel:0.3},capsules:{capsules:3,conteneurs:1,brutal:0.6,hotel:0.8},marche:{marche:3,atelier:1,ancien:0.3,galerie:0.4},
+  atelier:{atelier:3,marche:0.6,conteneurs:0.6,silo:0.3},antennes:{antennes:3,capsules:0.8,corpo:1,brutal:0.5},pagode:{pagode:3,ancien:0.5},
+  silo:{silo:3,brutal:1,atelier:0.5},hotel:{hotel:3,capsules:1,conteneurs:0.5},galerie:{galerie:3,marche:0.5,corpo:0.4}};
+// Bas-Quartiers (photo de référence, docs/ville-verre.md § 1) : quand le catalogue a les styles bq_* (immeubles
+// carrelés à cages d'inox), ils remplacent hors de la Ville les anciens styles, qui n'y gardent qu'un poids résiduel ;
+// les halles de marché restent sur les places de marché. Sans eux (repli), AFF reste celle d'avant. Les styles bq_* ne
+// vont pas dans la Ville (kitPour les saute : les tirages de la Ville ne changent pas).
+const BQ=['bq_cages','bq_balcons','bq_haut'],BQ_OK=!!CATALOGUE&&BQ.every(id=>CATALOGUE.styles.some(s=>s.id===id));
+const AFF_BQ=(()=>{const tours={bq_haut:3,bq_balcons:1.2,bq_cages:0.4},bas={bq_cages:2.6,bq_balcons:2.2,bq_haut:0.2},
+    A={corpo:tours,megabloc:tours,brutal:tours,antennes:{bq_haut:3,bq_balcons:0.5},silo:{bq_haut:2,bq_balcons:1},capsules:{bq_haut:2.5,bq_balcons:1.5,bq_cages:1},
+      conteneurs:{bq_cages:3,bq_balcons:1.5,bq_haut:0.3},ancien:bas,atelier:bas,pagode:bas,galerie:{bq_balcons:2,bq_cages:1},
+      hotel:{bq_balcons:2.5,bq_cages:2,bq_haut:0.5},marche:{marche:3,bq_cages:1,bq_balcons:0.6}},
+    anciens=['corpo','brutal','capsules','ancien','conteneurs','marche','atelier','pagode','silo','antennes','hotel','galerie'];
+  const out={};for(const [k,v] of Object.entries(A)){out[k]={...v};for(const id of anciens)out[k][id]??=0.01;}return out;})();
+const AFF=BQ_OK?AFF_BQ:AFF_ANCIENNE;
 let KIT=null;
 const mod0=(e,role)=>(e.modules[role]||[])[0]||{h:0,haut:0};
 export function kitStyles(){if(KIT||!CATALOGUE)return KIT;
@@ -130,7 +142,7 @@ function empriseKit(k,ls,ly){let best=null;
     const g=mx+mz;if(!best||g<best.g)best={e,g,taille:[W,D]};}
   return best;}
 function kitPour(b,H,cap,R){const K=kitStyles();if(!K)return null;const [ls,ly]=b.emprise,bas=b.quartier!=='Ville',aff=(bas?AFF:AFF_VILLE)[b.style]||{},a0=bas?0.15:0.02;let tot=0;const c=[];
-  for(const k of K){if(bas&&NOUVEAUX.has(k.id))continue;const m=empriseKit(k,ls,ly);if(!m)continue;const e=m.e;
+  for(const k of K){if(bas&&NOUVEAUX.has(k.id))continue;if(!bas&&BQ.includes(k.id))continue;const m=empriseKit(k,ls,ly);if(!m)continue;const e=m.e;
     const h=n=>e.rdc+n*k.et+e.toit.h,top=n=>h(n)+Math.max(0,e.toit.haut-e.toit.h);if(top(k.min)>cap)continue;
     let n=Math.round((H-e.rdc-e.toit.h)/k.et);n=Math.max(k.min,Math.min(e.max,n));while(n>k.min&&top(n)>cap)n--;
     const miss=Math.abs(h(n)-H)/Math.max(10,H),w=(aff[k.id]??a0)*((k.q==='tous'||(k.q==='bas')===bas)?1.5:0.6)*Math.exp(-3*miss);
@@ -226,9 +238,12 @@ export function planCity(){
       H=10+140*Math.pow(r(),2.9-1.5*tall);if(r()<0.18)H=8+r()*14;H=Math.min(H,6*mn+12);
       style=H>70?W({corpo:6,megabloc:2.5,antennes:mn<=16?1.5:0,silo:0.5}):H>25?W({megabloc:3,ancien:2,capsules:2,corpo:1.5,silo:1,pagode:0.5,galerie:mn>=12?0.6:0}):
         W({atelier:3,ancien:3,marche:1,silo:1.5,pagode:0.5,conteneurs:1,galerie:mn>=12?1.4:0});}
-    else{H=b.mkt&&r()<0.6?8+r()*6:8+40*Math.pow(r(),2.3);if(r()<0.06&&mn>=12)H=45+40*r();H=Math.min(H,5*mn+10);
-      style=b.mkt&&H<15?'marche':H>45?W({conteneurs:4,capsules:3,megabloc:2,antennes:mn<=16?1:0,hotel:2}):H>20?W({conteneurs:3,ancien:3.5,capsules:1.5,atelier:1,pagode:1,hotel:1.5}):
-        W({marche:2,ancien:3,atelier:2.5,conteneurs:1.5,hotel:0.8});}
+    else{// Bas-Quartiers : avec les styles bq_*, 4 à 8 étages (15 à 34 m), quelques immeubles-tours de 33 à 53 m ; H0 est la
+      // hauteur d'avant, qui décide comme avant de l'appel à W (mêmes tirages de r() : le reste du plan ne bouge pas)
+      const mk=b.mkt&&r()<0.6,x=r();let H0=mk?8+x*6:8+40*Math.pow(x,2.3);H=mk||!BQ_OK?H0:15+19*Math.pow(x,1.4);
+      if(r()<0.06&&mn>=12){const t=r();H0=45+40*t;H=BQ_OK?33+20*t:H0;}H0=Math.min(H0,5*mn+10);H=Math.min(H,5*mn+10);
+      style=b.mkt&&H0<15?(H<15?'marche':'ancien'):H>(BQ_OK?32:45)?W({conteneurs:4,capsules:3,megabloc:2,antennes:mn<=16?1:0,hotel:2}):H>20?W({conteneurs:3,ancien:3.5,capsules:1.5,atelier:1,pagode:1,hotel:1.5}):
+        W(BQ_OK?{ancien:3,atelier:2,conteneurs:1.5,hotel:0.8}:{marche:2,ancien:3,atelier:2.5,conteneurs:1.5,hotel:0.8});}
     {const d=Math.min(b.s-CT0,CT1-b.s);if(d<600){const u=Math.max(0,d)/600;H=Math.max(8,H*(0.25+0.75*u*u*(3-2*u)));}}   // lisière : la ville s'abaisse
     const et=STYLES[style].etage;let n=Math.max(2,Math.round(H/et));while(n>2&&n*et>cap)n--;
     batiments.push({s:+b.s.toFixed(2),y:+b.y.toFixed(2),rot:+(((b.rot+Math.PI/2)%Math.PI+Math.PI)%Math.PI-Math.PI/2).toFixed(4),style,emprise:[ls,ly],etages:n,graine:Math.floor(r()*2147483647),

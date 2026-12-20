@@ -751,10 +751,83 @@ MATERIAUX['ville_fenetre_rideau'] = dict(carte='fenetres', echelle=1.0, rangs=[2
 MATERIAUX['ville_neon_affiche'] = dict(carte='affiches', echelle=1.0, emission='affiche', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.45)   # réclames (atlas rendu par ville_rajouts.py)
 MATERIAUX['ville_neon_panneau'] = dict(couleur='#f2ece0', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.32)   # caissons lumineux (grandes surfaces)   # réclames (atlas rendu par ville_rajouts.py)
 
+# Bas-Quartiers
+#  Styles bq_* de blender/ville_batiments.py (photo de référence de David) et leurs rajouts. Textures procédurales (numpy) :
+#  · mosaique : carrelage de façade de 5 cm (40 × 40 carreaux sur 2 m), joints creux, carreaux un peu inégaux, quelques
+#    carreaux remplacés ; gris clair neutre, teinté gris ou beige par bâtiment (teinte du style) ;
+#  · inox : acier inoxydable brossé dans le sens des barreaux (vertical), reflets francs ;
+#  · toile : quatre toiles d'auvent dans une carte (bandes horizontales de 256 px : bordeaux, brun-rouge, bleu-vert
+#    passé, rayures rouge et crème), trame tissée, taches et coulures ; l'auvent choisit sa bande par ses UV.
+def r_mosaique(N, seed=1300, carreaux=40):
+    rs = np.random.default_rng(seed)
+    p = N / carreaux; yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    fx, fy = (xx % p) / p, (yy % p) / p; ix, iy = (xx // p).astype(int), (yy // p).astype(int)
+    tv = rs.random((carreaux, carreaux)).astype(np.float32); tv2 = rs.random((carreaux, carreaux)).astype(np.float32)
+    rempl = (rs.random((carreaux, carreaux)) < 0.012).astype(np.float32)
+    v, v2, rp = tv[iy, ix], tv2[iy, ix], rempl[iy, ix]
+    j = 0.032   # demi-largeur du joint (part du pas) : joint de 3 mm
+    ex = np.minimum(fx, 1 - fx); ey = np.minimum(fy, 1 - fy); e = np.minimum(ex, ey)
+    joint = 1 - np.clip((e - j) / 0.018, 0, 1)                      # 1 dans le joint, fondu sur le bord émaillé
+    bomb = np.clip(e / 0.25, 0, 1) ** 0.5                            # carreau légèrement bombé
+    grain = fbm(N, 64, 3, seed + 1); crasse = fbm(N, 6, 5, seed + 2)
+    base = _col(0xe2e0da) * (0.93 + 0.1 * v[..., None]) * (1 + 0.03 * (v2[..., None] - 0.5) * np.array([1.0, 0.6, -0.8], np.float32))
+    base = _mix(base, _col(0xc4c8c8), rp * 0.8)                       # carreaux remplacés, d'un autre lot
+    col = _mix(base, _col(0x96948c) * (0.85 + 0.3 * crasse[..., None]), joint * 0.9)
+    col = col * (0.96 + 0.06 * grain[..., None]) * (1 - 0.12 * np.clip(crasse - 0.55, 0, 1)[..., None])
+    rough = np.clip(0.32 + 0.1 * v2 + 0.55 * joint + 0.2 * np.clip(crasse - 0.5, 0, 1), 0.2, 1.0)
+    h = bomb * 0.6 * (1 - joint) - joint * 0.4 + 0.04 * grain
+    return _rgba(col, rough), normal_from_height(blur(h, 0.7), 4.0)
+
+def r_inox(N, seed=1310):
+    rs = np.random.default_rng(seed)
+    stri = blur(rs.random((N, N)).astype(np.float32), 0.5, N / 5)    # brossage vertical (le long des barreaux)
+    stri = (stri - stri.mean()) / (stri.std() + 1e-6)
+    tache = fbm(N, 4, 4, seed + 1)
+    c = _col(0xc9ccd0) * (0.94 + 0.03 * stri[..., None] + 0.06 * (tache[..., None] - 0.5))
+    rough = np.clip(0.3 + 0.05 * stri + 0.18 * np.clip(tache - 0.5, 0, 1), 0.15, 0.7)
+    return _rgba(c, rough), normal_from_height(blur(0.1 * stri + 0.4 * tache, 0.6), 1.2)
+
+def r_toile(N, seed=1320):
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    trame = 0.5 + 0.5 * np.sin(xx * math.pi / 1.5) * np.sin(yy * math.pi / 1.5)
+    taches = np.clip((fbm(N, 8, 5, seed) - 0.5) * 2.5, 0, 1); passe = fbm(N, 3, 3, seed + 1)
+    coul = _streaks(N, 160, seed + 2, 40, 300, 1.0)
+    bandes = [0x7a1e20, 0x6a3424, 0x2f5654, None]   # bordeaux, brun-rouge, bleu-vert passé, rayures
+    col = np.zeros((N, N, 3), np.float32); bh = N // 4
+    for k, c in enumerate(bandes):
+        sl = slice(k * bh, (k + 1) * bh)
+        if c is None:
+            ray = ((xx[sl] // (N / 8)) % 2).astype(np.float32)   # rayures de 12,5 cm (u en mètres, carte de 1 m)
+            col[sl] = _mix(np.broadcast_to(_col(0xe6dcc4), (bh, N, 3)), np.broadcast_to(_col(0x9a2622), (bh, N, 3)), ray)
+        else:
+            col[sl] = _col(c)
+    col = col * (0.9 + 0.12 * trame[..., None]) * (0.85 + 0.3 * passe[..., None])
+    col = col * (1 - 0.3 * taches[..., None]) * (1 - 0.25 * coul[..., None])
+    col = _mix(col, col * 0.7 + 0.15, 0.25 * np.clip(passe - 0.4, 0, 1))   # toile décolorée par endroits
+    rough = 0.85 + 0.1 * taches
+    return _rgba(col, rough), normal_from_height(0.3 * trame + 3 * fbm(N, 6, 3, seed + 3), 1.5)
+
+def bas_quartiers():
+    c, n = r_mosaique(min(2048, TEXMAX)); save_np(c, 'mosaique_c', 88); save_np(n, 'mosaique_n', 84)
+    c, n = r_inox(512); save_np(c, 'inox_c'); save_np(n, 'inox_n')
+    c, n = r_toile(1024); save_np(c, 'toile_c', 86); save_np(n, 'toile_n', 82)
+    for k in ('mosaique', 'inox', 'toile'): SOURCES[k] = 'procédural (ville_materiaux.py, Bas-Quartiers)'
+
+MATERIAUX['ville_mosaique'] = P('mosaique', 2.0, rugo=1.0, teinte=0.85, normale=1.0)   # façades : mosaïque de 5 cm
+MATERIAUX['ville_inox'] = P('inox', 1.0, rugo=1.0, metal=1.0, teinte=0.0)                # cages de fenêtre
+MATERIAUX['ville_toile'] = P('toile', 1.0, rugo=1.0, teinte=0.0)                         # auvents de toile (4 toiles)
+MATERIAUX['ville_or'] = dict(couleur='#c9a04c', rugo=0.32, metal=1.0, teinte=0.0)       # lettres dorées des enseignes noires
+MATERIAUX['ville_laque_noire'] = dict(couleur='#141416', rugo=0.25, metal=0.0, teinte=0.0)   # fonds d'enseignes laqués
+MATERIAUX['ville_feuille'] = dict(couleur='#4a6c34', rugo=0.8, metal=0.0, teinte=0.35)  # plantes en pot des cages
+# caissons lumineux en drapeau (grandes faces éclairées : intensité réduite, comme ville_neon_panneau)
+MATERIAUX['ville_caisson_rose'] = dict(couleur='#ff4aa8', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.4)
+MATERIAUX['ville_caisson_rouge'] = dict(couleur='#ff3a2a', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.4)
+
 if __name__ == '__main__':
     t0 = time.time()
     only = os.environ.get('VILLE_MAT_SEUL', '')   # ex. « fenetres,bandes » pour ne refaire que celles-là
-    jobs = {'photos': photos, 'fenetres': fenetres, 'vitrines': vitrines, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes, 'verre': verre}
+    jobs = {'photos': photos, 'fenetres': fenetres, 'vitrines': vitrines, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes, 'verre': verre,
+            'bas_quartiers': bas_quartiers}
     for k, f in jobs.items():
         if not only or k in only.split(','): f()
     srcf = os.path.join(OUT, 'materiaux.json')
