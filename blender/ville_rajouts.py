@@ -559,7 +559,7 @@ def enseigne_v_fleche(k, hz):
 #    grappes) · bq_scooters (scooters garés serrés) · bq_plantes (pots dans les cages) · bq_linge (linge dans les cages)
 #  Hasard propre (RB) : les tirages de R (4242), qui fixent les enseignes de toute la ville, ne bougent pas.
 RB = random.Random(5150)
-MOTS_OR = ['MAISON TIAN', 'THÉ DES NUAGES', 'SOIERIES LIN', 'RAVIOLIS DU PONT', 'HERBES ET RACINES', 'QIPAO 7', 'LAQUES',
+MOTS_OR = ['MAISON YAN', 'THÉ DES NUAGES', 'SOIERIES LIN', 'RAVIOLIS DU PONT', 'HERBES ET RACINES', 'SOIE BRODÉE', 'LAQUES',
            'NOUILLES FINES', 'ORFÈVRE WEN', 'PÂTISSERIE LUNE', 'ACUPUNCTURE', 'THÉ FUMÉ', 'BOUILLON MEI', 'PAPETERIE',
            'GRAINES & ÉPICES', 'HORLOGER']
 

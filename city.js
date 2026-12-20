@@ -238,9 +238,9 @@ export function planCity(){
       H=10+140*Math.pow(r(),2.9-1.5*tall);if(r()<0.18)H=8+r()*14;H=Math.min(H,6*mn+12);
       style=H>70?W({corpo:6,megabloc:2.5,antennes:mn<=16?1.5:0,silo:0.5}):H>25?W({megabloc:3,ancien:2,capsules:2,corpo:1.5,silo:1,pagode:0.5,galerie:mn>=12?0.6:0}):
         W({atelier:3,ancien:3,marche:1,silo:1.5,pagode:0.5,conteneurs:1,galerie:mn>=12?1.4:0});}
-    else{// Bas-Quartiers : avec les styles bq_*, 4 à 8 étages (15 à 34 m), quelques immeubles-tours de 33 à 53 m ; H0 est la
+    else{// Bas-Quartiers : avec les styles bq_*, 4 à 8 étages (18 à 34 m), quelques immeubles-tours de 33 à 53 m ; H0 est la
       // hauteur d'avant, qui décide comme avant de l'appel à W (mêmes tirages de r() : le reste du plan ne bouge pas)
-      const mk=b.mkt&&r()<0.6,x=r();let H0=mk?8+x*6:8+40*Math.pow(x,2.3);H=mk||!BQ_OK?H0:15+19*Math.pow(x,1.4);
+      const mk=b.mkt&&r()<0.6,x=r();let H0=mk?8+x*6:8+40*Math.pow(x,2.3);H=mk||!BQ_OK?H0:18+16*Math.pow(x,1.4);
       if(r()<0.06&&mn>=12){const t=r();H0=45+40*t;H=BQ_OK?33+20*t:H0;}H0=Math.min(H0,5*mn+10);H=Math.min(H,5*mn+10);
       style=b.mkt&&H0<15?(H<15?'marche':'ancien'):H>(BQ_OK?32:45)?W({conteneurs:4,capsules:3,megabloc:2,antennes:mn<=16?1:0,hotel:2}):H>20?W({conteneurs:3,ancien:3.5,capsules:1.5,atelier:1,pagode:1,hotel:1.5}):
         W(BQ_OK?{ancien:3,atelier:2,conteneurs:1.5,hotel:0.8}:{marche:2,ancien:3,atelier:2.5,conteneurs:1.5,hotel:0.8});}
