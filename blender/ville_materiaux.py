@@ -685,10 +685,44 @@ def r_alu(N, seed=1200):
     h = 0.12 * stri + 0.05 * fines + 1.2 * ond
     return _rgba(c, rough), normal_from_height(blur(h, 0.6), 1.6)
 
+# Résille d'aluminium déployé (parkings du secteur Ville) : losanges de 25 × 10 cm, brins de 18 mm inclinés (l'expansion
+# les vrille : une face sur deux des brins renvoie plus de lumière), découpée (alpha) ; carreau de 1 m.
+def r_resille(N, seed=1300):
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / N
+    a, b = xx * 4 + yy * 10, xx * 4 - yy * 10                    # deux familles de brins : losanges de 0,25 × 0,1 m
+    fa, fb = a - np.round(a), b - np.round(b)
+    da, db = np.abs(fa), np.abs(fb)
+    w = 0.16                                                     # demi-largeur du brin (en fraction de période)
+    brin = np.minimum(da, db) < w
+    tache = fbm(N, 6, 4, seed)
+    pente = np.where(da < db, np.sign(fa), np.sign(fb))          # vrille du brin : clair d'un côté, sombre de l'autre
+    c = _col(0xc8ccd0) * (0.88 + 0.08 * pente[..., None] + 0.06 * (tache[..., None] - 0.5))
+    rough = np.clip(0.38 + 0.1 * tache, 0.2, 0.7)
+    out = _rgba(c, rough); out[..., 3] = brin.astype(np.float32)
+    h = np.clip(1 - np.minimum(da, db) / w, 0, 1) + 0.3 * pente * brin
+    return out, normal_from_height(blur(h.astype(np.float32), 0.8), 4)
+
+# Granit flammé gris anthracite (socles, piles, sols des passerelles) : grain fin de feldspath, quartz et mica, sans motif
+# lisible à 3 m ; carreau de 1 m (grain d'environ 3 mm à 1024 px).
+def r_granit(N, seed=1400):
+    rs = np.random.default_rng(seed)
+    g1 = blur(rs.random((N, N)).astype(np.float32), 0.8); g2 = blur(rs.random((N, N)).astype(np.float32), 2.0)
+    g1 = (g1 - g1.mean()) / (g1.std() + 1e-6); g2 = (g2 - g2.mean()) / (g2.std() + 1e-6)
+    mica = (rs.random((N, N)) > 0.985).astype(np.float32)
+    clair = (g2 > 1.1).astype(np.float32) * 0.5 + (g1 > 1.6).astype(np.float32) * 0.5
+    v = 0.30 + 0.05 * g1 + 0.04 * g2 + 0.22 * clair - 0.1 * (g1 < -1.4)
+    c = np.stack([v * 1.0, v * 1.0, v * 1.04], 2)
+    rough = np.clip(0.55 - 0.25 * mica + 0.05 * g1, 0.2, 0.8)
+    return _rgba(np.clip(c, 0, 1), rough), normal_from_height(blur(0.3 * g1 + 0.2 * g2, 0.6), 1.2)
+
 def verre():
     N = min(1024, TEXMAX)
+    c, n = r_granit(N); save_np(c, 'granit_c'); save_np(n, 'granit_n')
+    SOURCES['granit'] = 'procédural (ville_materiaux.py, r_granit)'
     c, n = r_alu(N); save_np(c, 'alu_brosse_c'); save_np(n, 'alu_brosse_n')
     SOURCES['alu_brosse'] = 'procédural (ville_materiaux.py, r_alu)'
+    c, n = r_resille(min(512, TEXMAX)); save_np(c, 'resille_c', 90); save_np(n, 'resille_n', 85)
+    SOURCES['resille'] = 'procédural (ville_materiaux.py, r_resille)'
 
 def P(carte, echelle, **k): return dict(carte=carte, echelle=echelle, **k)
 DIMS = {'beton_sale': 2.0, 'beton_panneaux': 8.0, 'beton_strie': 2.0, 'tole_rouillee': 2.0, 'tole_ondulee': 2.7, 'tole_nervuree': 2.0,
@@ -740,11 +774,15 @@ for k, c in {'rouge': '#8a2420', 'bleu': '#24405e', 'blanc': '#c8c6c0', 'noir': 
 NEONS = {'rose': '#ff2d8a', 'cyan': '#18e0ff', 'ambre': '#ffaa22', 'vert': '#36ff7a', 'violet': '#9a4dff', 'rouge': '#ff2a2a',
          'blanc': '#f4f0ff', 'bleu': '#2a6bff', 'jaune': '#ffe83a'}
 for k, c in NEONS.items(): MATERIAUX['ville_neon_' + k] = dict(couleur=c, emission='neon', rugo=0.4, metal=0.0, teinte=0.0)
-# pilote « ville de métal et de verre » (blender/ville_batiments.py, styles verre, exo, lames)
-MATERIAUX['ville_alu'] = P('alu_brosse', 2.0, rugo=0.75, metal=1.0, teinte=0.35, couleur='#c4c8cc')          # meneaux, capots, cassettes
-MATERIAUX['ville_alu_sombre'] = P('alu_brosse', 2.0, rugo=0.7, metal=0.95, teinte=0.15, couleur='#34383c')   # graphite : structure, ailettes
+# pilote « ville de métal et de verre » (blender/ville_batiments.py, styles verre, exo, lames, podium, halle, resille, temple)
+#  usure : couleur des marques d'usure du kit (rouille par défaut sur le métal, beige clair sinon) : l'aluminium ne rouille
+#  pas et le granit ne blanchit pas, d'où une usure neutre propre à chaque matériau.
+MATERIAUX['ville_alu'] = P('alu_brosse', 2.0, rugo=0.75, metal=1.0, teinte=0.35, couleur='#c4c8cc', usure='#9a9ca0')          # meneaux, capots, cassettes
+MATERIAUX['ville_alu_sombre'] = P('alu_brosse', 2.0, rugo=0.7, metal=0.95, teinte=0.15, couleur='#34383c', usure='#26282c')   # graphite : structure, ailettes
 MATERIAUX['ville_allege'] = dict(couleur='#20272d', rugo=0.1, metal=0.7, teinte=0.25, vitre=True)              # verre émaillé des allèges
-MATERIAUX['ville_granit'] = P('beton_sale', 2.0, rugo=0.55, teinte=0.0, couleur='#4a4a4e')                   # socles
+MATERIAUX['ville_granit'] = P('granit', 1.0, rugo=1.0, teinte=0.0, couleur='#b4b4b8', usure='#303034')                      # socles, piles
+MATERIAUX['ville_tole_alu'] = P('tole_nervuree', 2.0, rugo=0.7, metal=0.35, teinte=0.8, usure='#8a8c90')         # bardage laqué des halles
+MATERIAUX['ville_resille'] = P('resille', 1.0, rugo=0.45, metal=0.8, teinte=0.3, decoupe=0.5, usure='#8a8c90')                  # parkings : métal déployé
 # mur-rideau : verre à couche réfléchissante (ville/kit.js : reflet), pièces derrière l'atlas des fenêtres de bureau
 MATERIAUX['ville_fenetre_rideau'] = dict(carte='fenetres', echelle=1.0, rangs=[2, 1], emission='fenetre', rugo=0.04, metal=0.88,
                                          allumees=0.4, couleur='#8c9aa6', reflet=1.0)

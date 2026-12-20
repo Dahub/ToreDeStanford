@@ -1,5 +1,7 @@
 # ============================================================================
 #  VILLE — passerelles, tubes, ponts, liaisons de fortune et escaliers entre les bâtiments (docs/ville-cyberpunk.md § 1, § 7)
+#  Pilote « ville de métal et de verre » (docs/ville-verre.md) : passerelle couverte, tube vitré et pilier en métal et verre ;
+#  mêmes noms, dimensions nominales et repères qu'avant (city.js les pose sans changement).
 #
 #  blender -b --factory-startup -P blender/ville_passerelles.py -- <dossier du projet>
 #
@@ -54,72 +56,78 @@ def barre(m, a, b, e, mm):
         m.quad(a + c[i], a + c[j], b + c[j], b + c[i], mm)
     m.face([b + p for p in c], mm); m.face([a + p for p in reversed(c)], mm)
 
-# ---------------------------------------------------------------- passerelle couverte
+# ---------------------------------------------------------------- passerelle couverte (métal et verre)
+#  Passerelle piétonne couverte des villes denses : tablier à joues d'aluminium, sol de granit, garde-corps de verre
+#  clair à main courante d'aluminium, poteaux graphite, toiture d'aluminium débordante à sous-face graphite et filet de
+#  LED, chéneaux. Matériaux du kit (ville_alu, ville_alu_sombre, ville_granit, ville_vitre_claire, néons).
+ALU, ALUS, GRANIT, VCL = 'ville_alu', 'ville_alu_sombre', 'ville_granit', 'ville_vitre_claire'
 def passerelle():
     L, W = 4.0, 3.0; x0, x1, w = -L / 2, L / 2, W / 2
     m = piece(Maillage('passerelle_seg'))
-    m.box(x0, -w, -0.32, x1, w, 0.0, 'ville_beton_sale')                                   # tablier
+    m.box(x0, -w, -0.3, x1, w, 0.0, ALUS, skip=('-x', '+x'), mt=GRANIT)                          # tablier, sol de granit
     for sg in (-1, 1):
-        m.box(x0, sg * w - 0.09, -0.62, x1, sg * w + 0.09, -0.3, 'ville_metal_sombre')      # longerons
-        y0, y1 = sorted((sg * (w - 0.14), sg * w))
-        m.box(x0, y0, 0.0, x1, y1, 0.95, 'ville_beton_sale')                                 # muret
-        m.box(x0, y0 - 0.02, 0.95, x1, y1 + 0.02, 1.02, 'ville_metal_sombre')                # lisse
-        yg = sg * (w - 0.07)
-        m.quad((x0, yg, 1.02), (x1, yg, 1.02), (x1, yg, 2.15), (x0, yg, 2.15), 'ville_grillage', [(x0, 1.02), (x1, 1.02), (x1, 2.15), (x0, 2.15)])
-        m.quad((x1, yg, 1.02), (x0, yg, 1.02), (x0, yg, 2.15), (x1, yg, 2.15), 'ville_grillage', [(x1, 1.02), (x0, 1.02), (x0, 2.15), (x1, 2.15)])
-        m.box(-0.08, sg * w - 0.16, 0.0, 0.08, sg * w, 2.72, 'ville_metal_sombre')          # poteau
-    m.box(-0.1, -w - 0.1, 2.62, 0.1, w + 0.1, 2.78, 'ville_metal_sombre')                     # traverse
-    # toit en tôle ondulée à une pente, débordant
-    m.quad((x0, -w - 0.3, 2.78), (x1, -w - 0.3, 2.78), (x1, w + 0.3, 2.98), (x0, w + 0.3, 2.98), 'ville_tole_ondulee')
-    m.quad((x0, w + 0.3, 2.94), (x1, w + 0.3, 2.94), (x1, -w - 0.3, 2.74), (x0, -w - 0.3, 2.74), 'ville_tole_ondulee')
-    m.box(x0, -0.07, 2.6, x1, 0.07, 2.66, 'ville_neon_ambre')                                # bandeau lumineux
-    m.tube([(x0, w - 0.35, 2.55), (-0.6, w - 0.35, 2.4), (0.6, w - 0.35, 2.45), (x1, w - 0.35, 2.55)], 0.05, 'ville_metal_sombre', 5)   # câbles
-    m.tube([(x0, w - 0.5, 2.5), (0.0, w - 0.5, 2.32), (x1, w - 0.5, 2.5)], 0.035, 'ville_metal_rouille', 5)
+        y0, y1 = sorted((sg * w, sg * (w + 0.06)))
+        m.box(x0, y0, -0.62, x1, y1, 0.14, ALU, skip=('-x', '+x'))                                  # joue d'aluminium
+        yv = sg * (w - 0.05)
+        m.quad((x0, yv, 0.12), (x1, yv, 0.12), (x1, yv, 1.08), (x0, yv, 1.08), VCL)                 # garde-corps de verre
+        ya, yb = sorted((sg * (w - 0.1), sg * w))
+        m.box(x0, ya, 0.0, x1, yb, 0.12, ALU, skip=('-x', '+x'))                                     # sabot
+        m.box(x0, ya - 0.02, 1.08, x1, yb + 0.02, 1.14, ALU, skip=('-x', '+x'))                       # main courante
+        m.box(-0.07, sg * w - 0.07 - 0.03 * sg, 0.0, 0.07, sg * w + 0.07 - 0.03 * sg, 2.78, ALUS)   # poteau
+    m.box(-0.08, -w - 0.12, 2.66, 0.08, w + 0.12, 2.8, ALUS)                                          # traverse
+    m.box(x0, -w - 0.45, 2.8, x1, w + 0.45, 2.92, ALU, skip=('-x', '+x'), mb=ALUS)                    # toiture
+    for sg in (-1, 1):
+        ya, yb = sorted((sg * (w + 0.45), sg * (w + 0.55)))
+        m.box(x0, ya, 2.74, x1, yb, 2.96, ALU, skip=('-x', '+x'))                                     # chéneaux
+    m.box(x0, -0.05, 2.75, x1, 0.05, 2.8, 'ville_neon_blanc', skip=('-x', '+x', 'haut'))              # filet de LED
+    for sg in (-1, 1): m.box(x0, sg * (w + 0.06) - 0.02, -0.58, x1, sg * (w + 0.06) + 0.02, -0.54, 'ville_neon_cyan', skip=('-x', '+x'))   # liseré sous les joues
     f = piece(Maillage('passerelle_seg_loin'), False)
-    f.box(x0, -w, -0.5, x1, w, 0.0, 'ville_beton_sale')
+    f.box(x0, -w - 0.06, -0.62, x1, w + 0.06, 0.0, ALU, skip=('-x', '+x'), mt=GRANIT)
     for sg in (-1, 1):
-        y0, y1 = sorted((sg * (w - 0.1), sg * w)); f.box(x0, y0, 0.0, x1, y1, 1.0, 'ville_beton_sale')
-    f.box(x0, -w - 0.3, 2.76, x1, w + 0.3, 2.96, 'ville_tole_ondulee', skip=('-x', '+x'))
-    f.box(x0, -0.07, 2.6, x1, 0.07, 2.66, 'ville_neon_ambre', skip=('-x', '+x', 'haut'))
+        yv = sg * (w - 0.05); f.quad((x0, yv, 0.0), (x1, yv, 0.0), (x1, yv, 1.12), (x0, yv, 1.12), VCL)
+    f.box(x0, -w - 0.5, 2.8, x1, w + 0.5, 2.94, ALU, skip=('-x', '+x'), mb=ALUS)
+    f.box(x0, -0.05, 2.75, x1, 0.05, 2.8, 'ville_neon_blanc', skip=('-x', '+x', 'haut'))
     b = piece(Maillage('passerelle_bout'))
-    for sg in (-1, 1): b.box(0.0, sg * (w + 0.05) - 0.12, -0.32, 0.24, sg * (w + 0.05) + 0.12, 3.0, 'ville_metal_peint')
-    b.box(0.0, -w - 0.2, 2.8, 0.24, w + 0.2, 3.1, 'ville_metal_peint')
-    for sg in (-1, 1): barre(b, (0.05, sg * (w - 0.3), -1.6), (1.2, sg * (w - 0.3), -0.34), 0.14, 'ville_metal_sombre')   # consoles
-    b.box(0.0, -w + 0.2, -1.7, 0.1, w - 0.2, -0.32, 'ville_metal_sombre')
-    b.box(0.25, -0.5, 3.12, 0.33, 0.5, 3.5, 'ville_neon_rose')                                # petite enseigne
+    for sg in (-1, 1): b.box(0.0, sg * (w + 0.1) - 0.14, -0.62, 0.3, sg * (w + 0.1) + 0.14, 3.0, ALUS)   # cadre graphite
+    b.box(0.0, -w - 0.5, 2.8, 0.3, w + 0.5, 3.1, ALU)
+    b.box(0.0, -w - 0.24, -0.7, 0.3, w + 0.24, -0.3, ALUS)
+    for sg in (-1, 1): b.tube([(0.05, sg * (w - 0.3), -1.6), (1.2, sg * (w - 0.3), -0.34)], 0.08, ALUS, 6)   # consoles
+    b.box(0.0, -w + 0.2, -1.7, 0.1, w - 0.2, -0.32, ALUS)
+    b.box(0.31, -0.6, 3.12, 0.36, 0.6, 3.42, 'ville_neon_cyan')                                     # signal lumineux
 
-# ---------------------------------------------------------------- tube vitré
+# ---------------------------------------------------------------- tube vitré (métal et verre)
 def tube():
     L, W = 4.0, 3.6; x0, x1, w = -L / 2, L / 2, W / 2
     prof = [(-w, 0.0), (w, 0.0), (w, 2.3), (w - 0.6, 3.15), (-w + 0.6, 3.15), (-w, 2.3)]
     m = piece(Maillage('tube_seg'))
-    m.box(x0, -w, -0.36, x1, w, -0.02, 'ville_metal_sombre')                                  # plancher porteur
-    m.quad((x0, -w + 0.1, 0.0), (x1, -w + 0.1, 0.0), (x1, w - 0.1, 0.0), (x0, w - 0.1, 0.0), 'ville_caillebotis', [(x0, -w), (x1, -w), (x1, w), (x0, w)])
+    m.box(x0, -w, -0.36, x1, w, -0.02, ALUS, skip=('-x', '+x'))                                      # plancher porteur
+    m.quad((x0, -w + 0.1, 0.0), (x1, -w + 0.1, 0.0), (x1, w - 0.1, 0.0), (x0, w - 0.1, 0.0), GRANIT)
     for i in range(1, len(prof)):     # coque vitrée (hors plancher), vue de l'extérieur et de l'intérieur
         (ya, za), (yb, zb) = prof[i], prof[(i + 1) % len(prof)]
         m.quad((x0, ya, za), (x1, ya, za), (x1, yb, zb), (x0, yb, zb), 'ville_vitre')
         m.quad((x1, ya, za), (x0, ya, za), (x0, yb, zb), (x1, yb, zb), 'ville_vitre')
-    if True:    # cadre tous les 4 m
-        m.box(-0.08, -w - 0.08, -0.4, 0.08, -w + 0.06, 2.35, 'ville_metal_sombre')
-        m.box(-0.08, w - 0.06, -0.4, 0.08, w + 0.08, 2.35, 'ville_metal_sombre')
-        m.box(-0.08, -w + 0.5, 3.12, 0.08, w - 0.5, 3.26, 'ville_metal_sombre')
-        for sg in (-1, 1): barre(m, (0.0, sg * (w + 0.02), 2.3), (0.0, sg * (w - 0.58), 3.2), 0.15, 'ville_metal_sombre')
+    m.box(-0.07, -w - 0.08, -0.4, 0.07, -w + 0.04, 2.35, ALU)                                        # cadre tous les 4 m
+    m.box(-0.07, w - 0.04, -0.4, 0.07, w + 0.08, 2.35, ALU)
+    m.box(-0.07, -w + 0.5, 3.12, 0.07, w - 0.5, 3.24, ALU)
+    for sg in (-1, 1): barre(m, (0.0, sg * (w + 0.02), 2.3), (0.0, sg * (w - 0.58), 3.2), 0.13, ALU)
     for sg in (-1, 1):
-        m.box(x0, sg * (w - 0.12) - 0.04, 0.02, x1, sg * (w - 0.12) + 0.04, 0.08, 'ville_neon_cyan')   # liserés au sol
-        m.tube([(x0, sg * (w - 0.18), 1.0), (x1, sg * (w - 0.18), 1.0)], 0.035, 'ville_metal_peint', 6)   # main courante
-    m.box(x0, -0.1, -0.7, x1, 0.1, -0.36, 'ville_metal_sombre')                                # poutre sous le plancher
+        m.box(x0, sg * (w + 0.02) - 0.03, 2.28, x1, sg * (w + 0.02) + 0.03, 2.34, ALUS, skip=('-x', '+x'))   # lisses hautes
+        m.box(x0, sg * (w - 0.12) - 0.04, 0.02, x1, sg * (w - 0.12) + 0.04, 0.08, 'ville_neon_cyan', skip=('-x', '+x'))   # liserés au sol
+        m.tube([(x0, sg * (w - 0.18), 1.0), (x1, sg * (w - 0.18), 1.0)], 0.035, ALU, 6)               # main courante
+    m.box(x0, -0.1, -0.7, x1, 0.1, -0.36, ALUS, skip=('-x', '+x'))                                   # poutre sous le plancher
     f = piece(Maillage('tube_seg_loin'), False)
-    f.box(x0, -w, -0.4, x1, w, 0.0, 'ville_metal_sombre', skip=('-x', '+x'))
+    f.box(x0, -w, -0.4, x1, w, 0.0, ALUS, skip=('-x', '+x'))
     for i in range(1, len(prof)):
         (ya, za), (yb, zb) = prof[i], prof[(i + 1) % len(prof)]
         f.quad((x0, ya, za), (x1, ya, za), (x1, yb, zb), (x0, yb, zb), 'ville_vitre')
     for sg in (-1, 1): f.box(x0, sg * (w - 0.12) - 0.04, 0.02, x1, sg * (w - 0.12) + 0.04, 0.08, 'ville_neon_cyan', skip=('-x', '+x'))
     b = piece(Maillage('tube_bout'))
     rb = [(y * 1.1, z * 1.05 - 0.08) for (y, z) in prof]
-    prisme(b, rb, 0.0, 0.35, 'ville_metal_peint', caps=False)
-    prisme(b, [(y * 1.0, z) for (y, z) in prof][::-1], 0.0, 0.35, 'ville_metal_sombre', caps=False)
-    for sg in (-1, 1): barre(b, (0.05, sg * (w - 0.4), -1.8), (1.4, sg * (w - 0.4), -0.4), 0.16, 'ville_metal_sombre')
-    b.box(0.0, -w + 0.3, -1.9, 0.12, w - 0.3, -0.36, 'ville_metal_sombre')
+    prisme(b, rb, 0.0, 0.35, ALU, caps=False)
+    prisme(b, [(y * 1.0, z) for (y, z) in prof][::-1], 0.0, 0.35, ALUS, caps=False)
+    for sg in (-1, 1): b.tube([(0.05, sg * (w - 0.4), -1.8), (1.4, sg * (w - 0.4), -0.4)], 0.09, ALUS, 6)
+    b.box(0.0, -w + 0.3, -1.9, 0.12, w - 0.3, -0.36, ALUS)
+    b.box(0.36, -w * 0.6, 3.3, 0.4, w * 0.6, 3.36, 'ville_neon_cyan')
 
 # ---------------------------------------------------------------- pont métallique en treillis
 def pont():
@@ -196,14 +204,15 @@ def escalier():
     f.quad((0.0, -w, 0.0), (RUN, -w, RISE), (RUN, w, RISE), (0.0, w, 0.0), 'ville_metal_sombre')
     f.quad((0.0, w, -0.25), (RUN, w, RISE - 0.25), (RUN, -w, RISE - 0.25), (0.0, -w, -0.25), 'ville_metal_peint')
 
-# ---------------------------------------------------------------- pilier sous les grandes portées
+# ---------------------------------------------------------------- pilier sous les grandes portées (acier graphite)
 def pilier():
     m = piece(Maillage('pilier'))
-    m.box(-0.6, -0.6, 0.0, 0.6, 0.6, 0.25, 'ville_beton_sale')
-    m.box(-0.35, -0.35, 0.25, 0.35, 0.35, 9.7, 'ville_beton_sale')
-    m.box(-0.55, -0.55, 9.7, 0.55, 0.55, 10.0, 'ville_metal_sombre')
-    m.box(-0.38, 0.33, 1.5, 0.38, 0.37, 3.2, 'ville_bache')                                     # affiche déchirée
-    m.tube([(0.36, -0.2, 0.3), (0.38, -0.2, 9.7)], 0.05, 'ville_metal_rouille', 5)             # descente d'eau
+    m.box(-0.65, -0.65, 0.0, 0.65, 0.65, 0.35, GRANIT)                                             # socle de granit
+    m.box(-0.45, -0.45, 0.35, 0.45, 0.45, 0.45, ALUS)                                              # platine
+    m.cyl((0, 0, 0.45), 0.32, 9.25, ALUS, n=12, caps=False)                                        # fût
+    m.box(-0.55, -0.55, 9.7, 0.55, 0.55, 10.0, ALU)                                                # chapiteau
+    m.cyl((0, 0, 9.4), 0.33, 0.3, ALU, n=12, caps=False, r2=0.5)
+    m.box(-0.34, -0.02, 2.4, -0.3, 0.02, 7.0, 'ville_neon_cyan')                                     # filet de LED
 
 if __name__ == '__main__':
     t0 = time.time()
