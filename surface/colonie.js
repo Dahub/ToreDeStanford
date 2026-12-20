@@ -835,19 +835,66 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   }
 
   // ================================================================ mine : engins dans la fosse
+  // pièces Blender du lot « Engins » (blender/colonie_engins.py → modeles/colonie/engins.glb) si le kit les a : pelles
+  // électriques à câbles, foreuses de tir, un tombereau en chargement à côté de chaque pelle ; boîtes sinon.
+  // Repère des pièces : +X Blender vers l'avant (flèche de la pelle) ; les roues sont des pièces à part (elles tournent
+  // sur les véhicules de la section 1020) : ROUES_ENGINS reprend les positions de ROUES dans colonie_engins.py.
   section(1015);
+  const ROUES_ENGINS = {
+    engin_tombereau: { roue: 'engin_roue_tombereau', r: 1.75, pos: [[3.7, 3.05], [-2.4, 2.0], [-2.4, 3.0]] },
+    engin_rover: { roue: 'engin_roue_rover', r: 0.75, pos: [[2.5, 1.7], [0, 1.7], [-2.5, 1.7]] },
+    engin_porteur: { roue: 'engin_roue_rover', r: 0.75, pos: [[6.4, 1.3], [3.4, 1.3], [2.0, 1.3], [-5.0, 1.3], [-6.4, 1.3]] },
+  };
+  // roues d'un engin : [{ t (position dans le repère de l'engin, page), mir (roue retournée du côté droit) }]
+  const rouesEngin = (nom) => ROUES_ENGINS[nom].pos.flatMap(([x, y]) => [1, -1].map(s => ({
+    t: new THREE.Matrix4().makeTranslation(x, ROUES_ENGINS[nom].r, -s * y), mir: new THREE.Matrix4().makeRotationY(s < 0 ? Math.PI : 0) })));
+  const ENGINS = { pelle: 0xc89a3e, foreuse: 0xc0642a, tombereau: [0xcf9f3a, 0xc89a3e, 0xd2a64a, 0xbf8f34], rover: [0xe4dfd4, 0xdcd6ca, 0xd2ccbf], porteur: [0xb6bec2, 0xd2ccbf, 0x9aa4aa] };
   {
     const b = new Batch(THREE, M, own), P = SITE.pit;
-    const benchPos = (k, a) => { const d = P.R - (k + 0.3) * P.bench / P.k; return [P.x + Math.cos(a) * d, P.z + Math.sin(a) * d, d]; };
-    for (const [k, a] of [[2, 0.4], [5, 2.2], [8, 4.0], [3, 5.3], [10, 1.2]]) {
+    const benchPos = (k, a, f = 0.3) => { const d = P.R - (k + f) * P.bench / P.k; return [P.x + Math.cos(a) * d, P.z + Math.sin(a) * d, d]; };
+    const PELLES = [[2, 0.4], [5, 2.2], [8, 4.0], [3, 5.3], [10, 1.2]], FOREUSES = [[1, 3.1], [4, 0.9], [6, 5.8], [9, 2.9]];
+    if (kit?.a('engin_pelle')) {
+      // la banquette fait 23 m de large (f de 0 au pied du front de taille à 0,62 à la crête) : pelle à f = 0,2, flèche vers
+      // le front, tombereau en chargement à son côté ; la piste des tombereaux de la fosse passe à f = 0,56 (section 1020)
+      const mat4 = (x, y, z, ry) => new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), ry), V3(1, 1, 1));
+      const local = (m, x, y, z) => V3(x, z, -y).applyMatrix4(m);              // point du repère Blender de la pièce → page
+      const halo = (m, x, y, z, s) => { const p = local(m, x, y, z); lampPts.push([p.x, p.y, p.z, s]); };
+      const hr = mulberry32(10150);
+      PELLES.forEach(([k, a], i) => {
+        const [x, z] = benchPos(k, a, 0.2), ry = -a, m = mat4(x, footY(x, z, 7), z, ry), g = 'pelle' + i;
+        kitPoses.push({ groupe: g, piece: 'engin_pelle', matrice: m, teinte: new THREE.Color(ENGINS.pelle) });
+        for (const [lx, ly, lz] of [[4.9, 2.6, 8.4], [4.9, 4.0, 8.4], [2.4, -3.6, 9.6], [2.4, -1.6, 9.6], [-6.6, 4.0, 9.6], [-6.6, -4.0, 9.6]]) halo(m, lx, ly, lz, 0.7);
+        halo(m, 10.6, -0.95, 13.6, 0.8);
+        const a0 = local(m, -8, 0, 0), a1 = local(m, 13, 0, 0); capsule(a0.x, a0.z, a1.x, a1.z, 7);
+        light(x, z, 60, 0.7);
+        // tombereau en chargement, garé le long du front à gauche de la pelle (côté +Y) : il ne prend que ±3,8 m de la
+        // banquette, la moitié côté crête reste libre pour la piste des tombereaux (section 1020) ; plein une fois sur deux
+        const tp = local(m, 0, 17, 0), mt = mat4(tp.x, footY(tp.x, tp.z, 5), tp.z, ry + Math.PI / 2 + (hr() - 0.5) * 0.1), ct = new THREE.Color(ENGINS.tombereau[i % 4]);
+        kitPoses.push({ groupe: g, piece: 'engin_tombereau', matrice: mt, teinte: ct });
+        if (i % 2 === 0) kitPoses.push({ groupe: g, piece: 'engin_charge', matrice: mt, teinte: null });
+        for (const w of rouesEngin('engin_tombereau')) kitPoses.push({ groupe: g, piece: 'engin_roue_tombereau', matrice: mt.clone().multiply(w.t).multiply(w.mir), teinte: ct });
+        for (const [lx, ly] of [[6.5, -2.6], [6.5, 2.6]]) halo(mt, lx, ly, 4.05, 0.45);
+        const t0 = local(mt, -6.6, 0, 0), t1 = local(mt, 6.6, 0, 0); capsule(t0.x, t0.z, t1.x, t1.z, 4);
+      });
+      FOREUSES.forEach(([k, a], i) => {
+        const [x, z] = benchPos(k, a, 0.25), ry = -a - Math.PI / 2 + (i % 2) * Math.PI, m = mat4(x, footY(x, z, 5), z, ry);
+        kitPoses.push({ groupe: 'foreuse' + i, piece: 'engin_foreuse', matrice: m, teinte: new THREE.Color(ENGINS.foreuse) });
+        halo(m, 3.3, 0, 9, 0.6); halo(m, 3.3, 0, 17, 0.6); halo(m, 2.7, 1.5, 4.3, 0.4);
+        const a0 = local(m, -5, 0, 0), a1 = local(m, 5, 0, 0); capsule(a0.x, a0.z, a1.x, a1.z, 3);
+        light(x, z, 40, 0.6);
+      });
+    }
+    else {
+    for (const [k, a] of PELLES) {
       const [x, z] = benchPos(k, a), y = H(x, z), ry = -a;
       box(b, 'jaune', x, y + 5, z, 10, 6, 13, ry); box(b, 'sombre', x, y + 1.3, z, 12, 2.6, 15, ry);
       const bx = x + Math.cos(a) * 14, bz = z + Math.sin(a) * 14; strut(b, 'jaune', V3(x, y + 7, z), V3(bx, y + 22, bz), 1.1); strut(b, 'sombre', V3(bx, y + 22, bz), V3(bx + Math.cos(a) * 6, y + 6, bz + Math.sin(a) * 6), 0.3);
       box(b, 'jaune', bx + Math.cos(a) * 6, y + 4, bz + Math.sin(a) * 6, 5, 4, 5, ry);
       box(b, 'lampe', x, y + 9, z, 1.5, 0.5, 1.5); light(x, z, 60, 0.7);
     }
-    for (const [k, a] of [[1, 3.1], [4, 0.9], [6, 5.8], [9, 2.9]]) { const [x, z] = benchPos(k, a), y = H(x, z); box(b, 'orange', x, y + 2, z, 6, 3, 9, -a); strut(b, 'orange', V3(x, y + 3, z), V3(x, y + 24, z), 0.5); box(b, 'lampe', x, y + 24, z, 1, 0.6, 1); }
+    for (const [k, a] of FOREUSES) { const [x, z] = benchPos(k, a), y = H(x, z); box(b, 'orange', x, y + 2, z, 6, 3, 9, -a); strut(b, 'orange', V3(x, y + 3, z), V3(x, y + 24, z), 0.5); box(b, 'lampe', x, y + 24, z, 1, 0.6, 1); }
     root.add(b.build('mine', tiles));
+    }
     plan.disturb.push({ x: P.x, z: P.z, rx: P.R * 1.25, rz: P.R * 1.25 });
     for (let k = 0; k < 40; k++) { const a = rnd() * 6.283, d = SITE.crater.R * (0.3 + rnd() * 0.8); const pts = []; let x = SITE.crater.x + Math.cos(a) * d, z = SITE.crater.z + Math.sin(a) * d, h = rnd() * 6.283;
       for (let s = 0; s < 8; s++) { pts.push([x, z]); h += (rnd() - 0.5) * 0.6; x += Math.cos(h) * 60; z += Math.sin(h) * 60; } plan.tracks.push({ pts, w: 5, a: 0.35 }); }
@@ -1025,14 +1072,79 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   const mkFleet = (kind, n) => { const g = vModel(kind), list = [];
     for (const ch of g.children) { const im = new THREE.InstancedMesh(ch.geometry, ch.material, n); im.castShadow = ch.castShadow; im.name = kind + ':' + ch.material.userData.key; im.frustumCulled = false; root.add(im); list.push(im); }
     fleets[kind] = list; };
+  // kit Blender (lot « Engins ») : tombereaux miniers, rovers pressurisés à six roues et porte-conteneurs (routes de la
+  // mine et de l'astroport, un sur deux) ; mêmes tirages de rnd() que les formes simples
+  const KITV = !!(kit?.a('engin_tombereau') && kit.a('engin_rover') && kit.a('engin_porteur'));
+  const genre = (ri, k) => ri === 6 ? 'camion' : !KITV ? (ri === 0 ? 'camion' : 'rover') : ri === 0 ? (k % 2 ? 'porteur' : 'camion') : ri === 1 && k % 2 ? 'porteur' : 'rover';
   ROADS.forEach((r, ri) => { const L = polyLength(r.pts), closed = ri === 6, n = Math.max(1, Math.round(L / (closed ? 420 : 520)));
-    for (let k = 0; k < n; k++) vehicles.push({ kind: closed || ri === 0 ? 'camion' : 'rover', pts: r.pts, L, s: rnd() * L, v: (closed || ri === 0 ? 7 : 11) + rnd() * 4, dir: rnd() < 0.5 ? 1 : -1, closed, lane: 3 }); });
+    for (let k = 0; k < n; k++) vehicles.push({ kind: genre(ri, k), pts: r.pts, L, s: rnd() * L, v: (closed || ri === 0 ? 7 : 11) + rnd() * 4, dir: rnd() < 0.5 ? 1 : -1, closed, lane: 3 }); });
   const P = SITE.pit;
-  for (let k = 0; k < (lowEnd ? 6 : 10); k++) { const bench = 1 + (k * 3) % 11, d = P.R - (bench + 0.3) * P.bench / P.k; vehicles.push({ kind: 'camion', circ: [P.x, P.z, d], s: rnd() * 6.283, v: 6 + rnd() * 3, dir: k % 2 ? 1 : -1 }); }
-  const nK = { rover: 0, camion: 0 }; vehicles.forEach(v => { v.i = nK[v.kind]++; });
-  mkFleet('rover', nK.rover); mkFleet('camion', nK.camion);
+  // tombereaux de la fosse : sur les banquettes ; avec le kit, côté crête (f = 0,56), où ils passent derrière les pelles
+  for (let k = 0; k < (lowEnd ? 6 : 10); k++) { const bench = 1 + (k * 3) % 11, d = P.R - (bench + (KITV ? 0.56 : 0.3)) * P.bench / P.k; vehicles.push({ kind: 'camion', circ: [P.x, P.z, d], s: rnd() * 6.283, v: 6 + rnd() * 3, dir: k % 2 ? 1 : -1 }); }
+  const nK = { rover: 0, camion: 0, porteur: 0 }; vehicles.forEach(v => { v.i = nK[v.kind]++; });
+  // flottes du kit : une InstancedMesh par pièce, par version (proche, lointaine) et par matériau ; à chaque image, chaque
+  // véhicule est écrit en tête de la version qui le montre (proche à moins de 320 m de la caméra), roues en rotation
+  const flotteKit = (() => {
+    if (!KITV) return null;
+    const PRES = 320, BLANC = new THREE.Color(1, 1, 1), hv = mulberry32(10200);
+    const fixe = new THREE.Matrix4().makeRotationY(-Math.PI / 2);        // +X des modèles → +Z, l'avant des véhicules ici
+    const UN = [{ t: new THREE.Matrix4(), mir: null }];
+    const meshes = (nom, n) => kit.pieces.get(nom).map(({ geometrie, materiau }) => {
+      const col = materiau.startsWith('col_'), mat = col ? M[materiau.slice(4)] : kit.kit.materiaux.get(materiau);
+      if (!mat) { console.warn('colonie : matériau inconnu', materiau); return null; }
+      const im = new THREE.InstancedMesh(geometrie, mat, n); im.name = `${nom}:${materiau}`; im.frustumCulled = false; im.count = 0;
+      const lumiere = col && materiau !== 'col_hublot' && materiau !== 'col_regolithe';
+      im.castShadow = !lumiere && !mat.transparent; im.receiveShadow = !lumiere;
+      if (!col) for (let i = 0; i < n; i++) im.setColorAt(i, BLANC);   // avant le premier rendu (WebGPU : attribut fixé une fois)
+      im.userData.col = col; im.userData.gyro = materiau === 'ville_neon_ambre';
+      own.geo.add(geometrie); root.add(im); return im;
+    }).filter(Boolean);
+    const genres = { camion: 'engin_tombereau', rover: 'engin_rover', porteur: 'engin_porteur' }, F = {};
+    for (const [kind, nom] of Object.entries(genres)) {
+      const n = nK[kind]; if (!n) continue;
+      const R = ROUES_ENGINS[nom], parts = [{ nom, offs: UN }, { nom: R.roue, offs: rouesEngin(nom), r: R.r }];
+      if (kind === 'camion') parts.splice(1, 0, { nom: 'engin_charge', offs: UN, charge: true });
+      for (const p of parts) { p.proche = meshes(p.nom, n * p.offs.length); p.loin = meshes(p.nom + '__loin', n * p.offs.length); }
+      F[kind] = parts;
+    }
+    vehicles.forEach(v => { const pal = ENGINS[{ camion: 'tombereau', rover: 'rover', porteur: 'porteur' }[v.kind]]; v.teinte = new THREE.Color(pal[Math.floor(hv() * pal.length)]); v.roule = hv() * 10; v.pres = false; });
+    const m = new THREE.Matrix4(), base = new THREE.Matrix4(), spin = new THREE.Matrix4(), cnt = new Map();
+    const champ = new THREE.Frustum(), pv = new THREE.Matrix4(), sph = new THREE.Sphere(new THREE.Vector3(), 14);
+    return {
+      debut(cam) { cnt.clear(); if (cam) champ.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); },
+      ecrire(v, vm, cam, dt) {
+        const d = cam ? cam.position.distanceTo(vp) : 1e9;
+        v.pres = v.pres ? d < PRES + 40 : d < PRES;                       // hystérésis : pas de va-et-vient à la limite
+        v.roule += v.v * dt;
+        sph.center.copy(vp); if (cam && !champ.intersectsSphere(sph)) return;   // hors champ (marge de 14 m : ombres au bord)
+        const charge = v.circ ? v.i % 2 === 0 : v.closed ? v.i % 2 === 1 : v.dir > 0;   // plein à l'aller, vide au retour
+        base.multiplyMatrices(vm, fixe);
+        for (const p of F[v.kind]) {
+          if (p.charge && !charge) continue;
+          const liste = v.pres ? p.proche : p.loin;
+          let i = cnt.get(liste) || 0;
+          if (p.r) spin.makeRotationZ(-v.roule / p.r);
+          for (const o of p.offs) {
+            m.multiplyMatrices(base, o.t); if (p.r) m.multiply(spin); if (o.mir) m.multiply(o.mir);
+            for (const im of liste) { im.setMatrixAt(i, m); if (!im.userData.col) im.setColorAt(i, v.teinte); }
+            i++;
+          }
+          cnt.set(liste, i);
+        }
+      },
+      fin(t) {
+        const gyro = (t * 1.6) % 1 < 0.5;
+        for (const parts of Object.values(F)) for (const p of parts) for (const liste of [p.proche, p.loin]) {
+          const n = cnt.get(liste) || 0;
+          for (const im of liste) { im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; if (im.userData.gyro) im.visible = gyro; }
+        }
+      },
+    };
+  })();
+  if (!flotteKit) { mkFleet('rover', nK.rover); mkFleet('camion', nK.camion); }
   const vm = new THREE.Matrix4(), vq = new THREE.Quaternion(), ve = new THREE.Euler(), vp = new THREE.Vector3(), vs = new THREE.Vector3(1, 1, 1);
-  anim.push((t, simT, night, dt) => {
+  anim.push((t, simT, night, dt, cam) => {
+    flotteKit?.debut(cam);
     for (const v of vehicles) {
       let x, z, a;
       if (v.circ) { v.s += v.dir * v.v / v.circ[2] * dt; x = v.circ[0] + Math.cos(v.s) * v.circ[2]; z = v.circ[1] + Math.sin(v.s) * v.circ[2]; a = Math.atan2(-Math.sin(v.s) * v.dir, Math.cos(v.s) * v.dir); }
@@ -1043,8 +1155,10 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
       }
       const y = H(x, z), y2 = H(x + Math.sin(a) * 4, z + Math.cos(a) * 4);
       ve.set(-Math.atan2(y2 - y, 4), a, 0, 'YXZ'); vq.setFromEuler(ve); vp.set(x, y, z); vm.compose(vp, vq, vs);
-      for (const im of fleets[v.kind]) im.setMatrixAt(v.i, vm);
+      if (flotteKit) flotteKit.ecrire(v, vm, cam, dt);
+      else for (const im of fleets[v.kind]) im.setMatrixAt(v.i, vm);
     }
+    flotteKit?.fin(t);
     for (const k in fleets) for (const im of fleets[k]) im.instanceMatrix.needsUpdate = true;
   });
 
