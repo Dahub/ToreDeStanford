@@ -149,7 +149,7 @@ def tex_carreaux():
     joint, ident, e = joints_rect(n, L, 0.2, 0.2, 0.0, 0.004)
     g = np.random.default_rng(31)
     pal = np.array([[0.30, 0.29, 0.27], [0.36, 0.33, 0.29], [0.27, 0.27, 0.28], [0.33, 0.20, 0.15], [0.38, 0.36, 0.33]], np.float32)
-    choix = g.choice(len(pal), 4096, p=[0.34, 0.24, 0.2, 0.12, 0.1])
+    choix = g.choice(len(pal), 4096, p=[0.36, 0.26, 0.24, 0.05, 0.09])
     c = pal[choix[ident % 4096]]
     var = g.uniform(-1, 1, 4096)[(ident * 5 + 1) % 4096]
     grain = bruit(n, n / 3, graine=32); moy = bruit(n, 20, graine=33); grand = bruit(n, 5, graine=34)
@@ -320,29 +320,43 @@ def abribus():
     f.box(-L / 2 + 0.02, W / 2 - 0.1, 0, L / 2 - 0.02, W / 2 - 0.02, H, ALU)
     for x in (-L / 2 + 0.06, L / 2 - 0.06): f.box(x - 0.06, -W / 2 + 0.1, 0, x + 0.06, -W / 2 + 0.2, H, ALU)
 
+def profil(m, pts, y0, y1, mm, caps=True):
+    """Profil (x, z) extrudé en travers de y0 à y1 (pts dans le sens trigonométrique vu de +Y)."""
+    n = len(pts)
+    for k in range(n):
+        (xa, za), (xb, zb) = pts[k], pts[(k + 1) % n]
+        m.quad((xa, y0, za), (xb, y0, zb), (xb, y1, zb), (xa, y1, za), mm)
+    if caps:
+        m.face([(x, y1, z) for (x, z) in pts], mm)
+        m.face([(x, y0, z) for (x, z) in reversed(pts)], mm)
+
 def scooter():
-    """Scooter garé, ~1,8 m, roue avant vers +X ; carrosserie teintée par instance (ville_carrosserie_blanc)."""
+    """Scooter garé (deux-roues à plancher plat), ~1,8 m, roue avant vers +X ; carrosserie teintée par instance."""
     m = piece(Maillage('scooter'))
-    R = 0.24
-    for x in (-0.62, 0.64):
-        m.cyl((x, -0.05, R), R, 0.1, PNEU, n=12, axis='y')
-        m.cyl((x, -0.051, R), 0.13, 0.102, ALUS, n=8, axis='y')
-    # plancher, tablier, carénage arrière
-    m.box(-0.35, -0.2, 0.22, 0.38, 0.2, 0.3, CAISSE)
-    lame(m, (0.38, 0, 0.26), (0.62, 0, 0.95), 0.36, 0.1, CAISSE)               # tablier avant
-    m.box(-0.85, -0.22, 0.3, -0.25, 0.22, 0.62, CAISSE)                         # coffre
-    m.box(-0.88, -0.17, 0.5, -0.4, 0.17, 0.62, CAISSE)
-    m.box(-0.82, -0.17, 0.62, -0.25, 0.17, 0.74, PNEU)                          # selle
-    m.box(0.62, -0.18, 0.5, 0.78, 0.18, 0.6, CAISSE)                            # garde-boue avant
-    m.tube([(0.6, 0, 0.45), (0.66, 0, 1.02)], 0.03, ALUS, 6)                    # colonne de direction
-    m.tube([(0.66, -0.34, 1.04), (0.66, 0.34, 1.04)], 0.016, ALUS, 6)           # guidon
-    m.box(0.6, -0.13, 0.95, 0.72, 0.13, 1.08, CAISSE)                           # tête de fourche (phare)
-    m.box(0.715, -0.08, 0.98, 0.725, 0.08, 1.04, LED)
+    R = 0.21
+    for x in (-0.6, 0.66):
+        m.cyl((x, -0.05, R), R, 0.1, PNEU, n=14, axis='y')
+        m.cyl((x, -0.052, R), 0.12, 0.104, ALUS, n=10, axis='y')
+    # carénage arrière (coffre sous la selle), effilé vers l'arrière
+    profil(m, [(-0.97, 0.44), (-0.92, 0.6), (-0.6, 0.7), (-0.2, 0.66), (-0.12, 0.46), (-0.3, 0.3), (-0.82, 0.3)], -0.19, 0.19, CAISSE)
+    profil(m, [(-0.9, 0.66), (-0.86, 0.77), (-0.32, 0.79), (-0.22, 0.71), (-0.28, 0.66)], -0.155, 0.155, PNEU)   # selle
+    m.box(-0.2, -0.17, 0.24, 0.44, 0.17, 0.3, CAISSE)                                   # plancher
+    m.box(-0.18, -0.15, 0.3, 0.4, 0.15, 0.305, PNEU, skip=('bas',))                     # tapis
+    profil(m, [(0.38, 0.26), (0.5, 0.26), (0.64, 0.96), (0.53, 0.99)], -0.23, 0.23, CAISSE)   # tablier
+    profil(m, [(0.52, 0.4), (0.6, 0.47), (0.76, 0.47), (0.86, 0.4), (0.82, 0.37), (0.58, 0.37)], -0.075, 0.075, CAISSE)  # garde-boue
+    m.tube([(0.62, -0.045, R), (0.6, -0.045, 0.62)], 0.022, ALUS, 6)                    # fourche
+    m.tube([(0.6, 0, 0.6), (0.63, 0, 1.0)], 0.03, ALUS, 6)                              # colonne
+    profil(m, [(0.53, 0.95), (0.57, 1.08), (0.75, 1.07), (0.78, 0.99), (0.67, 0.93)], -0.2, 0.2, CAISSE)   # couvre-guidon
+    m.box(0.775, -0.09, 0.99, 0.785, 0.09, 1.05, ALU, skip=('bas', 'haut'))            # phare (éteint : garé)
+    m.tube([(0.66, -0.38, 1.04), (0.66, -0.2, 1.05)], 0.018, PNEU, 6); m.tube([(0.66, 0.2, 1.05), (0.66, 0.38, 1.04)], 0.018, PNEU, 6)
     for sg in (-1, 1):
-        m.box(0.64, sg * 0.36 - 0.015, 1.05, 0.67, sg * 0.36 + 0.015, 1.2, ALUS)
-        m.box(0.62, sg * 0.36 - 0.05, 1.2, 0.68, sg * 0.36 + 0.05, 1.26, ALUS)
-    m.box(-0.9, -0.1, 0.55, -0.86, 0.1, 0.6, AMBRE)                             # feu arrière
-    m.tube([(-0.35, -0.12, 0.25), (-0.15, -0.24, 0.05)], 0.012, ALUS, 4)        # béquille
+        m.tube([(0.64, sg * 0.22, 1.06), (0.6, sg * 0.3, 1.24)], 0.008, ALUS, 4)        # rétroviseurs
+        m.box(0.57, sg * 0.3 - 0.05, 1.22, 0.61, sg * 0.3 + 0.05, 1.28, ALUS)
+    m.box(-0.985, -0.07, 0.5, -0.965, 0.07, 0.56, PNEU, skip=('bas', 'haut'))           # feu arrière (éteint)
+    m.box(-1.0, -0.08, 0.34, -0.98, 0.08, 0.44, ALU)                                    # plaque
+    m.tube([(-0.62, -0.08, 0.2), (-0.6, -0.11, 0.24)], 0.015, ALUS, 4)                 # échappement (côté)
+    m.cyl((-0.75, -0.14, 0.24), 0.045, 0.42, ALUS, n=8, axis='x')
+    m.tube([(-0.3, -0.12, 0.25), (-0.12, -0.25, 0.01)], 0.012, ALUS, 4)                # béquille latérale
 
 def etal():
     """Étal de rue : table de bois et cagettes, auvent de toile (teinté par instance), mâts, ampoule ambrée."""

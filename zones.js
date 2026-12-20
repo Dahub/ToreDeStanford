@@ -106,9 +106,11 @@ export const lisiere=s=>1-sm(0,420,cityEndD(s));
 // de jardins qui couvre tout le sol sur les 40 derniers mètres et au-delà (les bâtiments s'arrêtent à 55 m du bout), et
 // s'efface à 95 m : plus de pavage nu entre les derniers bâtiments et les champs ou la forêt
 export function parcSol(s,y){return Math.max(cityPark(s,y),1-sm(40,95,cityEndD(s)));}
-// allées des parcs : deux familles de lignes de niveau d'un bruit lent, d'environ 2,5 m de large, qui serpentent
-export function allee(s,y){const a=Math.abs(fbm(s,y+260,N(120),40,2)),b=Math.abs(fbm(s,y+610,N(90),55,2)-0.18);
-  return Math.max(1-sm(0.022,0.04,a),1-sm(0.02,0.036,b));}
+// allées des parcs : deux familles de lignes de niveau d'un bruit lent, qui serpentent ; la distance à la ligne est la
+// valeur divisée par la pente du bruit, d'où une largeur constante (≈ 2,6 m) même là où le bruit s'aplatit
+const ligne=(f,s,y,c)=>{const a=f(s,y)-c,gs=(f(s+1.5,y)-f(s-1.5,y))/3,gy=(f(s,y+1.5)-f(s,y-1.5))/3;return Math.abs(a)/(Math.hypot(gs,gy)+1e-4);};
+const fA=(s,y)=>fbm(s,y+260,N(120),40,2),fB=(s,y)=>fbm(s,y+610,N(90),55,2);
+export function allee(s,y){return Math.max(1-sm(1.0,1.6,ligne(fA,s,y,0)),1-sm(1.0,1.6,ligne(fB,s,y,0.18)));}
 
 // full sample: height, slope, splat weights (8 layers), grass density, crop type/cover, tint
 // layers: 0 grass 1 forest floor 2 rock 3 sand/dirt 4 soil 5 paving 6 riverbed 7 meadow

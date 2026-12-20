@@ -502,7 +502,8 @@ export function planRues(plan){
       const n=Math.max(1,Math.ceil(Math.max(eA[1]-eA[0],eB[1]-eB[0])/DU));
       let prev=null;
       for(let k=0;k<=n;k++){const t=k/n,uA=eA[0]+(eA[1]-eA[0])*t,uB=eB[0]+(eB[1]-eB[0])*t,[sA,yA]=a.pt(uA,oA),[sB,yB]=a.pt(uB,oB);
-        const pA=P3a(sA,yA,hA),pB=P3a(sB,yB,hB),tA=uvMode==='monde'?[sA,yA]:[a.len(uA),oA],tB=uvMode==='monde'?[sB,yB]:[a.len(uB),oB],cur={pA,pB,tA,tB,s:sA};
+        // uv in metres: world (s, y) on the carriageways, (along, across + height) on kerbs and sidewalks (faces included)
+        const pA=P3a(sA,yA,hA),pB=P3a(sB,yB,hB),tA=uvMode==='monde'?[sA,yA]:[a.len(uA),oA+hA*Math.sign(oA||1)],tB=uvMode==='monde'?[sB,yB]:[a.len(uB),oB+hB*Math.sign(oB||1)],cur={pA,pB,tA,tB,s:sA};
         if(prev)G(prev.s,mat).quad(prev.pA,cur.pA,cur.pB,prev.pB,prev.tA,cur.tA,cur.tB,prev.tB,col,vers==='haut'?UPa(sA):vers(uA,sA,yA));
         prev=cur;}
       // vertical end faces of a raised band (kerb and sidewalk ends at a junction)
@@ -523,8 +524,8 @@ export function planRues(plan){
       for(const bas of[false,true]){if(!a.long&&a.bas!==bas)continue;
         const okQ=a.long?(s,y)=>okT(s,y)&&basAt(s)===bas:okT,mat=bas?'carreaux':'dalles',o=k=>sg*k,lo=(x,y)=>[Math.min(x,y),Math.max(x,y)];
         const sw=a.sw,rh=a.rh;
-        let [p,q]=lo(o(rh),o(rh+BORD));bande(a,p,q,HK,HK,mat,0.62,okQ,'haut','axe',true);                         // kerb top (darker stone)
-        bande(a,o(rh),o(rh),HR,HK,mat,0.55,okQ,lateral(a,-sg),'axe',false);                                     // kerb face
+        let [p,q]=lo(o(rh),o(rh+BORD));bande(a,p,q,HK,HK,'dalles',bas?0.5:0.62,okQ,'haut','axe',true);              // kerb top (granite, darker)
+        bande(a,o(rh),o(rh),HR,HK,'dalles',bas?0.42:0.55,okQ,lateral(a,-sg),'axe',false);                        // kerb face
         [p,q]=lo(o(rh+BORD),o(a.hw+0.8));const runs=bande(a,p,q,HK,HK,mat,1,okQ,'haut','axe',true);             // sidewalk
         bande(a,o(a.hw+0.8),o(a.hw+1.25),HK,0,mat,0.8,okQ,lateral(a,sg),'axe',false);                         // bevel
         for(const [u0,u1] of runs)slots.push({a,sg,u0,u1,bas,rh,sw});}
@@ -925,13 +926,24 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     const head=new THREE.InstancedMesh(new THREE.BoxGeometry(0.25,0.14,1.1),lampMat,lampPts.length);
     const lampObs=[];lampPts.forEach((p,i)=>{const h=p[4]||0;pole.setMatrixAt(i,mtx(p[0],p[1],h,1,1,1));head.setMatrixAt(i,mtx(p[0],p[1],h+6.5,1,1,1,(p[2]||0)+Math.PI/2));lampObs[i]=addCirc(p[0],p[1],0.14,h+6.5);});
     rues({root,RU,T,addFill});
+    // pools of light under the lamps at night (additive discs on the sidewalk, one draw): cold white in the Ville, amber
+    // in the Bas-Quartiers; the lamps hidden under low decks lose theirs
+    const poolTex=canvasTex(128,128,(x,w,h)=>{const g=x.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.35,'rgba(255,255,255,0.55)');
+      g.addColorStop(0.7,'rgba(255,255,255,0.16)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,w,h);});
+    const poolMat=new THREE.MeshBasicMaterial({map:poolTex,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,fog:true});
+    const flaques=[];lampPts.forEach((p,i)=>{const nom=p[3]||'',bas=nom==='lampadaire_bas'||(!nom&&vil(p[0])>0.5),rot=p[2]??((p[1]-riverY(p[0])>=0)?0:Math.PI),c=bas?[0.62,0.42,0.22]:[0.78,0.86,1.0];
+      const bras=nom==='lampadaire_double'?[-2.55,2.55]:[bas?-1.6:-2.0];for(const b of bras)flaques.push({i,s:p[0]+Math.sin(rot)*b*-1,y:p[1]+Math.cos(rot)*b,r:nom==='lampadaire_double'?8:bas?5.5:7,c});});
+    const pool=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),poolMat,flaques.length);
+    flaques.forEach((f,k)=>{pool.setMatrixAt(k,mtx(f.s,f.y,RUE.HK+0.02,f.r,1,f.r));pool.setColorAt(k,new THREE.Color(...f.c));});
+    pool.computeBoundingSphere();pool.visible=false;pool.renderOrder=2;pool.userData.noAO=true;pool.name='ville-flaques';root.add(pool);
     const stone=M(0x9d978d,{roughness:0.85});const qc=new THREE.InstancedMesh(box,stone,quay.length),qp=new THREE.InstancedMesh(box,metal,quay.length),qr=new THREE.InstancedMesh(box,metal,quay.length);
     quay.forEach((q,i)=>{qc.setMatrixAt(i,mtx(q[0],q[1],0,2.02,0.22,0.55));qp.setMatrixAt(i,mtx(q[0]-0.95,q[1],0.2,0.05,0.9,0.05));qr.setMatrixAt(i,mtx(q[0],q[1],1.08,2.0,0.05,0.05));});
     for(const x of[pole,head,qc,qp,qr]){x.castShadow=x!==head;x.receiveShadow=true;x.computeBoundingSphere();root.add(x);}
     // assembly with the kit (async, once): see assemblerVille below
     let assemblage=null;
     // street lamps under a low deck go (the links are only final once fitted to the kit buildings)
-    const Z0=new THREE.Matrix4().makeScale(0,0,0),cachees=new Set(),lampes={pts:lampPts,cacher(i){cachees.add(i);pole.setMatrixAt(i,Z0);head.setMatrixAt(i,Z0);pole.instanceMatrix.needsUpdate=head.instanceMatrix.needsUpdate=true;lampObs[i].h=-1e3;}};
+    const Z0=new THREE.Matrix4().makeScale(0,0,0),cachees=new Set(),lampes={pts:lampPts,cacher(i){cachees.add(i);pole.setMatrixAt(i,Z0);head.setMatrixAt(i,Z0);pole.instanceMatrix.needsUpdate=head.instanceMatrix.needsUpdate=true;lampObs[i].h=-1e3;
+      flaques.forEach((f,k)=>{if(f.i===i){pool.setMatrixAt(k,Z0);pool.instanceMatrix.needsUpdate=true;}});}};
     // night of the kit (§ 1): grey, dirty, dull signs by day; by night, windows in their own colours (not burnt white
     // under the bloom of the city, threshold ≈ 1.45) and neons that bleed into the haze
     let reg=null,nuitK=0;const regler=()=>{if(!reg)return;const k=nuitK;reg.fenJour.value=0.025;reg.fenNuit.value=1.5;reg.neonJour.value=0.55;reg.neonNuit.value=5.0;reg.sale.value=1.12-0.22*k;};
@@ -939,7 +951,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
       // street furniture once the kit (its material library) is in and the lamps under low decks are known
       .then(async r=>{if(r?.kit_)try{r.rue=await poserMobilier({root,kit:r.kit_,mtx,MOB,lampPts,cachees,register:o.register,remplaces:[pole,head]});}catch(e){console.warn('Ville : mobilier urbain indisponible, lampadaires provisoires conservés',e);}return r;}));
     let scene=null;
-    return {facadeMesh,loadTextures,U,assembler,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);},
+    return {facadeMesh,loadTextures,U,assembler,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);poolMat.opacity=0.4*sm(0.15,0.8,k);pool.visible=k>0.15;},
       footprints(){return lampPts.map(p=>({s:p[0],y:p[1],r:0.8,k:0.2}));}};
   }
 }
