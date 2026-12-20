@@ -36,6 +36,12 @@ const EXTRA = {
   urb_regolithe: { carte: '../../colonie/materiaux/urb_regolithe', echelle: 4.0, rugo: 1.0, metal: 0.0, teinte: 0.0, usure: '#9a6a4a' },
   urb_fritte: { carte: '../../colonie/materiaux/urb_fritte', echelle: 2.0, rugo: 1.0, metal: 0.0, teinte: 0.0, usure: '#6e4a36' },
   urb_orange: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 0.08, couleur: '#b4561c', usure: '#77756f' },
+  // lot Industrie (blender/colonie_industrie.py) : charpentes peintes en gris, peinture orange de repérage, minerai concassé,
+  // panneaux de radiateurs (tôle nervurée sombre, métallique)
+  ind_charpente: { carte: PEINTURE, echelle: 3.0, rugo: 0.85, metal: 0.4, teinte: 0.1, couleur: '#8e9294', usure: '#a3a29c' },
+  ind_orange: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 0.08, couleur: '#b85c26', usure: '#77756f' },
+  ind_minerai: { carte: '../../colonie/materiaux/ind_minerai', echelle: 2.0, rugo: 1.0, metal: 0.0, teinte: 0.7 },
+  ind_radiateur: { carte: 'tole_nervuree', echelle: 1.2, rugo: 0.55, metal: 0.75, teinte: 0.0, couleur: '#3a3f45', usure: '#8a8880' },
 };
 
 export async function chargerKitColonie({ THREE, renderer, ANISO = 8, atmo, fichiers = ['habitats.glb'] }) {
