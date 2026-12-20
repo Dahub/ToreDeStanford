@@ -966,11 +966,11 @@ def _face_n(m, pts, n, mat, uv=None):
         pts = list(reversed(pts)); uv = list(reversed(uv)) if uv else None
     m.face(pts, mat, uv)
 
-def fenetre_alu(M, F, u0, u1, z0, z1, d, loin, prof=0.1):
+def fenetre_alu(M, F, u0, u1, z0, z1, d, loin, prof=0.1, matv=VITRE_BQ):
     """Fenêtre coulissante en aluminium dans une baie creusée de prof : vitre (une pièce de l'atlas), dormant vu de face,
     montant central où les deux vantaux se recouvrent."""
     m = M.m; dv = d - prof
-    vitre(m, F, u0, u1, z0, z1, dv, VITRE_BQ, M.fen)
+    vitre(m, F, u0, u1, z0, z1, dv, matv, M.fen)
     if loin: return
     e, df = 0.05, dv + 0.02
     for (a0, a1, b0, b1) in ((u0, u1, z0, z0 + e), (u0, u1, z1 - e, z1), (u0, u0 + e, z0 + e, z1 - e), (u1 - e, u1, z0 + e, z1 - e)):
@@ -1068,7 +1068,7 @@ def rdc_bq(M, W, D, HR, r, loin, ouvert=1.0):
             if kd == 'mur': continue
             if aw: auvent_toile(M, F, o[0] - 0.12, o[1] + 0.12, zs + 0.32, loin, *aw)
             if loin:
-                vitre(m, F, o[0], o[1], 0.3 if kd != 'porte' else 0, o[3], 0.02, 'ville_fenetre_boutique' if kd != 'porte' else VITRE_BQ, M.fen)
+                vitre(m, F, o[0], o[1], 0.3 if kd != 'porte' else 0, o[3], 0.02, 'ville_fenetre_boutique', M.fen)
                 continue
             if kd == 'vitrine':
                 m.quad(F.p(o[0], 0, -0.3), F.p(o[1], 0, -0.3), F.p(o[1], 0.45, -0.3), F.p(o[0], 0.45, -0.3), MOSA)
@@ -1091,7 +1091,7 @@ def rdc_bq(M, W, D, HR, r, loin, ouvert=1.0):
                 m.quad(F.p(o[0], zs - down, -0.1), F.p(o[1], zs - down, -0.1), F.p(o[1], zs, -0.1), F.p(o[0], zs, -0.1), 'ville_rideau',
                        [(0, 0), (o[1] - o[0], 0), (o[1] - o[0], down), (0, down)])
             else:   # porte d'immeuble : vantaux vitrés en aluminium
-                fenetre_alu(M, F, o[0] + 0.05, o[1] - 0.05, 0.0, 2.4, 0.0, False, prof=0.2)
+                fenetre_alu(M, F, o[0] + 0.05, o[1] - 0.05, 0.0, 2.4, 0.0, False, prof=0.2, matv='ville_fenetre_boutique')   # hall éclairé
                 M.pts.prise('enseigne_lanterne', F.p(o[1] + 0.25, 2.6, 0.0), F.n)
             if kd != 'porte':
                 M.pts.prise('enseigne_doree', F.p(uc, HR + 0.1, 0.7), F.n, l=round(b - 0.6, 2), h=1.0)
