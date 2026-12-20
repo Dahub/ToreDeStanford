@@ -980,7 +980,7 @@ def fenetre_alu(M, F, u0, u1, z0, z1, d, loin, prof=0.1, matv=VITRE_BQ):
 
 def cage_inox(M, F, u0, u1, z0, z1, dd, loin, consoles=False):
     """Cage de fenêtre en barreaux d'inox en saillie de dd (« iron window ») : montants d'angle, lisses, barreaux tous les
-    12 cm (un plat de face et une âme de côté, visibles de face et de biais), fond de tôle, auvent de tôle ondulée ;
+    14 cm (un plat de face et une âme de côté, visibles de face et de biais), fond de tôle, auvent de tôle ondulée ;
     consoles en équerre si elle n'est pas posée sur une jardinière. De loin : grillage de face et auvent."""
     m = M.m
     aw = [F.p(u0 - 0.06, z1 + 0.34, 0), F.p(u1 + 0.06, z1 + 0.34, 0), F.p(u1 + 0.06, z1 + 0.05, dd + 0.16), F.p(u0 - 0.06, z1 + 0.05, dd + 0.16)]
@@ -1002,13 +1002,13 @@ def cage_inox(M, F, u0, u1, z0, z1, dd, loin, consoles=False):
         for z in (z0, z1 - 0.035):
             _face_n(m, [F.p(u, z, 0), F.p(u, z, dd - 0.035), F.p(u, z + 0.035, dd - 0.035), F.p(u, z + 0.035, 0)], F.t * sg, INOX)
             _face_n(m, [F.p(u - 0.017, z + 0.035, 0), F.p(u + 0.017, z + 0.035, 0), F.p(u + 0.017, z + 0.035, dd - 0.035), F.p(u - 0.017, z + 0.035, dd - 0.035)], UP, INOX)
-    nb = max(2, int(round((u1 - u0) / 0.12)))
-    for k in range(1, nb):   # barreaux : plat de face, âme de côté un barreau sur trois (relief de biais)
+    nb = max(2, int(round((u1 - u0) / 0.14)))
+    for k in range(1, nb):   # barreaux : plat de face, âme de côté un barreau sur quatre (relief de biais)
         u = u0 + k * (u1 - u0) / nb
         m.quad(F.p(u - w / 2, z0, dd), F.p(u + w / 2, z0, dd), F.p(u + w / 2, z1, dd), F.p(u - w / 2, z1, dd), INOX)
-        if k % 3 == 0:
+        if k % 4 == 0:
             _face_n(m, [F.p(u, z0, dd - 0.028), F.p(u, z0, dd), F.p(u, z1, dd), F.p(u, z1, dd - 0.028)], F.t * (1 if k % 2 else -1), INOX)
-    ns = max(2, int(round(dd / 0.12)))
+    ns = max(2, int(round(dd / 0.15)))
     for u, sg in ((u0, -1), (u1, 1)):   # barreaux des joues
         for k in range(1, ns):
             d = k * dd / ns

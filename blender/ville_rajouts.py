@@ -618,12 +618,12 @@ def lanterne(k):
     R0, Hh = r.choice([(0.16, 0.36), (0.2, 0.42), (0.13, 0.5)])
     z0 = -0.2
     m.tube([(0, 0, 0), (0, 0, z0)], 0.006, 'ville_caoutchouc', n=3)
-    m.cyl((0, 0, z0 - 0.04), R0 * 0.45, 0.04, 'ville_or', n=8)
-    prof = [(0.0, 0.62), (0.25, 0.92), (0.5, 1.0), (0.75, 0.92), (1.0, 0.62)]
+    m.cyl((0, 0, z0 - 0.04), R0 * 0.45, 0.04, 'ville_or', n=6, caps=False)
+    prof = [(0.0, 0.62), (0.3, 0.97), (0.7, 0.97), (1.0, 0.62)]
     for (ta, ra), (tb, rb) in zip(prof[:-1], prof[1:]):
-        m.cyl((0, 0, z0 - 0.04 - Hh * tb), R0 * rb, Hh * (tb - ta), 'ville_neon_rouge', n=10, caps=False, r2=R0 * ra)
+        m.cyl((0, 0, z0 - 0.04 - Hh * tb), R0 * rb, Hh * (tb - ta), 'ville_neon_rouge', n=7, caps=False, r2=R0 * ra)
     zb = z0 - 0.04 - Hh
-    m.cyl((0, 0, zb - 0.04), R0 * 0.45, 0.04, 'ville_or', n=8)
+    m.cyl((0, 0, zb - 0.04), R0 * 0.45, 0.04, 'ville_or', n=6)
     m.cyl((0, 0, zb - 0.28), 0.02, 0.24, 'ville_neon_jaune', n=4, r2=0.035)
     ajout(m, 'enseigne_lanterne')
 
@@ -632,12 +632,12 @@ def cables_bq(k, L):
     boîtier de raccordement, et une descente verticale jusqu'au sol à un bout."""
     m = Maillage(f'raj_bq_cables_{k}')
     r = random.Random(k * 13 + 5)
-    nc = r.randint(4, 8); xs = sorted(r.uniform(-L / 2 + 0.5, L / 2 - 0.5) for _ in range(max(2, int(L / 3))))
+    nc = r.randint(3, 6); xs = sorted(r.uniform(-L / 2 + 0.5, L / 2 - 0.5) for _ in range(max(2, int(L / 3))))
     pts_fix = [-L / 2] + xs + [L / 2]
     for c in range(nc):
         y = -0.06 - c * 0.035; rr = r.choice([0.008, 0.012, 0.018, 0.025]); z0 = r.uniform(-0.15, 0.1)
         for a, b in zip(pts_fix[:-1], pts_fix[1:]):
-            sag = (b - a) * r.uniform(0.04, 0.12); ns = 6
+            sag = (b - a) * r.uniform(0.04, 0.12); ns = 4
             pts = [V3((a + (b - a) * t / ns, y, z0 - sag * 4 * (t / ns) * (1 - t / ns))) for t in range(ns + 1)]
             m.tube(pts, rr, 'ville_caoutchouc', n=3)
     for x in pts_fix[1:-1]:
