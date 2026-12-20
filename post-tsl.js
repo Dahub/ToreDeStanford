@@ -42,7 +42,7 @@ class PrepasseAO extends PassNode {
     try { super.updateBefore(frame); } finally { for (const o of caches) o.visible = true; }
   }
 }
-// renvoie { facteur (nœud float, 1 sans AO), reglages : { enabled } }
+// renvoie { facteur (nœud float, 1 sans AO), reglages : { enabled }, dispose() (cibles de la pré-passe et de la GTAO) }
 export function occlusion(scene, camera, { echelle = 0.6, gtao: g = {}, pd = {} } = {}) {
   const on = uniform(0);
   const pre = new PrepasseAO(PassNode.COLOR, scene, camera);
@@ -56,7 +56,8 @@ export function occlusion(scene, camera, { echelle = 0.6, gtao: g = {}, pd = {} 
   const dn = denoise(aoN.getTextureNode(), depth, normal, camera);
   for (const [k, v] of Object.entries(pd)) if (dn[k]?.isNode) dn[k].value = v;
   const facteur = mix(float(1.0), dn.r, on);
-  return { facteur, prepasse: pre, reglages: { get enabled() { return on.value > 0.5; }, set enabled(v) { on.value = v ? 1 : 0; } } };
+  return { facteur, prepasse: pre, reglages: { get enabled() { return on.value > 0.5; }, set enabled(v) { on.value = v ? 1 : 0; } },
+    dispose: () => { dn.dispose(); aoN.dispose(); pre.dispose(); } };
 }
 
 // ---------- tonalité et sRGB (OutputPass) ----------
