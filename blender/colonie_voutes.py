@@ -8,7 +8,7 @@
 #  procédurale du talus modeles/colonie/materiaux/voute_regolithe_c.webp (couleur + rugosité en alpha) / _n.webp.
 #  Matériaux : hab_peinture, hab_sombre (coques, cadres) ; ville_* ; col_hublot, col_lampe, col_rouge, col_serre (vitrages
 #  des serres : lumière de croissance), col_puits (verrières des voûtes) ; nouveaux (surface/kit-colonie.js, EXTRA) :
-#  voute_regolithe (talus de régolithe tassé) et voute_fritte (béton de régolithe fritté, texture beton_strie de la ville).
+#  voute_regolithe (talus de régolithe tassé) et voute_fritte (béton de régolithe fritté, texture beton_sale de la ville).
 #  COLOR_0 « couleur » : R occlusion, G poussière, B usure (colonie_commun.cuire).
 #  Repère Blender : X le long de l'ouvrage, Y en travers, Z vers le haut ; export glTF Y-up : (x, y, z) → (x, z, −y).
 #
@@ -36,7 +36,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import colonie_commun as C
 from colonie_commun import Piece, V3, UP, Matrix, decale, log, noise
 from colonie_commun import PEINT, SOMBRE, ROUILLE, SACS, GRILLE, GARDE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
-from colonie_habitats import porte
 import numpy as np
 
 REGO, FRIT = 'voute_regolithe', 'voute_fritte'
@@ -50,6 +49,24 @@ rng = random.Random(1005)
 # posées par dizaines et vues surtout de loin ; le dégradé de poussière au pied reste lisible
 _densifier = C.densifier
 C.densifier = lambda bm: _densifier(bm, aire=1.0, L=1.8)
+
+def porte(P, c, n, t, haut=True):
+    """Porte étanche (comme celle des habitats, allégée : posée par dizaines) : dormant, vantail, charnières, volant,
+    hublot, lampe et bande de sécurité. c au pied, au nu du mur ; n vers l'extérieur, t le long du mur."""
+    c, n, t = V3(c), V3(n).normalized(), V3(t).normalized()
+    R = Matrix((t, n, UP)).transposed().to_4x4()
+    loc = lambda x, y, z: c + t * x + n * y + UP * z
+    P.boite(loc(0, 0.06, 1.45), (1.34, 0.12, 2.36), SOMBRE, 0.025, R)
+    P.boite(loc(0, 0.15, 1.42), (1.0, 0.1, 1.98), PEINT, 0.025, R)
+    P.boite(loc(0, 0.205, 0.62), (0.86, 0.02, 0.26), SOMBRE, 0.0, R)
+    for z in (0.75, 2.15): P.cyl(loc(-0.56, 0.16, z - 0.14), loc(-0.56, 0.16, z + 0.14), 0.05, SOMBRE, 8, 0.0)
+    P.anneau(loc(0.22, 0.2, 1.3), n, 0.12, 0.16, 0.04, SOMBRE, 10, 0.0)
+    P.cyl(loc(0.1, 0.22, 1.3), loc(0.34, 0.22, 1.3), 0.015, SOMBRE, 4, 0.0)
+    P.anneau(loc(0, 0.2, 1.95), n, 0.09, 0.15, 0.05, SOMBRE, 12, 0.0); P.cyl(loc(0, 0.2, 1.95), loc(0, 0.215, 1.95), 0.095, HUBLOT, 12, 0.0)
+    if haut:
+        P.boite(loc(0, 0.12, 2.82), (0.7, 0.24, 0.14), SOMBRE, 0.0, R)
+        P.boite(loc(0, 0.2, 2.74), (0.56, 0.1, 0.03), LAMPE, 0.0, R)
+    P.boite(loc(0, 0.07, 0.15), (1.34, 0.14, 0.1), BANDES, 0.0, R)
 
 def hublot(P, c, n):
     """Hublot épais, plus léger que celui des habitats (posé par centaines) : cadre, vitre en retrait, quatre boulons."""
@@ -312,9 +329,9 @@ def socle(P, x0, x1):
     for sy in (-1, 1):
         P.boite((xc, sy * (R - 0.03), -0.05), (L, 0.95, 2.9), BETON, 0.03)             # mur bahut (z de −1,5 à 1,4)
         P.boite((xc, sy * (R + 0.75), 0.35), (L, 0.6, 0.4), BETON, 0.0)                # semelle débordante
-        P.boite((xc, sy * (R + 0.33), ZA + 0.06), (L, 0.22, 0.12), SOMBRE, 0.01)       # chéneau
+        P.boite((xc, sy * (R + 0.33), ZA + 0.06), (L, 0.22, 0.12), SOMBRE, 0.0)        # chéneau
     for k in range(int(L / 2.5)):
-        for sy in (-1, 1): P.boite((x0 + 2.5 * k, sy * (R + 0.13), ZA + 0.04), (0.36, 0.42, 0.08), SOMBRE, 0.008)   # platines
+        for sy in (-1, 1): P.boite((x0 + 2.5 * k, sy * (R + 0.13), ZA + 0.04), (0.36, 0.42, 0.08), SOMBRE, 0.0)   # platines
 
 def serre():
     P = PieceV('voute_serre')
@@ -355,11 +372,11 @@ def ventil():
     y0 = -(R + 0.5)
     P.boite((0, y0 - 0.75, 0.2), (3.6, 1.8, 0.3), BETON, 0.03)
     P.boite((0, y0 - 0.75, 1.15), (3.0, 1.4, 1.6), PEINT, 0.03)
+    n0 = len(P.ops)
     for sx in (-0.75, 0.75):
-        P.anneau((sx, y0 - 0.75, 1.96), (0, 0, 1), 0.48, 0.58, 0.08, SOMBRE, 18)
+        P.anneau((sx, y0 - 0.75, 1.96), (0, 0, 1), 0.48, 0.58, 0.08, SOMBRE, 18, 0.0)
         P.cyl((sx, y0 - 0.75, 1.9), (sx, y0 - 0.75, 1.98), 0.48, GRILLE, 18, 0.0)
         P.cyl((sx, y0 - 0.75, 1.9), (sx, y0 - 0.75, 2.0), 0.08, SOMBRE, 8, 0.0)
-    n0 = len(P.ops)
     for k in range(9): P.boite((-1.2 + k * 0.3, y0 - 1.46, 1.15), (0.04, 0.03, 1.3), SOMBRE, 0.0)
     P.seul('proche', n0)
     P.tube([(-0.9, y0 - 0.05, 1.3), (-0.9, -(R - 0.5), 1.3)], 0.16, SOMBRE, 12)
@@ -375,10 +392,10 @@ def pignon_serre(P):
     P.boite((0.0, 0, -0.05), (0.5, 2 * R + 0.9, 2.9), BETON, 0.03)
     for y in (-6.4, -4.2, -1.8, 1.8, 4.2, 6.4):
         top = ZA + math.sqrt(max(0.0, (R - 0.1) ** 2 - y * y))
-        P.boite((0.03, y, (ZA + top) / 2), (0.12, 0.12, top - ZA), SOMBRE, 0.008)
+        P.boite((0.03, y, (ZA + top) / 2), (0.12, 0.12, top - ZA), SOMBRE, 0.0)
     for z in (ZA + 3.2, ZA + 5.9):
         w = math.sqrt(max(0.0, (R - 0.1) ** 2 - (z - ZA) ** 2))
-        P.boite((0.03, 0, z), (0.12, 2 * w, 0.1), SOMBRE, 0.008)
+        P.boite((0.03, 0, z), (0.12, 2 * w, 0.1), SOMBRE, 0.0)
 
 def sas_serre(P, x0=0.25):
     PS = [(-1.6, 0.5), (1.6, 0.5), (1.6, 3.2), (1.3, 3.5), (-1.3, 3.5), (-1.6, 3.2)]
@@ -396,13 +413,13 @@ def serre_bout():
     # cuve d'eau sur berceau, conduite vers le socle
     P.cyl((1.6, 5.0, 0.6), (1.6, 5.0, 3.6), 0.95, PEINT, 24, 0.02)
     P.sphere((1.6, 5.0, 3.6), (0.95, 0.95, 0.3), PEINT, 24, 6, forme=lambda p: V3((p.x, p.y, max(p.z, 0))))
-    for z in (1.2, 2.4): P.anneau((1.6, 5.0, z), (0, 0, 1), 0.95, 1.0, 0.08, SOMBRE, 24)
+    for z in (1.2, 2.4): P.anneau((1.6, 5.0, z), (0, 0, 1), 0.95, 1.0, 0.08, SOMBRE, 24, 0.0)
     P.tube([(1.6, 4.0, 0.9), (1.6, 3.3, 0.9), (0.4, 3.3, 0.9), (0.4, 3.3, 1.2)], 0.08, SOMBRE, 10)
     P.cyl((1.6, 5.0, 3.75), (1.6, 5.0, 4.05), 0.18, SOMBRE, 10)
     # groupe froid : caisson, deux ventilateurs, grille
     P.boite((1.7, -5.0, 1.35), (2.2, 1.6, 1.6), SOMBRE, 0.03)
     for sy in (-0.4, 0.4):
-        P.anneau((1.7, -5.0 + sy, 2.16), (0, 0, 1), 0.3, 0.38, 0.06, PEINT, 16); P.cyl((1.7, -5.0 + sy, 2.1), (1.7, -5.0 + sy, 2.17), 0.3, GRILLE, 16, 0.0)
+        P.anneau((1.7, -5.0 + sy, 2.16), (0, 0, 1), 0.3, 0.38, 0.06, PEINT, 16, 0.0); P.cyl((1.7, -5.0 + sy, 2.1), (1.7, -5.0 + sy, 2.17), 0.3, GRILLE, 16, 0.0)
     for k in range(7): P.boite((2.82, -5.6 + k * 0.2, 1.35), (0.03, 0.04, 1.3), PEINT, 0.0)
     P.tube([(0.9, -5.0, 1.0), (0.4, -5.0, 1.0), (0.4, -5.0, 1.7)], 0.1, PLAST, 10)
     # lampe au-dessus du sas (sur l'arceau de rive), armoire électrique
@@ -418,7 +435,7 @@ def serre_tech():
     P.prisme([(-3.5, 0.55), (3.5, 0.55), (3.5, 3.6), (-3.5, 4.1)], 0.3, 5.8, ONDUL, 0.02)
     P.prisme([(-3.65, 3.95), (3.65, 3.45), (3.65, 3.62), (-3.65, 4.25)], 0.2, 5.95, SOMBRE, 0.02)
     for x in (0.35, 5.75):
-        for sy in (-1, 1): P.boite((x, sy * 3.48, 2.2), (0.12, 0.12, 3.4), SOMBRE, 0.01)
+        for sy in (-1, 1): P.boite((x, sy * 3.48, 2.2), (0.12, 0.12, 3.4), SOMBRE, 0.0)
     porte(P, (5.82, -1.6, 0.55), (1, 0, 0), (0, 1, 0))
     grille_evt(P, (5.82, 1.5, 2.3), 1.4, 1.0)
     # cuves de solution nutritive le long du flanc +Y
