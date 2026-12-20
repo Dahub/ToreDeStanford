@@ -15,7 +15,9 @@ const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shade
 
 export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-  const rnd = mulberry32(2207);
+  // un hasard par section (section(graine) au début de chacune) : réécrire une section ne déplace rien dans les suivantes
+  let rnd = mulberry32(2207);
+  const section = (graine) => { rnd = mulberry32(graine); };
   const plan = plan0 || { lights: [], pads: [], marks: [], disturb: [], tracks: [], obst: [] };
   const root = new THREE.Group(); root.name = 'colonie';
   const anim = [];             // fonctions d'animation (t, simT, night)
@@ -43,6 +45,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     const p = boxParts(THREE, w, h, d); b.add(wall, p.sides, x, y + h / 2, z, ry); b.add(roof, p.caps, x, y + h / 2, z, ry); p.sides.dispose(); p.caps.dispose();
   };
   const tiles = { fritte: 4, beton: 6, fenetres: 16, fenetresB: 16, panneaux: 8, dalles: 5, betonmur: 10, cultures: 3, blanc: 5, gris: 4, tole: 4, regolithe: 9, orange: 4, jaune: 4, sombre: 3, radiateur: 3, bandes: 2 };
+  const kitPoses = [];   // pièces du kit Blender (surface/kit-colonie.js) : { groupe, piece, matrice, teinte }, instanciées à la fin
   const lampPts = [], people = [];   // têtes de lampadaires (halos de nuit), trajets des piétons
   const ports = [];   // hublots (petits, épais) : [x, y, z, azimut de la normale]
   const porthole = (x, y, z, a) => ports.push([x, y, z, a]);
@@ -62,6 +65,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   };
 
   // ================================================================ convoyeurs (fosse → usine → silos)
+  section(1001);
   const conv = new Batch(THREE, M, own);
   const conveyor = (pts, clear) => {
     for (let i = 0; i < pts.length - 1; i++) {
@@ -85,6 +89,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   root.add(conv.build('convoyeurs', tiles));
 
   // ================================================================ usine de concassage sur la lèvre du cratère
+  section(1002);
   {
     const b = new Batch(THREE, M, own), x = pl.x, z = pl.z, y = footY(x, z, 40);
     facade(b, x, y, z, 70, 30, 44, 0.6, 'blanc', 'tole'); facade(b, x - 45, y, z + 40, 40, 16, 26, 0.6);
@@ -97,6 +102,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   }
 
   // ================================================================ la ville
+  section(1003);
   const city = new Batch(THREE, M, own), cityVeg = [];
   const domes = [[-220, 480, 90], [-650, 100, 85], [-560, 780, 70], [-1000, 450, 68], [180, 640, 62]];
   const domeG = {}; const getDome = R => { if (!domeG[R]) { domeG[R] = geoDome(THREE, R, R > 75 ? 4 : 3); own.geo.add(domeG[R]); } return domeG[R]; };
@@ -130,6 +136,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     circle(x, z, R + 6); light(x, z, R * 1.7, 0.75); plan.pads.push({ x, z, r: R + 14 });
   }
   // couloirs pressurisés entre les dômes et vers la tour
+  section(1004);
   const tube = (ax, az, bx, bz) => { const ya = H(ax, az) + 2.6, yb = H(bx, bz) + 2.6; const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 40));
     for (let k = 0; k < n; k++) { const t0 = k / n, t1 = (k + 1) / n; const p0 = V3(ax + (bx - ax) * t0, 0, az + (bz - az) * t0), p1 = V3(ax + (bx - ax) * t1, 0, az + (bz - az) * t1); p0.y = H(p0.x, p0.z) + 2.6; p1.y = H(p1.x, p1.z) + 2.6;
       strut(city, 'blanc', p0, p1, 2.4, G.cyl16); city.add('gris', G.cyl16, p1.x, p1.y, p1.z, Math.atan2(bx - ax, bz - az), Math.PI / 2, 0, 2.8, 1.2, 2.8); }
@@ -138,6 +145,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   for (const [i, j] of [[0, 2], [0, 4], [1, 3], [2, 3]]) { const e = nearEdge(domes[i], domes[j], domes[i][2] + 4, domes[j][2] + 4); tube(...e); }
   { const e = nearEdge(domes[0], [0, 0], domes[0][2] + 4, 162); tube(...e); const f = nearEdge(domes[1], [0, 0], domes[1][2] + 4, 162); tube(...f); }
   // quartiers semi-enterrés : voûtes couvertes de régolithe
+  section(1005);
   const vaults = (cx, cz, n, L, ang) => {
     const c = Math.cos(ang), s = Math.sin(ang);
     for (let k = 0; k < n; k++) {
@@ -158,6 +166,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   };
   vaults(-600, -150, 6, 70, 0.6); vaults(470, 130, 4, 50, -0.5); vaults(-1150, 650, 5, 56, 0.9);
   // serres éclairées (lumière de croissance)
+  section(1006);
   const ribs = [];
   const greenhouses = (cx, cz, n, L, ang) => {
     const c = Math.cos(ang), s = Math.sin(ang);
@@ -173,7 +182,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   };
   greenhouses(-150, 1010, 8, 80, 0.15); greenhouses(-900, -100, 6, 60, 0.4); greenhouses(820, 520, 5, 70, -0.9);
   // habitats modulaires empilés : pièces Blender (surface/kit-colonie.js) si le kit est chargé, boîtes sinon
-  const habPoses = [];
+  section(1007);
   const modules = (cx, cz, n) => kit?.a('hab_A') ? modulesKit(cx, cz, n) : modulesSimples(cx, cz, n);
   const modulesSimples = (cx, cz, n) => {
     for (let k = 0; k < n; k++) {
@@ -219,18 +228,18 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
         const rr = ry + (l % 2) * Math.PI / 2, yb = y + 1.5 + l * 4.6, m = mat4(x, yb, z, rr);
         const variante = l === 0 && pose.sas ? 'hab_A' : hr() < 0.5 ? 'hab_A' : 'hab_B';
         const t = l === 0 && orange && hr() < 0.35 ? new THREE.Color(TEINTES.accent[0]) : teinte(k + l);
-        habPoses.push({ groupe: cx, piece: variante, matrice: m, teinte: t });
-        habPoses.push({ groupe: cx, piece: l === 0 ? 'hab_pieds' : 'hab_cales', matrice: m, teinte: t });
+        kitPoses.push({ groupe: cx, piece: variante, matrice: m, teinte: t });
+        kitPoses.push({ groupe: cx, piece: l === 0 ? 'hab_pieds' : 'hab_cales', matrice: m, teinte: t });
         if (l === 0 && pose.sas) {
-          habPoses.push({ groupe: cx, piece: 'hab_sas', matrice: m, teinte: t });
+          kitPoses.push({ groupe: cx, piece: 'hab_sas', matrice: m, teinte: t });
           const lp = V3(9.95, 2.55, 0).applyMatrix4(m); lampPts.push([lp.x, lp.y, lp.z, 0.6]);
           const e = V3(13.6, 0, 0).applyMatrix4(m); capsule(x + Math.cos(rr) * 7, z - Math.sin(rr) * 7, e.x, e.z, 1.4);
           const pp = V3(14.4, 0, 0).applyMatrix4(m); people.push({ a: [pp.x, pp.z], b: [pp.x + Math.cos(rr + 0.5) * 25, pp.z - Math.sin(rr + 0.5) * 25], suit: true });
         }
         if (l === 0) capsule(x - Math.cos(rr) * 7, z + Math.sin(rr) * 7, x + Math.cos(rr) * 7, z - Math.sin(rr) * 7, 2.8);
         if (l === lv - 1) {
-          habPoses.push({ groupe: cx, piece: 'hab_sacs', matrice: m, teinte: new THREE.Color(0xd9c4a8) });
-          if (mat) habPoses.push({ groupe: cx, piece: 'hab_toit', matrice: m, teinte: t });
+          kitPoses.push({ groupe: cx, piece: 'hab_sacs', matrice: m, teinte: new THREE.Color(0xd9c4a8) });
+          if (mat) kitPoses.push({ groupe: cx, piece: 'hab_toit', matrice: m, teinte: t });
         }
       }
     }
@@ -240,17 +249,14 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
       const [u, v] = toGrid(x, z), e = piece === 'reservoir' ? 3.6 : 2.6, r = [u - e, u + e, v - e, v + e];
       if (!libre(r)) continue;
       pris.push(r); const ry = Math.floor(hr() * 4) * Math.PI / 2 + A0 + (hr() - 0.5) * 0.3;
-      habPoses.push({ groupe: cx, piece, matrice: mat4(x, footY(x, z, e * 0.6), z, ry), teinte: new THREE.Color(piece === 'caisses' ? TEINTES.accent[Math.floor(hr() * 4)] : TEINTES.blanc[0]) });
+      kitPoses.push({ groupe: cx, piece, matrice: mat4(x, footY(x, z, e * 0.6), z, ry), teinte: new THREE.Color(piece === 'caisses' ? TEINTES.accent[Math.floor(hr() * 4)] : TEINTES.blanc[0]) });
       circle(x, z, e * 0.8);
     }
     light(cx, cz, 120, 0.55); plan.disturb.push({ x: cx, z: cz, rx: 110, rz: 100 }); plan.pads.push({ x: cx, z: cz, r: 75 });
   };
   modules(150, 420, lowEnd ? 10 : 16); modules(700, 820, lowEnd ? 10 : 14); modules(-1300, 300, lowEnd ? 8 : 12);
-  if (habPoses.length) {   // versions proches et lointaines, quartier par quartier, selon la caméra
-    const k = kit.instancier(habPoses, M, own); root.add(k.group);
-    anim.push((t, simT, night, dt, cam) => { if (cam) k.maj(cam); });
-  }
   // antennes et mât de communication
+  section(1008);
   const dish = new THREE.SphereGeometry(1, 20, 6, 0, 6.283, 0, 0.75); own.geo.add(dish);
   for (const [x, z, s] of [[-1050, -450, 9], [-1000, -520, 6], [-1110, -520, 6], [-2350, 1450, 7], [-250, -330, 14]]) {
     const y = H(x, z); cyl(city, 'gris', x, y + s * 0.6, z, s * 0.12, s * 1.2, 8); city.add('blanc', dish, x, y + s * 1.25, z, rnd() * 6, -1.0, 0, s, s * 0.5, s);
@@ -259,6 +265,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   { const x = -260, z = -180, y = H(x, z), Hm = 120; for (let i = 0; i < 3; i++) { const a = i * 2.094; strut(city, 'gris', V3(x + Math.cos(a) * 6, y, z + Math.sin(a) * 6), V3(x + Math.cos(a) * 1.2, y + Hm, z + Math.sin(a) * 1.2), 0.45); }
     for (let k = 1; k <= 4; k++) city.add('rouge', G.lamp, x, y + Hm * k / 4 + 1, z, 0, 0, 0, 0.9, 0.9, 0.9); circle(x, z, 8); }
   // tissu urbain : blocs d'habitat, hangars, réservoirs, racks de tuyaux, entre les routes et les grands ouvrages
+  section(1009);
   {
     const okSpot = (x, z, r) => {
       for (const rd of ROADS) if (roadDist(x, z, rd.pts) < rd.w / 2 + r + 3) return false;
@@ -331,6 +338,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     }
   }
   // réverbères des rues de la trame, piétons sur les trottoirs
+  section(1010);
   { const TH = 0.69, ct = Math.cos(TH), stt = Math.sin(TH), SP = 34;
     for (const [zx, zz, zr] of [[-500, 420, 760], [520, 700, 340]]) { const n = Math.ceil(zr / SP);
       for (let i = -n; i <= n; i += 4) for (let j = -n; j <= n; j += 2) { const u = i * SP + 4, v = j * SP * 1.35; if (u * u + v * v > zr * zr) continue;
@@ -339,6 +347,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
         const y = H(x, z); cyl(city, 'gris', x, y + 3.5, z, 0.14, 7, 8); box(city, 'lampe', x, y + 7.1, z, 0.9, 0.25, 0.5, -TH); lampPts.push([x, y + 7, z, 1]); light(x, z, 16, 0.55);
         if (rnd() < 0.35) { const L = 20 + rnd() * 40, dir = rnd() < 0.5 ? [ct, stt] : [-stt, ct]; people.push({ a: [x + 3, z + 3], b: [x + 3 + dir[0] * L, z + 3 + dir[1] * L], suit: true }); } } } }
   // conduites entre la centrale et la ville (sur supports bas)
+  section(1011);
   { const pts = [[-1180, -760], [-900, -560], [-700, -330], [-520, -60]];
     for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 12), a = Math.atan2(bx - ax, bz - az);
       for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n, y = H(x, z); box(city, 'gris', x, y + 1.2, z, 3.2, 0.4, 0.6, a); box(city, 'gris', x, y + 0.6, z, 0.4, 1.2, 0.4, a); }
@@ -349,6 +358,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   plan.disturb.push({ x: -500, z: 420, rx: 820, rz: 700 });
   root.add(city.build('ville', tiles));
   // ---------------------------------------------------------------- signalétique (atlas de textes)
+  section(1012);
   { const pos = [], nor = [], uv = [], idx = [];
     const sign = (row, x, y, z, w, ry) => { const h = w / 8 * 1.0, c = Math.cos(ry), s = Math.sin(ry), base = pos.length / 3, v0 = 1 - (row + 1) / 8, v1 = 1 - row / 8;
       for (const [u, v, tu, tv] of [[-0.5, 0, 0, v0], [0.5, 0, 1, v0], [0.5, 1, 1, v1], [-0.5, 1, 0, v1]]) { pos.push(x + c * u * w, y + v * h, z - s * u * w); nor.push(s, 0, c); uv.push(tu, tv); }
@@ -366,6 +376,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
     own.geo.add(g); const m = new THREE.Mesh(g, M.signes); m.name = 'signalétique'; m.material.side = THREE.DoubleSide; root.add(m); }
   // ---------------------------------------------------------------- silhouettes en combinaison
+  section(1013);
   { const D = ANCH.deck;
     for (let k = 0; k < 18; k++) { const a = rnd() * 6.283, d = 60 + rnd() * 80, b2 = a + (rnd() - 0.5) * 2; people.push({ a: [Math.cos(a) * d, Math.sin(a) * d], b: [Math.cos(a) * d + Math.cos(b2) * 25, Math.sin(a) * d + Math.sin(b2) * 25], y: D + 1, suit: true }); }
     for (let k = 0; k < 14; k++) { const x = PAX_BAY.x + (rnd() - 0.5) * 50, z = PAX_BAY.z + (rnd() - 0.5) * 40; people.push({ a: [x, z], b: [x + (rnd() - 0.5) * 30, z + (rnd() - 0.5) * 30], y: D + 0.8, suit: true }); }
@@ -397,6 +408,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   }
 
   // ================================================================ centrale à fusion (hélium-3) et radiateurs
+  section(1014);
   {
     const b = new Batch(THREE, M, own), P = SITE.power, y = footY(P.x, P.z, 50);
     cyl(b, 'blanc', P.x, y + 18, P.z, 46, 36, 24); b.add('blanc', G.sph, P.x, y + 36, P.z, 0, 0, 0, 46, 16, 46);
@@ -419,6 +431,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   }
 
   // ================================================================ mine : engins dans la fosse
+  section(1015);
   {
     const b = new Batch(THREE, M, own), P = SITE.pit;
     const benchPos = (k, a) => { const d = P.R - (k + 0.3) * P.bench / P.k; return [P.x + Math.cos(a) * d, P.z + Math.sin(a) * d, d]; };
@@ -435,10 +448,12 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     for (let k = 0; k < 40; k++) { const a = rnd() * 6.283, d = SITE.crater.R * (0.3 + rnd() * 0.8); const pts = []; let x = SITE.crater.x + Math.cos(a) * d, z = SITE.crater.z + Math.sin(a) * d, h = rnd() * 6.283;
       for (let s = 0; s < 8; s++) { pts.push([x, z]); h += (rnd() - 0.5) * 0.6; x += Math.cos(h) * 60; z += Math.sin(h) * 60; } plan.tracks.push({ pts, w: 5, a: 0.35 }); }
   }
+  section(1016);
   for (let k = 0; k < 50; k++) { const a = rnd() * 6.283, d = 300 + rnd() * 2500; const pts = []; let x = Math.cos(a) * d - 300, z = Math.sin(a) * d, h = rnd() * 6.283;
     for (let s = 0; s < 10; s++) { pts.push([x, z]); h += (rnd() - 0.5) * 0.5; x += Math.cos(h) * 50; z += Math.sin(h) * 50; } plan.tracks.push({ pts, w: 3, a: 0.22 }); }
 
   // ================================================================ astroport
+  section(1017);
   const portPads = [];
   {
     const b = new Batch(THREE, M, own), P = SITE.port;
@@ -464,6 +479,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     light(P.x, P.z - 300, 380, 0.35); plan.disturb.push({ x: P.x, z: P.z, rx: 720, rz: 520 });
   }
   // navettes (posées + une qui se pose et repart)
+  section(1018);
   const shuttleModel = (() => {
     const b = new Batch(THREE, M, own);
     cyl(b, 'blanc', 0, 13, 0, 6, 14, 24); b.add('blanc', G.cone, 0, 24, 0, 0, 0, 0, 6, 8, 6); cyl(b, 'vitre', 0, 18.5, 0, 6.05, 1.4, 24);
@@ -492,6 +508,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   });
 
   // ================================================================ éclairage des routes
+  section(1019);
   {
     const pts = [];
     ROADS.forEach((r, ri) => { if (ri === 6) return; const L = polyLength(r.pts); for (let s = 20, k = 0; s < L; s += 46, k++) {
@@ -504,6 +521,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   }
 
   // ================================================================ véhicules (instanciés, animés)
+  section(1020);
   const vehicles = [];
   const vModel = (kind) => {
     const b = new Batch(THREE, M, own);
@@ -545,6 +563,11 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     for (const k in fleets) for (const im of fleets[k]) im.instanceMatrix.needsUpdate = true;
   });
 
+  // ---------------------------------------------------------------- pièces du kit Blender : versions proches et lointaines, groupe par groupe
+  if (kitPoses.length) {
+    const k = kit.instancier(kitPoses, M, own); root.add(k.group);
+    anim.push((t, simT, night, dt, cam) => { if (cam) k.maj(cam); });
+  }
   // ---------------------------------------------------------------- hublots (petits, épais, éclairés de l'intérieur)
   { const pg = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12); pg.rotateX(Math.PI / 2); own.geo.add(pg);
     const fr = new THREE.TorusGeometry(0.5, 0.1, 6, 14); own.geo.add(fr);

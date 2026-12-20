@@ -51,7 +51,9 @@ import { buildSiteMaps, buildTerrain, buildRocks } from './terrain.js';
 import { loadTextures, makeMaterials } from './materiaux.js';
 import { buildColony } from './colonie.js';
 import { chargerKitColonie } from './kit-colonie.js';
-const KIT_COLONIE = ['habitats.glb'];   // modèles Blender de la colonie (modeles/colonie/), chargés ensemble
+// modèles Blender de la colonie (modeles/colonie/, un par lot, docs/colonie-realiste.md), chargés ensemble ; un lot pas
+// encore modélisé n'a pas de fichier : il est sauté et sa section garde ses formes simples
+const KIT_COLONIE = ['habitats.glb', 'domes.glb', 'voutes.glb', 'urbain.glb', 'industrie.glb', 'astroport.glb', 'engins.glb'];
 import { buildAnchor, ANCH, PAX_R, BAYS, PAX_BAY } from './ancrage.js';
 import { createControls } from './controles.js';
 

@@ -2,7 +2,8 @@
 //  Ashar IV : kit Blender de la colonie (blender/colonie_*.py → modeles/colonie/*.glb ; outils : colonie_commun.py)
 //
 //  const kit = await chargerKitColonie({ THREE, renderer, ANISO, atmo, fichiers: ['habitats.glb', …] })
-//                              → null si un modèle ou le kit de la ville manque (la colonie garde ses formes simples)
+//                              → null si aucun modèle ne se charge ou si le kit de la ville manque (formes simples partout) ;
+//                              un fichier absent est sauté sans bruit : les lots pas encore faits gardent leurs formes simples
 //  kit.pieces                → Map nom de pièce → [{ geometrie, materiau (nom) }] ; « <nom>__loin » : version lointaine
 //                              (sans biseaux ni petits détails), présente pour chaque pièce des scripts Blender
 //  kit.a(nom)                → la pièce existe-t-elle ?
@@ -26,6 +27,7 @@ export const POUSSIERE = 0xb27a55;   // régolithe d'Ashar IV (couleur du sol é
 // peinture des coques (colonie_commun.peinture, procédurale) : claire et teintée par module, foncée pour les cadres ;
 // les éclats laissent voir l'acier gris (pas de rouille dans une atmosphère sèche de CO₂)
 const PEINTURE = '../../colonie/materiaux/peinture';
+// matériaux propres à la colonie, au format de materiaux.json (ville/kit.js) : une ligne par matériau, préfixe du lot
 const EXTRA = {
   hab_peinture: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 1.0, usure: '#77756f' },
   hab_sombre: { carte: PEINTURE, echelle: 3.0, rugo: 0.95, metal: 0.45, teinte: 0.12, couleur: '#45484c', usure: '#8a8880' },
@@ -35,8 +37,12 @@ export async function chargerKitColonie({ THREE, renderer, ANISO = 8, atmo, fich
   try {
     const draco = new DRACOLoader().setDecoderPath(DRACO);
     const loader = new GLTFLoader().setDRACOLoader(draco);
-    const gltfs = await Promise.all(fichiers.map(f => loader.loadAsync(new URL(f, BASE).href)));
+    // un lot dont le modèle n'existe pas encore est sauté (sa section garde ses formes simples)
+    const res = await Promise.allSettled(fichiers.map(f => loader.loadAsync(new URL(f, BASE).href)));
     draco.dispose();
+    const gltfs = res.filter(r => r.status === 'fulfilled').map(r => r.value);
+    res.forEach((r, i) => { if (r.status === 'rejected' && !/404|Not Found/i.test(String(r.reason))) console.warn('colonie : modèle illisible', fichiers[i], r.reason); });
+    if (!gltfs.length) return null;
     const pieces = new Map(), noms = new Set();
     for (const gltf of gltfs) {
       gltf.scene.updateMatrixWorld(true);
