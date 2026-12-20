@@ -97,6 +97,18 @@ export function forestD(s,y){
 // défait en jardins et en arbres avant les champs et la forêt au lieu de s'arrêter net (terrain, parcelles, arbres)
 export function cityPark(s,y){const d=Math.min(s,2*SEC-s),e=d<420?1-Math.max(0,d)/420:0,k=0.5*e*e*(3-2*e);
   return sm(0.42-k,0.52-k,fbm(s,y+40,N(70),30,2));}
+// distance (m) du point au bout le plus proche de la ville, comptée vers l'intérieur (négative hors de la ville, côté
+// champs comme côté forêt, de l'autre côté de s = 0)
+export const cityEndD=s=>{s=wrapS(s);return s>C/2?s-C:Math.min(s,2*SEC-s);};
+// part de lisière : 1 aux deux bouts de la ville, 0 au-delà de 420 m vers l'intérieur
+export const lisiere=s=>1-sm(0,420,cityEndD(s));
+// sol des parcs (terrain, herbe, arbres ; le plan des bâtiments garde cityPark) : les parcs de cityPark, plus une ceinture
+// de jardins qui couvre tout le sol sur les 40 derniers mètres et au-delà (les bâtiments s'arrêtent à 55 m du bout), et
+// s'efface à 95 m : plus de pavage nu entre les derniers bâtiments et les champs ou la forêt
+export function parcSol(s,y){return Math.max(cityPark(s,y),1-sm(40,95,cityEndD(s)));}
+// allées des parcs : deux familles de lignes de niveau d'un bruit lent, d'environ 2,5 m de large, qui serpentent
+export function allee(s,y){const a=Math.abs(fbm(s,y+260,N(120),40,2)),b=Math.abs(fbm(s,y+610,N(90),55,2)-0.18);
+  return Math.max(1-sm(0.022,0.04,a),1-sm(0.02,0.036,b));}
 
 // full sample: height, slope, splat weights (8 layers), grass density, crop type/cover, tint
 // layers: 0 grass 1 forest floor 2 rock 3 sand/dirt 4 soil 5 paving 6 riverbed 7 meadow
@@ -116,10 +128,11 @@ export function sample(s,y,o){
     else if(f.type===5||f.type===9){gw=f.type===9?0.4:1;mw=f.type===9?0.6:0;}
     else {mw=1;crop=4;cover=z.a*0.6;}
     w[0]+=z.a*gw;w[4]+=z.a*sw;w[7]+=z.a*mw;w[3]+=z.a*pw;grass+=z.a*(gw+mw*0.95+sw*0.05);}
-  if(z.c>0){const park=cityPark(s,y);w[5]+=z.c*(1-park);w[0]+=z.c*park;grass+=z.c*park*0.85;}
+  // ville : pavage (réparti en dalles, pavés et trottoirs par city.js cityGround) et parcs, dont les allées en dalles claires
+  if(z.c>0){const park=parcSol(s,y),al=park>0.02?allee(s,y)*park:0;w[5]+=z.c*(1-park);w[0]+=z.c*(park-al);w[8]+=z.c*al;grass+=z.c*(park-al)*0.85;}
   // rock on steep ground
   const rk=Math.min(1,sm(0.55,1.15,slope)*(1-z.c)+(ay>FLOOR_W-8?sm(0.7,1.2,slope):0));
-  if(rk>0){for(let i=0;i<8;i++)w[i]*=1-rk;w[2]+=rk;grass*=1-rk;cover*=1-rk;}
+  if(rk>0){for(let i=0;i<10;i++)w[i]*=1-rk;w[2]+=rk;grass*=1-rk;cover*=1-rk;}
   // river banks (natural river): bare earth on the cut banks, gravel on the bars, stone riprap along the fields
   if(z.c<0.6&&dr<hw+2){const nat=1-z.c;
     const face=nat*bk.cut*sm(hw*0.78,hw*0.9,dr)*(1-sm(hw+0.6,hw+1.6,dr));
@@ -128,16 +141,16 @@ export function sample(s,y,o){
     if(bar>0){const g=0.5+0.5*fbm(s,y+71,N(1800),3,2);for(let i=0;i<10;i++)w[i]*=1-bar;w[6]+=bar*(0.45+0.4*g);w[3]+=bar*(0.55-0.4*g);grass*=1-bar;cover*=1-bar;}}
   // shores and river bed
   if(h<WATER+1.1){
-    if(z.c>0.5&&dr<hw+0.5){const q=z.c;for(let i=0;i<8;i++)w[i]*=1-q;w[5]+=q*sm(-0.6,-0.1,h);w[6]+=q*(1-sm(-0.6,-0.1,h));}
+    if(z.c>0.5&&dr<hw+0.5){const q=z.c;for(let i=0;i<10;i++)w[i]*=1-q;w[5]+=q*sm(-0.6,-0.1,h);w[6]+=q*(1-sm(-0.6,-0.1,h));}
     else{const sand=1-sm(WATER+0.15,WATER+1.1,h),bed=1-sm(WATER-0.9,WATER-0.15,h);
-      for(let i=0;i<8;i++)w[i]*=1-sand;w[3]+=sand*(1-bed);w[6]+=sand*bed;}
+      for(let i=0;i<10;i++)w[i]*=1-sand;w[3]+=sand*(1-bed);w[6]+=sand*bed;}
     grass*=sm(WATER+0.3,WATER+1.0,h);cover*=sm(WATER+0.5,WATER+1.2,h);
   }
   // lake beach
   if(z.n>0.3){const bw=beachW(s,y)*z.n;if(bw>0){const wet=1-sm(WATER+0.05,WATER+0.5,h);for(let i=0;i<10;i++)w[i]*=1-bw;w[3]+=bw*(1-wet*0.5);w[6]+=bw*wet*0.5;grass*=1-bw;cover*=1-bw;}}
   // tower plazas
-  const pl=1-sm(12.5,14.5,dt);if(pl>0){for(let i=0;i<8;i++)w[i]*=1-pl;w[5]+=pl;grass*=1-pl;cover*=1-pl;}
-  let t=0;for(let i=0;i<8;i++)t+=w[i];if(t>0)for(let i=0;i<8;i++)w[i]/=t;else w[0]=1;
+  const pl=1-sm(12.5,14.5,dt);if(pl>0){for(let i=0;i<10;i++)w[i]*=1-pl;w[5]+=pl;grass*=1-pl;cover*=1-pl;}
+  let t=0;for(let i=0;i<10;i++)t+=w[i];if(t>0)for(let i=0;i<10;i++)w[i]/=t;else w[0]=1;
   o.h=h;o.slope=slope;o.grass=Math.max(0,Math.min(1,grass));o.crop=crop;o.cover=Math.max(0,Math.min(1,cover));o.z=z;o.dr=dr;o.dt=dt;
   // reeds in the shallows of natural banks
   if(z.c<0.5&&h>WATER-0.42&&h<WATER+0.5&&dt>16){const e=z.n>0.2?lakeE(s,y):9;
