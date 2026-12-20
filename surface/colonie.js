@@ -257,15 +257,20 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   modules(150, 420, lowEnd ? 10 : 16); modules(700, 820, lowEnd ? 10 : 14); modules(-1300, 300, lowEnd ? 8 : 12);
   // antennes et mât de communication ; pièces Blender du lot Urbain (blender/colonie_urbain.py → modeles/colonie/urbain.glb)
   // si le kit les a, formes simples sinon. Aides de pose communes aux sections 1008 à 1011 : matrice (repère de la page :
-  // (x, y, z) Blender → (x, z, −y)), groupe = maille de 150 m (bascule proche/lointain et mise hors champ par maille)
+  // (x, y, z) Blender → (x, z, −y)), groupe = maille de 300 m (bascule proche/lointain et mise hors champ par maille) ; au loin, une pièce n'a
+  // plus qu'un matériau, la peinture teintée par instance : talus, coques et cours reçoivent donc leur teinte de régolithe
   section(1008);
-  const UY = V3(0, 1, 0), UC = 150;
+  const UY = V3(0, 1, 0), UC = 300;
   const uMat = (x, y, z, ry, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UY, ry), V3(sx, sy, sz));
-  const uPose = (piece, m, teinte = null) => { const p = V3(0, 0, 0).setFromMatrixPosition(m);
-    kitPoses.push({ groupe: 'urb:' + Math.floor(p.x / UC) + ',' + Math.floor(p.z / UC), piece, matrice: m, teinte }); };
+  // petites pièces (version proche légère) : mailles de 420 m (rayon ≤ 300 m), moins de maillages instanciés pour la même ville
+  const UC_PIECE = { urb_event: 420, urb_radiateur: 420, urb_puits: 420, urb_couloir: 420, urb_rack_portique: 420, urb_rack_tubes: 420,
+    urb_reverbere: 420, urb_conduite_support: 420, urb_conduite_tubes: 420, urb_parabole: 420 };
+  const uPose = (piece, m, teinte = null) => { const p = V3(0, 0, 0).setFromMatrixPosition(m), L = UC_PIECE[piece] || UC;
+    kitPoses.push({ groupe: 'urb' + L + ':' + Math.floor(p.x / L) + ',' + Math.floor(p.z / L), piece, matrice: m, teinte }); };
   const uLoc = (m, bx, by, bz) => V3(bx, bz, -by).applyMatrix4(m);           // point du repère Blender de la pièce → monde
   const uHalo = (m, bx, by, bz, s) => { const p = uLoc(m, bx, by, bz); lampPts.push([p.x, p.y, p.z, s]); };
   const uCouleur = (c) => new THREE.Color(c);
+  const uTard = [];   // obstacles des pièces du kit absentes des formes simples : ajoutés après le tissu urbain (même trame)
   const dish = new THREE.SphereGeometry(1, 20, 6, 0, 6.283, 0, 0.75); own.geo.add(dish);
   const KA = kit?.a('urb_mat');
   for (const [x, z, s] of [[-1050, -450, 9], [-1000, -520, 6], [-1110, -520, 6], [-2350, 1450, 7], [-250, -330, 14]]) {
@@ -276,7 +281,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     circle(x, z, s * 0.7);
   }
   { const x = -260, z = -180, y = H(x, z), Hm = 120;
-    if (KA) { const m = uMat(x, footY(x, z, 6), z, 0); uPose('urb_mat', m, null); uHalo(m, 9.0, -4.9, 2.6, 0.4); circle(x + 9, z + 3, 3); }
+    if (KA) { const m = uMat(x, footY(x, z, 6), z, 0); uPose('urb_mat', m, null); uHalo(m, 9.0, -4.9, 2.6, 0.4); uTard.push({ ax: x + 9, az: z + 3, bx: x + 9, bz: z + 3, r: 3 }); }
     else { for (let i = 0; i < 3; i++) { const a = i * 2.094; strut(city, 'gris', V3(x + Math.cos(a) * 6, y, z + Math.sin(a) * 6), V3(x + Math.cos(a) * 1.2, y + Hm, z + Math.sin(a) * 1.2), 0.45); }
       for (let k = 1; k <= 4; k++) city.add('rouge', G.lamp, x, y + Hm * k / 4 + 1, z, 0, 0, 0, 0.9, 0.9, 0.9); }
     circle(x, z, 8); }
@@ -306,25 +311,25 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
     const N = lowEnd ? 360 : 820; let placed = 0;
     // kit Blender : variantes et teintes tirées à part (hu), sans toucher à la suite de rnd()
-    const KU = kit?.a('urb_talus_A'), hu = mulberry32(19091);
+    const KU = kit?.a('urb_talus'), hu = mulberry32(19091);
     const T_TOLE = [0xd9d4c8, 0xcfccc4, 0xc2c4c4, 0xc9b48a, 0xa9b2b8, 0xd8d0be], T_SAS = [0xe2ddd2, 0xd8d2c6, 0xcdc8bc, 0xc0642a];
     const teinte = (l) => uCouleur(l[Math.floor(hu() * l.length)]);
+    const T_REGO = uCouleur(0xc4855e), T_FRIT = [0xd49870, 0xcc9068, 0xc28a64], T_BETON = uCouleur(0xb4aa9a);
     // sas d'entrée (habitats enterrés, coques) : hublots et lampe de porte en halos
     const sasKit = (ex, ez, ry) => { const m = uMat(ex, H(ex, ez), ez, ry); uPose('urb_sas', m, hu() < 0.12 ? uCouleur(T_SAS[3]) : teinte(T_SAS.slice(0, 3)));
       uHalo(m, 2.62, -1.9, 2.2, 0.25); uHalo(m, -2.62, -1.9, 2.2, 0.25); uHalo(m, 0, -3.3, 2.8, 0.35); };
     // habitat enterré : talus (mis à l'échelle de la parcelle), sas, équipements du plateau. Mêmes tirages que mound()
     const talusKit = (x, z, w, dd, h, ry) => {
-      const y = footY(x, z, Math.max(w, dd) / 2) - 0.6, B = dd / w > 1.05, W0 = B ? 24 : 26, D0 = B ? 32 : 22;
-      uPose(B ? 'urb_talus_B' : 'urb_talus_A', uMat(x, y, z, ry, w / W0, h / 6.5, dd / D0), null);
+      const y = footY(x, z, Math.max(w, dd) / 2) - 0.6;
+      uPose('urb_talus', uMat(x, y, z, ry, w / 26, h / 6.5, dd / 26), T_REGO);
       sasKit(x + Math.sin(ry) * (dd / 2 - 1), z + Math.cos(ry) * (dd / 2 - 1), ry);
       const c = Math.cos(ry), s = Math.sin(ry), top = y + h;
       for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) { const o = (rnd() - 0.5) * w * 0.42; uPose('urb_event', uMat(x + c * o, top, z - s * o, ry + hu() * 6.283), uCouleur(0x9c9890)); }
       if (rnd() < 0.4) uPose('urb_radiateur', uMat(x - c * w * 0.13, top, z + s * w * 0.13, ry), uCouleur(0xd0ccc2));
-      if (rnd() < 0.5) uPose('urb_puits', uMat(x + c * w * 0.15, top, z - s * w * 0.15, ry), null);
+      if (rnd() < 0.5) uPose('urb_puits', uMat(x + c * w * 0.15, top, z - s * w * 0.15, ry), T_BETON);
     };
     // ateliers et hangars : variante d'après la longueur tirée ; portes (Blender : x, hauteur) pour les halos
     const HANGARS = { urb_atelier_A: [20, 12, [[-3, 5.5]]], urb_atelier_B: [30, 16, [[-5.5, 5.5], [5.5, 5.5]]], urb_hangar_C: [38, 20, [[-12, 7.5], [0, 7.5], [12, 7.5]]], urb_hangar_D: [16, 14, [[0, 5.5]]] };
-    const tard = [];   // obstacles des pièces du kit qui n'existaient pas en formes simples : ajoutés après la boucle (même trame)
     for (const [cx, cz, zi] of cells) {
       if (placed >= N) break;
       const x = cx + (rnd() - 0.5) * 4, z = cz + (rnd() - 0.5) * 4;
@@ -337,13 +342,13 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
         blkObst(w, dd); if (rnd() < 0.6) light(x, z, 26, 0.4);
         // couloir couvert vers la parcelle voisine
         if (rnd() < 0.35) { const L = 16, cx2 = x + Math.cos(ry) * (w / 2 + L / 2), cz2 = z - Math.sin(ry) * (w / 2 + L / 2), g = H(cx2, cz2);
-          if (KU) { uPose('urb_couloir', uMat(cx2, footY(cx2, cz2, 3), cz2, ry), null); tard.push({ ax: cx2 - Math.cos(ry) * L / 2, az: cz2 + Math.sin(ry) * L / 2, bx: cx2 + Math.cos(ry) * L / 2, bz: cz2 - Math.sin(ry) * L / 2, r: 3 }); }
+          if (KU) { uPose('urb_couloir', uMat(cx2, footY(cx2, cz2, 3), cz2, ry), T_REGO); uTard.push({ ax: cx2 - Math.cos(ry) * L / 2, az: cz2 + Math.sin(ry) * L / 2, bx: cx2 + Math.cos(ry) * L / 2, bz: cz2 - Math.sin(ry) * L / 2, r: 3 }); }
           else { const v = new THREE.CylinderGeometry(2.4, 2.4, L, 12, 1, false, 0, Math.PI); v.rotateZ(Math.PI / 2); city.add('regolithe', v, cx2, g, cz2, ry); v.dispose(); } }
       } else if (k < 0.50) { // coque de régolithe fritté imprimée sur place
         const r = 7 + rnd() * 5; if (!okSpot(x, z, r + 3)) continue; const y = footY(x, z, r) - 0.3;
         if (KU) {
-          const sy = 0.82 + rnd() * 0.3, B = r > 9.5, R0 = B ? 11 : 8.5, f = r / R0, m = uMat(x, y, z, ry, f, sy * f, f);
-          uPose(B ? 'urb_coque_B' : 'urb_coque_A', m, teinte([0xffffff, 0xf2ebe4, 0xe6ded8]));
+          const sy = 0.82 + rnd() * 0.3, R0 = 9.5, f = r / R0, m = uMat(x, y, z, ry, f, sy * f, f);
+          uPose('urb_coque', m, teinte(T_FRIT));
           for (let j = 0; j < 3; j++) { const al = 1.2 + j * 1.3, zz = R0 * 0.3, rr = Math.sqrt(R0 * R0 - zz * zz) + 0.25; uHalo(m, Math.sin(al) * rr, -Math.cos(al) * rr, zz, 0.25); }
           sasKit(x + Math.sin(ry) * (r + 0.5), z + Math.cos(ry) * (r + 0.5), ry);
         } else {
@@ -356,7 +361,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
         circle(x, z, r + 1);
       } else if (k < 0.58) { // cour encaissée : jardin sous verrière au fond d'une enceinte de talus
         const s = 22 + rnd() * 8; if (!okSpot(x, z, s / 2 + 2)) continue; const y = footY(x, z, s / 2);
-        if (KU) { const m = uMat(x, y, z, ry, s / 26, 1, s / 26); uPose('urb_cour', m, null); uHalo(m, -3.0, -8.2, 3.5, 0.3); uHalo(m, 3.0, 8.2, 3.5, 0.3); }
+        if (KU) { const m = uMat(x, y, z, ry, s / 26, 1, s / 26); uPose('urb_cour', m, T_BETON); uHalo(m, -3.0, -8.2, 3.5, 0.3); uHalo(m, 3.0, 8.2, 3.5, 0.3); }
         else { for (let e = 0; e < 4; e++) { const a = ry + e * Math.PI / 2, mx = x + Math.sin(a) * (s / 2 - 2), mz = z + Math.cos(a) * (s / 2 - 2);
             city.add('regolithe', frustum, mx, y + 2.6, mz, a, 0, 0, s / 1.414, 5.6, 5 / 1.414); }
           box(city, 'cultures', x, y + 0.4, z, s - 9, 0.8, s - 9, ry); box(city, 'dalles', x, y + 0.2, z, s - 8, 0.4, s - 8, ry);
@@ -402,7 +407,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
       }
       placed++;
     }
-    plan.obst.push(...tard);
+    plan.obst.push(...uTard);
   }
   // réverbères des rues de la trame, piétons sur les trottoirs
   section(1010);

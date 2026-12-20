@@ -14,13 +14,13 @@
 #  Export glTF Y-up : (x, y, z) Blender → (x, z, −y).
 #
 #  Pièces (posées par surface/colonie.js, sections 1008 à 1011) — dimensions de référence, échelle à la pose :
-#    urb_talus_A, _B   talus de régolithe sur un habitat enterré, 26 × 22 et 24 × 32 m, 6,5 m de haut (échelle libre ;
+#    urb_talus         talus de régolithe sur un habitat enterré, 26 × 26 m, 6,5 m de haut (échelle libre en plan et en hauteur ;
 #                      origine : pied du talus, à 0,6 m sous le terrain)
 #    urb_sas           module d'entrée des habitats enterrés et des coques : 5 × 6 × 3,6 m, porte en −Y (non mis à
 #                      l'échelle ; origine au sol, au centre)
 #    urb_event, urb_radiateur, urb_puits   équipements du dessus des talus (origine : le plateau du talus)
 #    urb_couloir       couloir couvert de 16 m (axe X) vers la parcelle voisine
-#    urb_coque_A, _B   coques de régolithe fritté, rayon 8,5 et 11 m (échelle à la pose ; origine 0,3 m sous le terrain)
+#    urb_coque         coque de régolithe fritté, rayon 9,5 m (échelle à la pose ; origine 0,3 m sous le terrain)
 #    urb_cour          cour encaissée sous verrière, 26 m (échelle en plan)
 #    urb_plateforme    plateforme technique 18 × 12 m : radiateurs, armoire, mât à feu rouge
 #    urb_atelier_A, _B, urb_hangar_C, _D   ateliers et hangars : 20 × 12, 30 × 16, 38 × 20 m, et hangar en arc 16 × 20 m
@@ -52,18 +52,24 @@ C.VC.APERCU.update({'regolithe': 0xa87452, 'fritte': 0x8a5a40, 'orange': 0xb4561
 TEINTES = {REGO: 0xa87452, FRIT: 0x8e5c42, ORANGE: 0xb4561c, BETON: 0x9a948a, DALLE: 0xa8a298, TOLE: 0xb8b2a6, NERV: 0xb0aaa0,
            RIDEAU: 0x8a8a84, VERRE: 0x9fb0b8, CULT: 0x3f6a2a, VEG: 0x4c6b2e, PUITS: 0x9fb4c0}
 
-# version lointaine : les petits matériaux se fondent dans les grands (moins de maillages instanciés par quartier)
-LOIN_MAT = {GRILLE: SOMBRE, GARDE: SOMBRE, CAOUT: SOMBRE, ROUILLE: SOMBRE, BANDES: SOMBRE, PLAST: PEINT, NERV: TOLE,
-            DALLE: BETON, VEG: CULT}
+# chaque matériau d'une pièce est un maillage instancié de plus par maille : les petits se fondent dans les grands
+# (près : caoutchouc, caillebotis, garde-corps, rouille, plastique ; loin : il ne reste que 2 à 4 matériaux, la
+# peinture prenant la teinte de l'instance)
+PROCHE_MAT = {CAOUT: SOMBRE, GRILLE: SOMBRE, GARDE: SOMBRE, ROUILLE: SOMBRE, PLAST: PEINT, NERV: TOLE, DALLE: BETON}
+# au loin, un seul matériau par pièce : la peinture, teintée par instance (la page donne aux talus, coques et cours
+# leur teinte de régolithe ou de béton) ; seules quelques pièces gardent un second matériau (paramètre garde)
+LOIN_MAT = {m: PEINT for m in (SOMBRE, GRILLE, GARDE, CAOUT, ROUILLE, BANDES, PLAST, NERV, TOLE, BETON, DALLE, RIDEAU, ORANGE,
+                               REGO, FRIT, LAMPE, HUBLOT, VERRE, CULT, VEG, PUITS, ROUGE)}
 DENS0 = C.densifier
 
 class P(Piece):
     """Pièce du lot : seuil des détails lointains et densité de cuisson propres, matériaux simplifiés au loin, nappes
     paramétriques (talus, coques, arcs) en plus des primitives communes."""
-    def __init__(s, nom, seuil=1.0, dens=3.0):
-        super().__init__(nom); s.seuil = seuil; s.dens = dens
+    def __init__(s, nom, seuil=1.0, dens=3.0, garde=()):
+        super().__init__(nom); s.seuil = seuil; s.dens = dens; s.garde = set(garde); s.fondre = {}
     def bm(s, m, bev, lisse=True):
-        if s.loin: m = LOIN_MAT.get(m, m)
+        m = s.fondre.get(m, m)
+        if m not in s.garde: m = (LOIN_MAT if s.loin else PROCHE_MAT).get(m, m)
         return super().bm(m, bev, lisse)
     # allègement : pas de biseau sur les petits éléments, segments mesurés (près : peu de facettes sur les petits
     # cylindres ; loin : le tiers)
@@ -120,7 +126,18 @@ class P(Piece):
     def finir(s):
         ancien = C.SEUIL_LOIN, C.densifier
         C.SEUIL_LOIN = s.seuil; C.densifier = functools.partial(DENS0, aire=0.5 * s.dens * s.dens, L=s.dens)
-        try: o = super().finir()
+        try:
+            o = super().finir()
+            # un matériau qui couvre moins de 2 m² de la version proche se fond dans le sombre : un maillage instancié
+            # de moins par maille ; lampes et feux gardés pour la nuit, hublots s'ils ne sont pas que celui d'une porte
+            from collections import Counter
+            n = Counter()
+            for p in o.data.polygons: n[o.material_slots[p.material_index].name] += p.area
+            petits = {m for m, k in n.items() if k < (0.2 if m == HUBLOT else 2.0) and m not in (LAMPE, ROUGE, SOMBRE) and m not in s.garde}
+            if petits:
+                s.fondre.update({m: SOMBRE for m in petits})
+                for x in C.PIECES.pop(s.nom): bpy.data.objects.remove(x)
+                o = super().finir()
         finally: C.SEUIL_LOIN, C.densifier = ancien
         proche, loin = C.PIECES[s.nom]
         for x in (proche, loin): orienter_dessus(x)
@@ -133,17 +150,22 @@ class P(Piece):
         return o
 
 def orienter_dessus(o):
-    """recalc_face_normals peut retourner une nappe ouverte (talus, cour) : on la remet face au ciel."""
+    """recalc_face_normals peut retourner une nappe ouverte (talus, cour, arcs, réflecteur) : chaque îlot ouvert (qui a un
+    bord libre) qui penche nettement vers le bas est retourné face au ciel ; les volumes fermés ne sont pas touchés."""
     me = o.data
-    bm = bmesh.new(); bm.from_mesh(me)
-    nappes = {}
-    for f in bm.faces:
-        nappes.setdefault(f.material_index, []).append(f)
-    change = False
-    for idx, fs in nappes.items():
-        if o.material_slots[idx].name not in (REGO,): continue
-        if sum(f.normal.z * f.calc_area() for f in fs) < 0:
-            bmesh.ops.reverse_faces(bm, faces=fs); change = True
+    bm = bmesh.new(); bm.from_mesh(me); bm.faces.ensure_lookup_table()
+    vu, change = set(), False
+    for f0 in bm.faces:
+        if f0.index in vu: continue
+        ilot, pile = [], [f0]; vu.add(f0.index)
+        while pile:
+            f = pile.pop(); ilot.append(f)
+            for e in f.edges:
+                for g in e.link_faces:
+                    if g.index not in vu: vu.add(g.index); pile.append(g)
+        ouvert = any(e.is_boundary for f in ilot for e in f.edges)
+        if ouvert and sum(f.normal.z * f.calc_area() for f in ilot) < -0.05 * sum(f.calc_area() for f in ilot):
+            bmesh.ops.reverse_faces(bm, faces=ilot); change = True
     if change:
         bm.to_mesh(me); me.update()
     bm.free()
@@ -197,10 +219,11 @@ def normales(hau, k):
     return np.stack([nx / l * 0.5 + 0.5, ny / l * 0.5 + 0.5, nz / l * 0.5 + 0.5, np.ones_like(hau)], 2).astype(np.float32)
 
 # ---------------------------------------------------------------- détails communs
-def hublot(Pc, c, n, r=0.2):
+def hublot(Pc, c, n, r=0.2, boulons=True):
     n = V3(n).normalized(); c = V3(c)
-    Pc.anneau(c, n, r, r + 0.14, 0.1, SOMBRE)
-    Pc.cyl(c + n * 0.01, c + n * 0.035, r + 0.005, HUBLOT, 20, 0.0)
+    Pc.anneau(c, n, r, r + 0.14, 0.1, SOMBRE, 16 if boulons else 12)
+    Pc.cyl(c + n * 0.01, c + n * 0.035, r + 0.005, HUBLOT, 16 if boulons else 12, 0.0)
+    if not boulons: return
     t = (n.cross(UP) if abs(n.z) < 0.9 else V3((1, 0, 0))).normalized(); bt = n.cross(t)
     for k in range(6):
         a = k * math.pi / 3 + 0.3; q = c + n * 0.1 + (t * math.cos(a) + bt * math.sin(a)) * (r + 0.07)
@@ -221,6 +244,17 @@ def porte(Pc, c, n, t, haut=True, larg=1.0):
         Pc.boite(loc(0, 0.12, 2.82), (0.7, 0.24, 0.14), SOMBRE, 0.02, R)
         Pc.boite(loc(0, 0.2, 2.74), (0.56, 0.1, 0.03), LAMPE, 0.0, R)
     Pc.boite(loc(0, 0.07, 0.15), (1.34 * larg, 0.14, 0.1), BANDES, 0.0, R)
+
+def porte_legere(Pc, c, n, t):
+    """Porte étanche simplifiée (pièces très nombreuses) : dormant, vantail, volant, hublot, bande."""
+    c, n, t = V3(c), V3(n).normalized(), V3(t).normalized()
+    R = Matrix((t, n, UP)).transposed().to_4x4()
+    loc = lambda x, y, z: c + t * x + n * y + UP * z
+    Pc.boite(loc(0, 0.06, 1.45), (1.34, 0.12, 2.36), SOMBRE, 0.03, R)
+    Pc.boite(loc(0, 0.15, 1.42), (1.0, 0.1, 1.98), PEINT, 0.035, R)
+    Pc.anneau(loc(0.22, 0.2, 1.3), n, 0.12, 0.16, 0.04, SOMBRE, 10)
+    Pc.cyl(loc(0, 0.2, 1.95), loc(0, 0.215, 1.95), 0.12, HUBLOT, 10, 0.0)
+    Pc.boite(loc(0, 0.07, 0.15), (1.34, 0.14, 0.1), BANDES, 0.0, R)
 
 def lampe_murale(Pc, c, n, t, l=0.6):
     c, n, t = V3(c), V3(n).normalized(), V3(t).normalized()
@@ -253,7 +287,7 @@ def talus(nom, W, D):
         z += (0.03 + 0.35 * pente) * noise.noise(q) + 0.12 * pente * noise.noise(q * 3.1) + 0.05 * pente * noise.noise(q * 9)
         return z
     k = 1.16
-    Pc.champ(lisse_pas(-ex * k, ex * k, 0.8), lisse_pas(-ey * k, ey * k, 0.8), f, REGO,
+    Pc.champ(lisse_pas(-ex * k, ex * k, 1.0), lisse_pas(-ey * k, ey * k, 1.0), f, REGO,
              xs_loin=lisse_pas(-ex * k, ex * k, 3.2), ys_loin=lisse_pas(-ey * k, ey * k, 3.2))
     return Pc.finir()
 
@@ -269,7 +303,8 @@ def sas():
     # semelle de béton et jupe sous le sol
     Pc.boite((0, 0, -0.45), (W + 1.2, L + 0.6, 1.3), BETON, 0.04)
     # porte étanche, auvent, lampe, bandes, palier en caillebotis et deux marches
-    porte(Pc, (0, -3.04, 0.2), (0, -1, 0), (-1, 0, 0))
+    porte_legere(Pc, (0, -3.04, 0.2), (0, -1, 0), (-1, 0, 0))
+    Pc.boite((0, -3.2, 2.95), (0.56, 0.16, 0.12), LAMPE, 0.0)
     Pc.boite((0, -3.75, 3.35), (2.6, 1.5, 0.1), SOMBRE, 0.015)
     for s in (-1, 1): Pc.cyl((s * 1.15, -3.05, 3.0), (s * 1.15, -4.4, 3.32), 0.035, SOMBRE, 6, 0.0)
     Pc.boite((0, -3.75, 0.17), (2.4, 1.4, 0.06), GRILLE, 0.0)
@@ -278,8 +313,8 @@ def sas():
     for s in (-1, 1):                                                        # bornes de protection
         Pc.cyl((s * 1.7, -4.4, 0.0), (s * 1.7, -4.4, 1.0), 0.11, ORANGE, 10)
         Pc.cyl((s * 1.7, -4.4, 1.0), (s * 1.7, -4.4, 1.06), 0.11, SOMBRE, 10, 0.0)
-    hublot(Pc, (2.52, -1.9, 2.2), (1, 0, 0))
-    hublot(Pc, (-2.52, -1.9, 2.2), (-1, 0, 0))
+    hublot(Pc, (2.52, -1.9, 2.2), (1, 0, 0), boulons=False)
+    hublot(Pc, (-2.52, -1.9, 2.2), (-1, 0, 0), boulons=False)
     # coffret, conduite qui entre dans le talus, plaque d'identification
     Pc.boite((-1.9, -3.08, 1.5), (0.6, 0.16, 0.8), PLAST, 0.02)
     Pc.cyl((-2.2, -3.0, 2.0), (-2.2, -3.0, 3.6), 0.04, SOMBRE, 6, 0.0)
@@ -369,7 +404,7 @@ def couloir():
 # ---------------------------------------------------------------- coques de régolithe fritté
 def coque(nom, R):
     Pc = P(nom, seuil=1.0, dens=3.0)
-    nr = 28 if R < 10 else 36                                              # nervures d'impression verticales
+    nr = 24                                                                # nervures d'impression verticales
     def f(u, v):
         a = 2 * math.pi * u
         if v <= 0.04: z = -0.8 + (0.8) * (v / 0.04); rr = R + 0.15
@@ -379,7 +414,7 @@ def coque(nom, R):
             rr = (R + nerv) * math.cos(ph); z = R * math.sin(ph)
             if ph > 1.45: rr = max(rr, 0.75)                                 # oculus au sommet
         return (math.cos(a) * rr, math.sin(a) * rr, z)
-    Pc.nappe(f, nr * 3, 16, FRIT, nu_loin=16, nv_loin=5,
+    Pc.nappe(f, nr * 3, 12, FRIT, nu_loin=16, nv_loin=5,
              garde=lambda u, v: v < 0.985)
     # semelle annulaire de béton
     Pc.anneau((0, 0, -0.6), (0, 0, 1), R - 0.3, R + 0.7, 0.9, BETON, 48, 0.03)
@@ -393,7 +428,7 @@ def coque(nom, R):
         d = V3((math.sin(al), -math.cos(al), 0))
         z = R * 0.3; rr = math.sqrt(R * R - z * z)
         n = V3((d.x * rr, d.y * rr, z)).normalized()
-        hublot(Pc, V3((d.x * rr, d.y * rr, z)) + n * 0.05, n, 0.32)
+        hublot(Pc, V3((d.x * rr, d.y * rr, z)) + n * 0.05, n, 0.32, boulons=False)
     # conduite et coffret au pied, côté entrée
     Pc.boite((R * 0.55, -R * 0.83, 0.9), (0.8, 0.3, 1.2), PLAST, 0.02)
     o = Pc.finir()
@@ -420,7 +455,7 @@ def uv_coque(nom, R):
 
 # ---------------------------------------------------------------- cour encaissée
 def cour():
-    Pc = P('urb_cour', seuil=3.0, dens=3.0)
+    Pc = P('urb_cour', seuil=3.0, dens=3.0, garde=(REGO, VERRE))
     S = 26.0; e0, e1, e2 = 8.5, 10.2, 13.6                                 # nu intérieur, crête, pied
     def f(x, y):
         m = (abs(x) ** 8 + abs(y) ** 8) ** (1 / 8)
@@ -462,7 +497,7 @@ def cour():
 
 # ---------------------------------------------------------------- plateforme technique
 def plateforme():
-    Pc = P('urb_plateforme', seuil=0.6, dens=2.5)
+    Pc = P('urb_plateforme', seuil=0.6, dens=2.5, garde=(ROUGE,))
     Pc.boite((0, 0, -0.2), (18, 12, 2.0), BETON, 0.05)                     # dalle (dessus à 0,8)
     Pc.boite((0, 0, 0.82), (17.2, 11.2, 0.04), GRILLE, 0.0)
     for x in (-5, 0, 5):                                                   # panneaux radiateurs verticaux
@@ -525,7 +560,7 @@ def toit_regolithe(Pc, W, D, z0, ep=0.9):
     Pc.nappe(f, max(4, int(W / 1.2)), max(4, int(D / 1.2)), REGO, ferme_u=False, nu_loin=4, nv_loin=3)
 
 def atelier_A():
-    Pc = P('urb_atelier_A', seuil=0.8, dens=3.0)
+    Pc = P('urb_atelier_A', seuil=0.8, dens=3.0, garde=(REGO,))
     W, D, Hm = 20.0, 12.0, 7.0
     ossature(Pc, W, D, Hm, 5.0)
     toit_regolithe(Pc, W, D, Hm - 0.1)
@@ -549,7 +584,7 @@ def atelier_A():
     return Pc.finir()
 
 def atelier_B():
-    Pc = P('urb_atelier_B', seuil=0.8, dens=3.0)
+    Pc = P('urb_atelier_B', seuil=0.8, dens=4.5, garde=(REGO,))
     W, D, Hm = 30.0, 16.0, 9.0
     ossature(Pc, W, D, Hm, 6.0, NERV)
     # toiture à deux pans très faibles, couverte de régolithe
@@ -576,7 +611,7 @@ def atelier_B():
     return Pc.finir()
 
 def hangar_C():
-    Pc = P('urb_hangar_C', seuil=0.9, dens=3.5)
+    Pc = P('urb_hangar_C', seuil=0.9, dens=5.0, garde=(REGO,))
     W, D, Hm = 38.0, 20.0, 12.0
     ossature(Pc, W, D, Hm, 6.33, TOLE)
     toit_regolithe(Pc, W, D, Hm - 0.1, 1.2)
@@ -605,7 +640,7 @@ def hangar_C():
 
 def hangar_D():
     """Hangar en arc (tôle ondulée sur fermes cintrées), à demi couvert de régolithe, pignons en −Y et +Y."""
-    Pc = P('urb_hangar_D', seuil=0.8, dens=3.0)
+    Pc = P('urb_hangar_D', seuil=0.8, dens=3.0, garde=(REGO,))
     Rr, D = 8.0, 14.0
     def arc(u, v, r):
         a = math.pi * u; return (math.cos(a) * r, -D / 2 + D * v, math.sin(a) * r * 0.95)
@@ -648,8 +683,8 @@ def hangar_D():
 def cuve():
     Pc = P('urb_cuve', seuil=0.9, dens=3.5)
     R, Hh = 4.5, 9.0
-    Pc.cyl((0, 0, 0.3), (0, 0, Hh), R, PEINT, 32, 0.0, caps=False)
-    Pc.sphere((0, 0, Hh), (R, R, R * 0.4), PEINT, 32, 10, forme=lambda p: V3((p.x, p.y, max(p.z, 0.0))))
+    Pc.cyl((0, 0, 0.3), (0, 0, Hh), R, PEINT, 24, 0.0, caps=False)
+    Pc.sphere((0, 0, Hh), (R, R, R * 0.4), PEINT, 24, 8, forme=lambda p: V3((p.x, p.y, max(p.z, 0.0))))
     for z in (2.4, 4.6, 6.8): Pc.anneau((0, 0, z), (0, 0, 1), R - 0.02, R + 0.08, 0.14, SOMBRE, 40)
     Pc.anneau((0, 0, 0.3), (0, 0, 1), R - 0.02, R + 0.12, 0.3, SOMBRE, 40)
     Pc.cyl((0, 0, -0.8), (0, 0, 0.3), R + 0.5, BETON, 40, 0.03)
@@ -701,10 +736,9 @@ def rack_portique():
 def rack_tubes():
     Pc = P('urb_rack_tubes', seuil=0.5)
     for y, m in ((-0.85, PEINT), (0.0, ORANGE), (0.85, PEINT)):
-        Pc.cyl((-4.0, y, 0.38), (4.0, y, 0.38), 0.35, m, 16, 0.0)
-        Pc.anneau((-3.95, y, 0.38), (1, 0, 0), 0.34, 0.47, 0.1, SOMBRE, 16)
+        Pc.cyl((-4.0, y, 0.38), (4.0, y, 0.38), 0.35, m, 12, 0.0, caps=False)
+        Pc.anneau((-3.95, y, 0.38), (1, 0, 0), 0.34, 0.47, 0.1, SOMBRE, 12)
         Pc.boite((0, y, 0.04), (0.3, 0.4, 0.1), SOMBRE, 0.0)                # patin
-        for x in (-2.0, 2.0): Pc.anneau((x, y, 0.38), (1, 0, 0), 0.34, 0.37, 0.08, SOMBRE, 16, 0.0)
     Pc.boite((0, 0, -1.95), (8.0, 2.4, 0.08), GRILLE, 0.0)                # chemin de câbles
     for s in (-1, 1): Pc.boite((0, s * 1.2, -1.85), (8.0, 0.05, 0.18), SOMBRE, 0.0)
     for k in range(3): Pc.cyl((-4.0, -0.6 + k * 0.35, -1.82), (4.0, -0.6 + k * 0.35, -1.82), 0.06, CAOUT, 6, 0.0)
@@ -731,9 +765,9 @@ def conduite_support():
 def conduite_tubes():
     Pc = P('urb_conduite_tubes', seuil=0.5)
     for y, m in ((-0.8, PEINT), (0.8, ORANGE)):
-        Pc.cyl((0.0, y, 1.9), (12.0, y, 1.9), 0.45, m, 16, 0.0)
-        Pc.anneau((0.15, y, 1.9), (1, 0, 0), 0.44, 0.58, 0.14, SOMBRE, 16)
-        for x in (3.0, 6.0, 9.0): Pc.anneau((x, y, 1.9), (1, 0, 0), 0.44, 0.48, 0.1, SOMBRE, 16, 0.0)
+        Pc.cyl((0.0, y, 1.9), (12.0, y, 1.9), 0.45, m, 12, 0.0, caps=False)
+        Pc.anneau((0.15, y, 1.9), (1, 0, 0), 0.44, 0.58, 0.14, SOMBRE, 12)
+        Pc.anneau((6.0, y, 1.9), (1, 0, 0), 0.44, 0.48, 0.1, SOMBRE, 12, 0.0)
     def loin():
         for y, m in ((-0.8, PEINT), (0.8, ORANGE)): Pc.cyl((0.0, y, 1.9), (12.0, y, 1.9), 0.45, m, 18, 0.0, caps=False)
     Pc.loin_simple(loin)
@@ -769,10 +803,13 @@ def parabole():
     Pc.cyl(c - V3((1.8, 0, 0)), c + V3((1.8, 0, 0)), 0.3, SOMBRE, 12)     # axe d'élévation
     Ra, f = 6.8, 5.4                                                       # rayon d'ouverture, focale
     def refl(u, v):
-        a = 2 * math.pi * u; r = 0.6 + (Ra - 0.6) * v
-        p = V3((math.cos(a) * r, math.sin(a) * r, r * r / (4 * f) - 0.4))
+        """Réflecteur épais : face avant (v < 0,5) puis face arrière, jointes au bord : vu de dos, il reste plein."""
+        a = 2 * math.pi * u
+        if v <= 0.5: r = 0.6 + (Ra - 0.6) * v / 0.5; dz = 0.0
+        else: r = Ra - (Ra - 0.6) * (v - 0.5) / 0.5; dz = -0.18
+        p = V3((math.cos(a) * r, math.sin(a) * r, r * r / (4 * f) - 0.4 + dz))
         return Rd @ p + c
-    Pc.nappe(refl, 48, 10, PEINT, nu_loin=20, nv_loin=3)
+    Pc.nappe(refl, 48, 16, PEINT, nu_loin=20, nv_loin=4)
     Pc.anneau(Rd @ V3((0, 0, Ra * Ra / (4 * f) - 0.45)) + c, dn, Ra - 0.05, Ra + 0.12, 0.12, SOMBRE, 48)
     for k in range(12):                                                    # nervures arrière
         a = k * math.pi / 6
@@ -788,11 +825,17 @@ def parabole():
     Pc.boite((4.6, 2.0, 1.3), (2.8, 2.2, 2.6), PEINT, 0.04)
     porte(Pc, (4.6, 0.88, 0.05), (0, -1, 0), (-1, 0, 0), haut=False, larg=0.8)
     Pc.boite((2.4, 1.6, 2.2), (1.6, 0.3, 0.15), SOMBRE, 0.0)
+    def loin():
+        Pc.boite((0, 0, 0.2), (6.0, 6.0, 2.4), BETON, 0.0); Pc.cyl((0, 0, 1.4), (0, 0, 11.6), 1.2, PEINT, 8, 0.0, r2=0.9)
+        Pc.nappe(refl, 12, 4, PEINT, nu_loin=12, nv_loin=4)
+        Pc.cyl(Rd @ V3((0, 0, -1.2)) + c, Rd @ V3((0, 0, 0.0)) + c, 1.0, SOMBRE, 6, 0.0)
+        Pc.cyl(c, foc, 0.15, SOMBRE, 6, 0.0); Pc.boite((4.6, 2.0, 1.3), (2.8, 2.2, 2.6), PEINT, 0.0)
+    Pc.loin_simple(loin)
     return Pc.finir()
 
 def mat():
     """Mât radio autoportant en treillis triangulaire de 120 m (rayon 6 m au pied, 1,2 m en tête), peint en bandes."""
-    Pc = P('urb_mat', seuil=7.0, dens=2.0)
+    Pc = P('urb_mat', seuil=7.0, dens=2.0, garde=(ORANGE, ROUGE))
     Hm, r0, r1 = 120.0, 6.0, 1.2
     pied = lambda i, z: V3((math.cos(i * 2.094 + 0.3) * (r0 + (r1 - r0) * z / Hm), math.sin(i * 2.094 + 0.3) * (r0 + (r1 - r0) * z / Hm), z))
     n = 30                                                                 # panneaux de 4 m
@@ -830,26 +873,37 @@ def mat():
     # local technique et clôture au pied
     Pc.boite((9.0, -3.0, 1.4), (4.0, 3.0, 2.8), PEINT, 0.05)
     porte(Pc, (9.0, -4.52, 0.0), (0, -1, 0), (-1, 0, 0), haut=True, larg=0.8)
+    def loin():
+        for i in range(3):
+            for k in range(0, n, 3):
+                z0, z1 = Hm * k / n, Hm * (k + 3) / n
+                Pc.cyl(pied(i, z0), pied(i, z1), 0.32 - 0.2 * k / n, ORANGE if (k // 3) % 2 == 0 else PEINT, 6, 0.0, caps=False)
+            for k in range(0, n + 1, 5): Pc.cyl(pied(i, Hm * k / n), pied((i + 1) % 3, Hm * k / n), 0.1, SOMBRE, 4, 0.0, caps=False)
+        for z in (40.0, 80.0, 110.0):
+            rr = r0 + (r1 - r0) * z / Hm; Pc.cyl((0, 0, z - 0.1), (0, 0, z + 0.1), rr + 1.1, SOMBRE, 6, 0.0)
+        for z in (31.0, 61.0, 91.0): Pc.boite(pied(0, z), (0.8, 0.8, 0.8), ROUGE, 0.0)
+        Pc.boite((0, 0, Hm + 1.0), (1.2, 1.2, 1.2), ROUGE, 0.0); Pc.boite((9.0, -3.0, 1.4), (4.0, 3.0, 2.8), PEINT, 0.0)
+    Pc.loin_simple(loin)
     return Pc.finir()
 
 # ---------------------------------------------------------------- principal
-NOMS = ['urb_talus_A', 'urb_talus_B', 'urb_sas', 'urb_event', 'urb_radiateur', 'urb_puits', 'urb_couloir', 'urb_coque_A', 'urb_coque_B',
+NOMS = ['urb_talus', 'urb_sas', 'urb_event', 'urb_radiateur', 'urb_puits', 'urb_couloir', 'urb_coque',
         'urb_cour', 'urb_plateforme', 'urb_atelier_A', 'urb_atelier_B', 'urb_hangar_C', 'urb_hangar_D', 'urb_cuve',
         'urb_rack_portique', 'urb_rack_tubes', 'urb_conduite_support', 'urb_conduite_tubes', 'urb_reverbere', 'urb_parabole', 'urb_mat']
 if __name__ == '__main__':
     C.init()
     seul = os.environ.get('URB_SEUL')                                      # essais : URB_SEUL=urb_cour,urb_sas
     if not os.environ.get('URB_SANS_TEXTURES'): textures()
-    FAB = {'urb_talus_A': lambda: talus('urb_talus_A', 26.0, 22.0), 'urb_talus_B': lambda: talus('urb_talus_B', 24.0, 32.0), 'urb_sas': sas,
+    FAB = {'urb_talus': lambda: talus('urb_talus', 26.0, 26.0), 'urb_sas': sas,
            'urb_event': event, 'urb_radiateur': radiateur_toit, 'urb_puits': puits, 'urb_couloir': couloir,
-           'urb_coque_A': lambda: coque('urb_coque_A', 8.5), 'urb_coque_B': lambda: coque('urb_coque_B', 11.0), 'urb_cour': cour,
+           'urb_coque': lambda: coque('urb_coque', 9.5), 'urb_cour': cour,
            'urb_plateforme': plateforme, 'urb_atelier_A': atelier_A, 'urb_atelier_B': atelier_B, 'urb_hangar_C': hangar_C, 'urb_hangar_D': hangar_D,
            'urb_cuve': cuve, 'urb_rack_portique': rack_portique, 'urb_rack_tubes': rack_tubes, 'urb_conduite_support': conduite_support,
            'urb_conduite_tubes': conduite_tubes, 'urb_reverbere': reverbere, 'urb_parabole': parabole, 'urb_mat': mat}
     noms = [n for n in NOMS if not seul or n in seul.split(',')]
     for n in noms: FAB[n]()
     s0, s06 = C.sol(0.0, 'sol_0'), C.sol(0.6, 'sol_talus')
-    SOL06 = {'urb_talus_A', 'urb_talus_B'}
+    SOL06 = {'urb_talus'}
     for n in noms:
         if n in ('urb_event', 'urb_radiateur', 'urb_puits'): C.cuire_piece(n, (s0,), z_sol=0.0)
         elif n in SOL06: C.cuire_piece(n, (s06,) + (('urb_sas',) if 'urb_sas' in noms else ()), z_sol=0.6)
@@ -857,7 +911,7 @@ if __name__ == '__main__':
         elif n == 'urb_rack_portique': C.cuire_piece(n, (C.sol(-4.85, 'sol_rack'),) + (('urb_rack_tubes',) if 'urb_rack_tubes' in noms else ()), z_sol=-4.85)
         elif n == 'urb_rack_tubes': C.cuire_piece(n, (('urb_rack_portique',) if 'urb_rack_portique' in noms else ()), z_sol=None)
         elif n == 'urb_conduite_tubes': C.cuire_piece(n, (s0,), z_sol=None)
-        elif n in ('urb_coque_A', 'urb_coque_B'): C.cuire_piece(n, (C.sol(0.3, 'sol_coque'),), z_sol=0.3)
+        elif n == 'urb_coque': C.cuire_piece(n, (C.sol(0.3, 'sol_coque'),), z_sol=0.3)
         else: C.cuire_piece(n, (s0,), z_sol=0.0)
     for o in [o for o in bpy.data.objects if o.name.startswith(('sol', 'plateau'))]: bpy.data.objects.remove(o)
     C.exporter_kit(noms, C.sortie('urbain.glb' if not seul else 'urbain_essai.glb'))
@@ -868,9 +922,9 @@ if __name__ == '__main__':
         poses = []
         def pose(n, M):
             if n in Pd: poses.append((n, M))
-        pose('urb_talus_A', T(0, 0, -0.6)); pose('urb_sas', T(0, -10.0, 0)); pose('urb_event', T(-3, 1, 5.9)); pose('urb_event', T(3, 0, 5.9))
+        pose('urb_talus', T(0, 0, -0.6)); pose('urb_sas', T(0, -12.0, 0)); pose('urb_event', T(-3, 1, 5.9)); pose('urb_event', T(3, 0, 5.9))
         pose('urb_radiateur', T(-5, 0, 5.9)); pose('urb_puits', T(3.5, 2.0, 5.9)); pose('urb_couloir', T(21, 0, 0))
-        pose('urb_coque_A', T(-30, -6, -0.3)); pose('urb_sas', T(-30, -6 - 9.0, 0)); pose('urb_cour', T(0, 34, 0))
+        pose('urb_coque', T(-30, -6, -0.3)); pose('urb_sas', T(-30, -6 - 10.0, 0)); pose('urb_cour', T(0, 34, 0))
         pose('urb_atelier_A', T(34, -20, 0)); pose('urb_atelier_B', T(-6, -34, 0)); pose('urb_hangar_D', T(30, 22, 0))
         pose('urb_cuve', T(-34, 24, 0)); pose('urb_cuve', T(-34 + 10.5, 24, 0, 0, (0.8, 0.8, 0.8))); pose('urb_plateforme', T(-32, -36, 0))
         pose('urb_reverbere', T(14, -12, 0)); pose('urb_hangar_C', T(70, 0, 0, 1.2)); pose('urb_parabole', T(-70, 0, 0, -0.4))
