@@ -455,7 +455,9 @@ def serre_tech():
 LUMIERES = {
     'voute_pignon_A': [(0.5, -4.5, 2.3, 0.25), (0.5, 4.5, 2.3, 0.25), (0.5, -2.6, 4.3, 0.25), (0.5, 2.6, 4.3, 0.25), (0.6, 0, 3.85, 0.7), (4.1, 0, 2.74, 0.6)],
     'voute_pignon_B': [(0.5, -4.6, 2.4, 0.25), (0.5, -6.1, 1.2, 0.25), (0.9, 0, 4.4, 1.0), (0.3, 5.0, 2.74, 0.6)],
-}
+    'voute_serre_bout': [(3.46, 0, 3.24, 0.6), (0.6, 0, 4.12, 0.7), (1.6, 1.9, 2.2, 0.25)],
+    'voute_serre_tech': [(6.15, -1.6, 3.09, 0.7)],
+}   # recopiés dans surface/colonie.js (VOUTE_LUM) : à garder en accord si les pièces bougent
 
 # ---------------------------------------------------------------- texture du talus (procédurale, périodique)
 def regolithe(n=1024):
