@@ -106,7 +106,97 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   const city = new Batch(THREE, M, own), cityVeg = [];
   const domes = [[-220, 480, 90], [-650, 100, 85], [-560, 780, 70], [-1000, 450, 68], [180, 640, 62]];
   const domeG = {}; const getDome = R => { if (!domeG[R]) { domeG[R] = geoDome(THREE, R, R > 75 ? 4 : 3); own.geo.add(domeG[R]); } return domeG[R]; };
-  for (const [x, z, R] of domes) {
+  // dômes géodésiques en pièces Blender (blender/colonie_domes.py) si le kit les a ; sinon les formes simples ci-dessous.
+  // Pièces « à l'échelle » (coque, vitrages, intérieur) dessinées pour R0 = 80 m et posées à l'échelle R / 80 ; couronne de
+  // N secteurs (fondation, talus, sacs) ; sas, arrivées des couloirs, pavillons, réverbères et arbres à taille réelle.
+  // Angles de page : un point d'angle a est en (x + cos a · r, z + sin a · r) ; une pièce tournée de ry = −a a son +X vers a.
+  // Le sas 0 de chaque dôme est à l'angle 0,4 + i (sous le panneau « SAS · PRESSURISÉ » de la signalétique), les deux autres
+  // à ±120° ; les allées de l'intérieur mènent à ces trois sas ; les couloirs arrivent sur les secteurs libres les plus proches.
+  // Le hasard des arbres et des teintes est propre (mulberry32) ; les piétons gardent leurs tirages de rnd().
+  const liaisons = [[0, 2], [0, 4], [1, 3], [2, 3], [0, -1], [1, -1]];   // couloirs (section suivante) : −1 = la tour
+  const domesKit = !!kit?.a('dome_coque'), bouts = liaisons.map(() => [null, null]);
+  const domesBlender = () => {
+    // vitrages : M.verre dessine le joint des panneaux d'après des coordonnées barycentriques (attribut « bary »)
+    if (!kit.verreBary) {
+      for (const p of kit.pieces.get('dome_verre') || []) {
+        const g = p.geometrie.index ? p.geometrie.toNonIndexed() : p.geometrie, n = g.attributes.position.count, b = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) b[i * 3 + (i % 3)] = 1;
+        g.setAttribute('bary', new THREE.BufferAttribute(b, 3)); if (g !== p.geometrie) p.geometrie.dispose(); p.geometrie = g;
+      }
+      kit.verreBary = true;
+    }
+    const Yax = V3(0, 1, 0), qy = a => new THREE.Quaternion().setFromAxisAngle(Yax, a);
+    const mat = (x, y, z, ry, s = 1) => new THREE.Matrix4().compose(V3(x, y, z), qy(ry), V3(s, s, s));
+    const surCercle = (x, y, z, a, R) => mat(x, y, z, -a).multiply(new THREE.Matrix4().makeTranslation(R, 0, 0));
+    const pose = (groupe, piece, matrice, teinte = null) => kitPoses.push({ groupe, piece, matrice, teinte: teinte === null ? null : new THREE.Color(teinte) });
+    const pt = (m, x, y, z) => V3(x, y, z).applyMatrix4(m);        // point du repère glTF d'une pièce : Blender (x, y, z) → (x, z, −y)
+    const S63 = 80 * Math.sin(Math.PI / 63), TAU = Math.PI * 2, ALLEES = [0, TAU / 3, 2 * TAU / 3];
+    domes.forEach(([x, z, R], i) => {
+      const y = footY(x, z, R * 0.7) - 0.5, s = R / 80, g = 'dome' + i, hr = mulberry32(5300 + i);
+      const N = 3 * Math.round(TAU * R / 24), dA = TAU / N, th0 = 0.4 + i;
+      const ang = j => th0 + j * dA, idx = a => ((Math.round((a - th0) / dA) % N) + N) % N;
+      const dist = (j, k) => { const d = Math.abs(j - k) % N; return Math.min(d, N - d); };
+      const pris = new Set([0, N / 3, 2 * N / 3]), interdit = i === 0 ? [idx(Math.PI / 2)] : [];   // FORUM : sur les sacs au sud du dôme 0
+      const libre = j => [...pris, ...interdit].every(k => dist(j, k) > 2);
+      const proche = j0 => { for (let d = 0; d < N; d++) for (const j of [j0 + d, j0 - d]) { const jj = ((j % N) + N) % N; if (libre(jj)) return jj; } return j0; };
+      // arrivées des couloirs
+      liaisons.forEach((l, li) => {
+        const e = l.indexOf(i); if (e < 0) return;
+        const o = l[1 - e], [bx, bz] = o < 0 ? [0, 0] : domes[o], j = proche(idx(Math.atan2(bz - z, bx - x))); pris.add(j);
+        const m = surCercle(x, y, z, ang(j), R); pose(g, 'dome_raccord', m, 0xe2ddd2);
+        bouts[li][e] = pt(m, 3.25, 3.7, 0);
+        const lp = pt(m, 0.95, 6.45, 0); lampPts.push([lp.x, lp.y, lp.z, 0.6]);
+      });
+      // sas d'entrée : bâtiment, parvis, portique ; piétons en combinaison qui en sortent
+      [0, N / 3, 2 * N / 3].forEach(j => {
+        const a = ang(j), m = surCercle(x, y, z, a, R); pose(g, 'dome_sas', m, hr() < 0.3 ? 0xc89a3e : 0xe4dfd4);
+        const lp = pt(m, 13.12, 4.5, 0.95); lampPts.push([lp.x, lp.y, lp.z, 1]);
+        const e0 = pt(m, 3, 0, 0), e1 = pt(m, 17.2, 0, 0), o = pt(m, 18, 0, 0);
+        capsule(e0.x, e0.z, e1.x, e1.z, 4.4); light(o.x, o.z, 24, 0.5);
+        people.push({ a: [o.x, o.z], b: [o.x + Math.cos(a + 0.6) * 30, o.z + Math.sin(a + 0.6) * 30], suit: true });
+      });
+      // couronne : anneau de fondation partout, talus et sacs hors des coupures (sas, couloirs)
+      const k = R * Math.sin(Math.PI / N) / S63, etire = new THREE.Matrix4().makeScale(1, 1, k);
+      for (let j = 0; j < N; j++) {
+        const m = surCercle(x, y, z, ang(j), R).multiply(etire);
+        pose(g, 'dome_fondation', m, 0xcdb9a0);
+        if (!pris.has(j)) { pose(g, 'dome_talus', m, 0xc8a888); pose(g, 'dome_sacs', m, 0xd9c4a8); }
+        if (j % 3 === 0) { const lp = pt(m, 0.8, 3.25, 0); lampPts.push([lp.x, lp.y, lp.z, 0.35]); }
+      }
+      // coque, vitrages, intérieur : à l'échelle, tournés pour que les allées (0, 120°, 240° du modèle) mènent aux sas
+      const mi = mat(x, y + 3, z, -th0, s), sol = (bx, by, bz = 0) => pt(mi, bx, bz, -by);
+      pose(g, 'dome_coque', mi, 0xd8d8d2); pose(g, 'dome_verre', mi); pose(g, 'dome_interieur', mi, 0xe8e2d8);
+      const piece = (nom, bx, by, bz, psi, t, ech = 1) => {   // pièce à taille réelle sur le plancher, +X vers l'angle psi du modèle
+        const p = sol(bx, by, bz), m = new THREE.Matrix4().compose(p, qy(psi - th0), V3(ech, ech, ech)); pose(g, nom, m, t); return m; };
+      for (let k = 0; k < 4; k++) { const a = TAU * (k + 0.5) / 4, p = sol(6.9 * Math.cos(a), 6.9 * Math.sin(a), 59.6); lampPts.push([p.x, p.y, p.z, 1.6]); }
+      for (const phi of R > 80 ? [Math.PI / 3, Math.PI] : [Math.PI / 3]) {
+        const m = piece('dome_pavillon', 22.5 * Math.cos(phi), 22.5 * Math.sin(phi), 0, phi, 0xe4dfd4);
+        const lp = pt(m, 5.4, 2.9, 0); lampPts.push([lp.x, lp.y, lp.z, 0.6]);
+      }
+      for (const phi of ALLEES) {
+        const c = Math.cos(phi), sn = Math.sin(phi);
+        for (const r of [22, 30, 40, 49.5]) for (const sv of [-1, 1]) {   // réverbères le long des allées, tête vers l'allée
+          const m = piece('dome_lampadaire', r * c - sv * 4.4 * sn, r * sn + sv * 4.4 * c, 0, Math.atan2(-sv * c, sv * sn), 0x4a4e52);
+          const lp = pt(m, 1.15, 5.8, 0); lampPts.push([lp.x, lp.y, lp.z, 0.8]);
+        }
+        for (let k = 0; k < 4; k++) { const a = phi + 0.5 + hr() * (TAU / 3 - 1.0), r = 7.5 + hr() * 6;   // jardin
+          piece('dome_arbre_a', r * Math.cos(a), r * Math.sin(a), 0.45, hr() * TAU, null, 0.75 + hr() * 0.4); }
+        for (const r of [18, 26]) for (const sv of [-1, 1])                 // jardinières le long des allées
+          piece('dome_arbre_b', r * c - sv * 5.4 * sn, r * sn + sv * 5.4 * c, 0, hr() * TAU, null, 0.85 + hr() * 0.3);
+        for (let k = 0; k < 2; k++) { const a = phi + 0.35 + hr() * (TAU / 3 - 0.7), r = 54.5 + hr() * 4;   // premier gradin
+          piece('dome_arbre_a', r * Math.cos(a), r * Math.sin(a), 2.8, hr() * TAU, null, 0.8 + hr() * 0.3); }
+      }
+      for (let k = 0; k < Math.round(R / 7); k++) { const a = rnd() * 6.283, d = R * (0.2 + rnd() * 0.45), b2 = a + (rnd() - 0.5) * 1.2, L = 8 + rnd() * 20; people.push({ a: [x + Math.cos(a) * d, z + Math.sin(a) * d], b: [x + Math.cos(a) * d + Math.cos(b2) * L, z + Math.sin(a) * d + Math.sin(b2) * L], y: y + 3, suit: false }); }
+      circle(x, z, R + 11); light(x, z, R * 1.7, 0.75); plan.pads.push({ x, z, r: R + 14 });
+    });
+  };
+  if (domesKit) {
+    domesBlender();
+    // le lot « verre » de la ville (serres) a besoin de l'attribut « bary », jusqu'ici apporté par les formes simples des dômes :
+    // un minuscule triangle enfoui le garde (sinon M.verre lirait un attribut absent : verre opaque en WebGL)
+    const b = geoDome(THREE, 0.01, 0); city.add('verre', b, domes[0][0], -60, domes[0][1]); b.dispose();
+  }
+  else for (const [x, z, R] of domes) {
     const y = footY(x, z, R * 0.7) - 0.5;
     city.add('verre', getDome(R), x, y + 3, z); city.add('verre', getDome(R), x, y + 3, z, 0.31, 0, 0, 0.965, 0.965, 0.965);   // double paroi
     const bag = new THREE.CylinderGeometry(R + 4, R + 9, 6, 48, 1, true); city.add('regolithe', bag, x, y + 2, z); bag.dispose();   // talus de sacs de régolithe au pied
@@ -135,15 +225,39 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
       const ox = px + Math.cos(a) * 9, oz = pz + Math.sin(a) * 9; people.push({ a: [ox, oz], b: [ox + Math.cos(a + 0.6) * 30, oz + Math.sin(a + 0.6) * 30], suit: true }); }
     circle(x, z, R + 6); light(x, z, R * 1.7, 0.75); plan.pads.push({ x, z, r: R + 14 });
   }
-  // couloirs pressurisés entre les dômes et vers la tour
+  // couloirs pressurisés entre les dômes et vers la tour : pièces Blender si le kit les a, cylindres sinon
   section(1004);
   const tube = (ax, az, bx, bz) => { const ya = H(ax, az) + 2.6, yb = H(bx, bz) + 2.6; const L = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(L / 40));
     for (let k = 0; k < n; k++) { const t0 = k / n, t1 = (k + 1) / n; const p0 = V3(ax + (bx - ax) * t0, 0, az + (bz - az) * t0), p1 = V3(ax + (bx - ax) * t1, 0, az + (bz - az) * t1); p0.y = H(p0.x, p0.z) + 2.6; p1.y = H(p1.x, p1.z) + 2.6;
       strut(city, 'blanc', p0, p1, 2.4, G.cyl16); city.add('gris', G.cyl16, p1.x, p1.y, p1.z, Math.atan2(bx - ax, bz - az), Math.PI / 2, 0, 2.8, 1.2, 2.8); }
     capsule(ax, az, bx, bz, 3.2); void ya; void yb; };
   const nearEdge = (a, b, ra, rb) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); return [a[0] + dx / l * ra, a[1] + dz / l * ra, b[0] - dx / l * rb, b[1] - dz / l * rb]; };
-  for (const [i, j] of [[0, 2], [0, 4], [1, 3], [2, 3]]) { const e = nearEdge(domes[i], domes[j], domes[i][2] + 4, domes[j][2] + 4); tube(...e); }
-  { const e = nearEdge(domes[0], [0, 0], domes[0][2] + 4, 162); tube(...e); const f = nearEdge(domes[1], [0, 0], domes[1][2] + 4, 162); tube(...f); }
+  // version Blender : tronçons de 12 m (brides, berceaux, hublots) d'une arrivée de dôme à l'autre, suivant le relief
+  const couloirsBlender = () => {
+    liaisons.forEach(([i, j], li) => {
+      const A = bouts[li][0];
+      let B = bouts[li][1];
+      if (j < 0) { const [x, z] = domes[i], l = Math.hypot(x, z), bx = x / l * 162, bz = z / l * 162; B = V3(bx, H(bx, bz) + 3.2, bz); }
+      const L = Math.hypot(B.x - A.x, B.z - A.z), n = Math.max(1, Math.round(L / 12)), pts = [];
+      for (let k = 0; k <= n; k++) { const t = k / n, x = A.x + (B.x - A.x) * t, z = A.z + (B.z - A.z) * t; pts.push(V3(x, k === 0 ? A.y : k === n ? B.y : H(x, z) + 3.2, z)); }
+      for (let k = 1; k < n; k++) { const p = pts[k]; p.y = Math.max((pts[k - 1].y + 2 * p.y + pts[k + 1].y) / 4, H(p.x, p.z) + 2.9); }
+      const up = V3(0, 1, 0);
+      for (let k = 0; k < n; k++) {
+        const g = 'couloir' + li + '-' + Math.floor(k / 4);   // paquets de 4 tronçons : seuls les proches sont détaillés
+        const p0 = pts[k], d = pts[k + 1].clone().sub(p0), len = d.length(); d.divideScalar(len);
+        const u = up.clone().addScaledVector(d, -d.y).normalize(), w = d.clone().cross(u);
+        const m = new THREE.Matrix4().makeBasis(d.clone().multiplyScalar(len / 12), u, w).setPosition(p0);
+        kitPoses.push({ groupe: g, piece: 'dome_couloir', matrice: m, teinte: new THREE.Color(0xe4dfd4) });
+        if (k % 2 === 1) { const lp = V3(6, 2.6, 0).applyMatrix4(m); lampPts.push([lp.x, lp.y, lp.z, 0.45]); }
+      }
+      capsule(A.x, A.z, B.x, B.z, 3.2);
+    });
+  };
+  if (domesKit) couloirsBlender();
+  else {
+    for (const [i, j] of [[0, 2], [0, 4], [1, 3], [2, 3]]) { const e = nearEdge(domes[i], domes[j], domes[i][2] + 4, domes[j][2] + 4); tube(...e); }
+    { const e = nearEdge(domes[0], [0, 0], domes[0][2] + 4, 162); tube(...e); const f = nearEdge(domes[1], [0, 0], domes[1][2] + 4, 162); tube(...f); }
+  }
   // quartiers semi-enterrés : voûtes couvertes de régolithe
   section(1005);
   const vaults = (cx, cz, n, L, ang) => {
@@ -397,10 +511,13 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
       for (const im of fig) im.instanceMatrix.needsUpdate = true; }); }
   // arbres des dômes, nervures des serres : instanciés
   {
-    const tg = new THREE.IcosahedronGeometry(1, 1); own.geo.add(tg);
-    const trees = new THREE.InstancedMesh(tg, M.vegetal, cityVeg.length); const mm = new THREE.Matrix4();
-    cityVeg.forEach((v, i) => { mm.compose(V3(v[0], v[1] + v[3], v[2]), new THREE.Quaternion(), V3(v[3], v[3] * 1.3, v[3])); trees.setMatrixAt(i, mm); });
-    trees.castShadow = true; trees.name = 'arbres'; trees.computeBoundingSphere(); root.add(trees);
+    const mm = new THREE.Matrix4();
+    if (cityVeg.length) {   // formes simples des dômes (sans le kit Blender : ses arbres sont posés avec les dômes)
+      const tg = new THREE.IcosahedronGeometry(1, 1); own.geo.add(tg);
+      const trees = new THREE.InstancedMesh(tg, M.vegetal, cityVeg.length);
+      cityVeg.forEach((v, i) => { mm.compose(V3(v[0], v[1] + v[3], v[2]), new THREE.Quaternion(), V3(v[3], v[3] * 1.3, v[3])); trees.setMatrixAt(i, mm); });
+      trees.castShadow = true; trees.name = 'arbres'; trees.computeBoundingSphere(); root.add(trees);
+    }
     const rg = new THREE.TorusGeometry(8.1, 0.22, 4, 14, Math.PI); own.geo.add(rg);
     const rib = new THREE.InstancedMesh(rg, M.blanc, ribs.length); const e = new THREE.Euler();
     ribs.forEach((r, i) => { e.set(0, r[3] + Math.PI / 2, 0); mm.compose(V3(r[0], r[1], r[2]), new THREE.Quaternion().setFromEuler(e), V3(1, 1, 1)); rib.setMatrixAt(i, mm); });
