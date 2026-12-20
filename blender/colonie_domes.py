@@ -387,8 +387,8 @@ def sacs():
 def hublot_l(P, c, n):
     """Hublot épais, version légère de colonie_habitats.hublot (pièces répétées le long des couloirs)."""
     n = V3(n).normalized(); c = V3(c)
-    P.anneau(c, n, 0.2, 0.32, 0.1, SOMBRE, 12, 0.0)
-    P.cyl(c + n * 0.01, c + n * 0.035, 0.205, HUBLOT, 12, 0.0)
+    P.anneau(c, n, 0.2, 0.32, 0.1, SOMBRE, 10, 0.0)
+    P.cyl(c + n * 0.01, c + n * 0.035, 0.205, HUBLOT, 10, 0.0)
 
 def mur_aile(P, sy):
     """Mur de soutènement du talus, de part et d'autre d'une coupure (y de 3,8 à 4,3 m), profil du talus."""
@@ -472,14 +472,8 @@ def couloir():
     P = PieceD('dome_couloir')
     for x0 in (0.0, 3.0, 6.0, 9.0): P.seul('proche', 'cyl', (x0, 0, 0), (x0 + 3.0, 0, 0), 2.4, PEINT, 24, 0.0, caps=False)
     P.seul('loin', 'cyl', (0, 0, 0), (12, 0, 0), 2.4, PEINT, 20, 0.0, caps=False)
-    for x0 in (0.0, 11.75):                                          # brides boulonnées
-        P.anneau((x0, 0, 0), (1, 0, 0), 2.3, 2.75, 0.25, SOMBRE, 24, 0.0)
-        for k in range(8):
-            a = TAU * k / 8 + 0.2; q = V3((x0 + 0.125, math.cos(a) * 2.62, math.sin(a) * 2.62))
-            P.seul('proche', 'cyl', q - V3((0.17, 0, 0)), q + V3((0.17, 0, 0)), 0.035, ROUILLE, 6, 0.0)
-    P.anneau((-0.02, 0, 0), (1, 0, 0), 2.38, 2.68, 0.04, CAOUT, 24, 0.0)               # joint
-    for x in (3.0, 9.0):                                             # berceaux : collier, selle, pieds, semelles
-        P.seul('proche', 'anneau', (x - 0.12, 0, 0), (1, 0, 0), 2.4, 2.5, 0.24, PEINT, 24, 0.0)
+    for x0 in (0.0, 11.75): P.seul('proche', 'anneau', (x0, 0, 0), (1, 0, 0), 2.3, 2.75, 0.25, SOMBRE, 24, 0.0)   # brides
+    for x in (3.0, 9.0):                                             # berceaux : selle, pieds, semelles
         P.boite((x, 0, -2.55), (0.35, 3.6, 0.3), SOMBRE, 0.0)
         for sy in (-1, 1):
             P.seul('proche', 'boite', (x, sy * 1.45, -6.2), (0.28, 0.28, 7.2), SOMBRE, 0.0)

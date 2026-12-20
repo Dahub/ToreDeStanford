@@ -241,8 +241,9 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
       const L = Math.hypot(B.x - A.x, B.z - A.z), n = Math.max(1, Math.round(L / 12)), pts = [];
       for (let k = 0; k <= n; k++) { const t = k / n, x = A.x + (B.x - A.x) * t, z = A.z + (B.z - A.z) * t; pts.push(V3(x, k === 0 ? A.y : k === n ? B.y : H(x, z) + 3.2, z)); }
       for (let k = 1; k < n; k++) { const p = pts[k]; p.y = Math.max((pts[k - 1].y + 2 * p.y + pts[k + 1].y) / 4, H(p.x, p.z) + 2.9); }
-      const g = 'couloir' + li, up = V3(0, 1, 0);
+      const up = V3(0, 1, 0);
       for (let k = 0; k < n; k++) {
+        const g = 'couloir' + li + '-' + Math.floor(k / 4);   // paquets de 4 tronçons : seuls les proches sont détaillés
         const p0 = pts[k], d = pts[k + 1].clone().sub(p0), len = d.length(); d.divideScalar(len);
         const u = up.clone().addScaledVector(d, -d.y).normalize(), w = d.clone().cross(u);
         const m = new THREE.Matrix4().makeBasis(d.clone().multiplyScalar(len / 12), u, w).setPosition(p0);
