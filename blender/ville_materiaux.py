@@ -747,7 +747,7 @@ MATERIAUX['ville_allege'] = dict(couleur='#20272d', rugo=0.1, metal=0.7, teinte=
 MATERIAUX['ville_granit'] = P('beton_sale', 2.0, rugo=0.55, teinte=0.0, couleur='#4a4a4e')                   # socles
 # mur-rideau : verre à couche réfléchissante (ville/kit.js : reflet), pièces derrière l'atlas des fenêtres de bureau
 MATERIAUX['ville_fenetre_rideau'] = dict(carte='fenetres', echelle=1.0, rangs=[2, 1], emission='fenetre', rugo=0.04, metal=0.88,
-                                         allumees=0.7, couleur='#8c9aa6', reflet=1.0)
+                                         allumees=0.4, couleur='#8c9aa6', reflet=1.0)
 MATERIAUX['ville_neon_affiche'] = dict(carte='affiches', echelle=1.0, emission='affiche', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.45)   # réclames (atlas rendu par ville_rajouts.py)
 MATERIAUX['ville_neon_panneau'] = dict(couleur='#f2ece0', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.32)   # caissons lumineux (grandes surfaces)   # réclames (atlas rendu par ville_rajouts.py)
 

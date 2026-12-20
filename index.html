@@ -1062,15 +1062,18 @@ const Yax=V3(0,1,0);
 let envKind='space';
 // environnement de l'anneau pris dans la ville même (reflets des murs-rideaux, lumière du ciel) : une caméra cubique, fille
 // de la station, à 140 m au-dessus de la place du rayon de la Ville, une fois le kit assemblé ; ses directions sont celles
-// de la station, d'où environmentRotation = inverse de la rotation de la station (voir la boucle). Sans elle : envIn.
+// de la station, d'où environmentRotation = rotation de la station (voir la boucle ; vérifié avec une sphère-miroir : les
+// reflets restent fixes pendant que la station tourne). Sans elle : envIn.
 let envVille=null,envVilleEtat=0;
 async function capturerEnvVille(){if(envVilleEtat)return;envVilleEtat=1;
   try{await interior.assembler();
     const rt=new (NOEUDS?THREE.CubeRenderTarget:THREE.WebGLCubeRenderTarget)(256,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
     const cc=new THREE.CubeCamera(1,9000,rt);cc.children.forEach(c=>c.layers.enableAll());
-    const s0=spokeS(0),f=s0/FLOOR;cc.position.set(Math.cos(f)*(FLOOR-140),0,Math.sin(f)*(FLOOR-140));station.add(cc);station.updateMatrixWorld();
-    if(NOEUDS)await compilerPour(renderer,rt,scene,cc.children[0]);
-    cc.update(renderer,scene);station.remove(cc);
+    while(nightK>0.15)await new Promise(r=>setTimeout(r,2000));   // une prise de jour (la nuit, l'environnement s'efface presque)
+    const s0=spokeS(0),f=s0/FLOOR;cc.position.set(Math.cos(f)*(FLOOR-140),30,Math.sin(f)*(FLOOR-140));station.add(cc);station.updateMatrixWorld();   // à 30 m de l'axe du rayon
+    // WebGPU ne dessine un objet qu'une fois son programme prêt : compilé pour les six faces, et pris deux fois
+    if(NOEUDS)for(const c of cc.children)await compilerPour(renderer,rt,scene,c);
+    cc.update(renderer,scene);await new Promise(r=>setTimeout(r,500));cc.update(renderer,scene);station.remove(cc);
     envVille=new THREE.PMREMGenerator(renderer).fromCubemap(rt.texture).texture;envVilleEtat=2;
     if(envKind==='ring')scene.environment=envVille;
   }catch(e){console.warn('environnement de la ville',e);envVilleEtat=3;}}
@@ -1319,7 +1322,7 @@ function frame(){
       fog.density=0.00012+cityK*(0.00016+0.0005*k);
       collarGlow.material.color.setRGB(9*(1-k)+0.7*k,8.3*(1-k)+0.85*k,7.2*(1-k)+1.4*k);
       bloom.threshold=2.6*(1-k)+(1.7-0.25*cityK)*k;bloom.strength=0.55+(0.2+0.15*cityK)*k;bloom.radius=0.55+0.15*cityK*k;interior.setNight(k);life.setNight(k);
-      if(envVille&&scene.environment===envVille)_q.copy(station.quaternion).invert();else _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
+      if(envVille&&scene.environment===envVille)_q.copy(station.quaternion);else _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
     }
     walkCam.getWorldQuaternion(farCam.quaternion);
     if((hudT-=dt)<=0){hudT=0.15;const st=walker.st;$('rG').textContent=fmtN(st.g,2)+' g';
