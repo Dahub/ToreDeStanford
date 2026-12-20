@@ -140,12 +140,12 @@ def roue(nom, r, w, n, jante):
     P.proche_seul(n0)
     # flancs : bourrelet ; jante extérieure et intérieure
     ns = 24 if r > 1 else 18
-    n0 = len(P.ops)                                  # de loin, le pneu seul (12 côtés) : la jante ne se lit plus
     for sg in (-1, 1): P.anneau((0, sg * (w / 2 - 0.02), 0), (0, sg, 0), jante + 0.05, r - 0.2, 0.04, CAOUT, ns, 0.0)
     P.anneau((0, w / 2 - 0.04, 0), (0, 1, 0), jante * 0.86, jante, 0.03, SOMBRE, ns, 0.0)
     P.cyl((0, w / 2 - 0.2, 0), (0, w / 2 - 0.04, 0), jante, PEINT, ns, 0.02)
-    P.cyl((0, -w / 2 + 0.04, 0), (0, -w / 2 + 0.16, 0), jante * 0.9, SOMBRE, 12, 0.0)
     P.cyl((0, w / 2 - 0.06, 0), (0, w / 2 + 0.05, 0), jante * 0.42, SOMBRE, 12, 0.02)
+    n0 = len(P.ops)
+    P.cyl((0, -w / 2 + 0.04, 0), (0, -w / 2 + 0.16, 0), jante * 0.9, SOMBRE, 12, 0.0)
     for k in range(10 if r > 1 else 6):
         a = 2 * math.pi * k / (10 if r > 1 else 6); q = V3((math.cos(a) * jante * 0.6, w / 2 - 0.05, math.sin(a) * jante * 0.6))
         P.cyl(q, q + V3((0, 0.06, 0)), 0.035 * r / 1.75 + 0.015, SOMBRE, 6, 0.0)
@@ -322,7 +322,7 @@ def rover():
 def porteur():
     P = PieceE('engin_porteur')
     # châssis, plateau, verrous tournants
-    for sy in (-1, 1): P.boite((-0.1, sy * 0.55, 1.6), (15.6, 0.3, 0.45), SOMBRE, 0.02)
+    for sy in (-1, 1): P.boite((-0.1, sy * 0.55, 1.6), (15.6, 0.3, 0.45), SOMBRE, 0.0)
     P.boite((-1.35, 0, 1.95), (13.1, 2.6, 0.22), SOMBRE, 0.03)
     for sy in (-1, 1): P.boite((-1.35, sy * 1.3, 1.9), (13.1, 0.1, 0.34), PEINT, 0.01)
     # conteneurs de 6 m (fret de l'astroport), pièces de coin
@@ -332,8 +332,10 @@ def porteur():
         for sx in (-1, 1):
             for sy in (-1, 1):
                 for z in (2.12, 4.6): P.boite((xc + sx * 2.98, sy * 1.17, z), (0.18, 0.16, 0.14), SOMBRE, 0.0)
-        for k in range(4): P.cyl((xc - 3.05, -0.9 + k * 0.6, 2.25), (xc - 3.05, -0.9 + k * 0.6, 4.5), 0.03, SOMBRE, 6, 0.0)
         P.proche_seul(n0)
+        for k in range(4): P.cyl((xc - 3.05, -0.9 + k * 0.6, 2.25), (xc - 3.05, -0.9 + k * 0.6, 4.5), 0.03, SOMBRE, 6, 0.0)   # barres de porte
+        for sx in (-1, 1):
+            for sy in (-1, 1): P.boite((xc + sx * 2.95, sy * 1.14, 3.35), (0.16, 0.16, 2.5), SOMBRE, 0.0)             # montants d'angle
     # cabine avancée pressurisée, vitrage, gyrophare, phares
     P.prisme_y([(5.6, 1.7), (7.7, 1.7), (7.9, 2.1), (7.6, 3.7), (7.2, 4.1), (5.6, 4.1)], -1.3, 1.3, PEINT, 0.05)
     a = math.atan2(3.7 - 2.1, 7.6 - 7.9)

@@ -463,8 +463,9 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
         halo(m, 10.6, -0.95, 13.6, 0.8);
         const a0 = local(m, -8, 0, 0), a1 = local(m, 13, 0, 0); capsule(a0.x, a0.z, a1.x, a1.z, 7);
         light(x, z, 60, 0.7);
-        // tombereau en chargement, à gauche de la pelle (côté +Y), à demi plein
-        const tp = local(m, -2, 15, 0), mt = mat4(tp.x, footY(tp.x, tp.z, 5), tp.z, ry + (hr() - 0.5) * 0.2), ct = new THREE.Color(ENGINS.tombereau[i % 4]);
+        // tombereau en chargement, garé le long du front à gauche de la pelle (côté +Y) : il ne prend que ±3,8 m de la
+        // banquette, la moitié côté crête reste libre pour la piste des tombereaux (section 1020) ; plein une fois sur deux
+        const tp = local(m, 0, 17, 0), mt = mat4(tp.x, footY(tp.x, tp.z, 5), tp.z, ry + Math.PI / 2 + (hr() - 0.5) * 0.1), ct = new THREE.Color(ENGINS.tombereau[i % 4]);
         kitPoses.push({ groupe: g, piece: 'engin_tombereau', matrice: mt, teinte: ct });
         if (i % 2 === 0) kitPoses.push({ groupe: g, piece: 'engin_charge', matrice: mt, teinte: null });
         for (const w of rouesEngin('engin_tombereau')) kitPoses.push({ groupe: g, piece: 'engin_roue_tombereau', matrice: mt.clone().multiply(w.t).multiply(w.mir), teinte: ct });
