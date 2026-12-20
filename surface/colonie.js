@@ -219,18 +219,18 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, hab = null) {
         const rr = ry + (l % 2) * Math.PI / 2, yb = y + 1.5 + l * 4.6, m = mat4(x, yb, z, rr);
         const variante = l === 0 && pose.sas ? 'hab_A' : hr() < 0.5 ? 'hab_A' : 'hab_B';
         const t = l === 0 && orange && hr() < 0.35 ? new THREE.Color(TEINTES.accent[0]) : teinte(k + l);
-        habPoses.push({ piece: variante, matrice: m, teinte: t });
-        habPoses.push({ piece: l === 0 ? 'hab_pieds' : 'hab_cales', matrice: m, teinte: t });
+        habPoses.push({ groupe: cx, piece: variante, matrice: m, teinte: t });
+        habPoses.push({ groupe: cx, piece: l === 0 ? 'hab_pieds' : 'hab_cales', matrice: m, teinte: t });
         if (l === 0 && pose.sas) {
-          habPoses.push({ piece: 'hab_sas', matrice: m, teinte: t });
+          habPoses.push({ groupe: cx, piece: 'hab_sas', matrice: m, teinte: t });
           const lp = V3(9.95, 2.55, 0).applyMatrix4(m); lampPts.push([lp.x, lp.y, lp.z, 0.6]);
           const e = V3(13.6, 0, 0).applyMatrix4(m); capsule(x + Math.cos(rr) * 7, z - Math.sin(rr) * 7, e.x, e.z, 1.4);
           const pp = V3(14.4, 0, 0).applyMatrix4(m); people.push({ a: [pp.x, pp.z], b: [pp.x + Math.cos(rr + 0.5) * 25, pp.z - Math.sin(rr + 0.5) * 25], suit: true });
         }
         if (l === 0) capsule(x - Math.cos(rr) * 7, z + Math.sin(rr) * 7, x + Math.cos(rr) * 7, z - Math.sin(rr) * 7, 2.8);
         if (l === lv - 1) {
-          habPoses.push({ piece: 'hab_sacs', matrice: m, teinte: new THREE.Color(0xd9c4a8) });
-          if (mat) habPoses.push({ piece: 'hab_toit', matrice: m, teinte: t });
+          habPoses.push({ groupe: cx, piece: 'hab_sacs', matrice: m, teinte: new THREE.Color(0xd9c4a8) });
+          if (mat) habPoses.push({ groupe: cx, piece: 'hab_toit', matrice: m, teinte: t });
         }
       }
     }
@@ -240,7 +240,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, hab = null) {
       const [u, v] = toGrid(x, z), e = piece === 'reservoir' ? 3.6 : 2.6, r = [u - e, u + e, v - e, v + e];
       if (!libre(r)) continue;
       pris.push(r); const ry = Math.floor(hr() * 4) * Math.PI / 2 + A0 + (hr() - 0.5) * 0.3;
-      habPoses.push({ piece, matrice: mat4(x, footY(x, z, e * 0.6), z, ry), teinte: new THREE.Color(piece === 'caisses' ? TEINTES.accent[Math.floor(hr() * 4)] : TEINTES.blanc[0]) });
+      habPoses.push({ groupe: cx, piece, matrice: mat4(x, footY(x, z, e * 0.6), z, ry), teinte: new THREE.Color(piece === 'caisses' ? TEINTES.accent[Math.floor(hr() * 4)] : TEINTES.blanc[0]) });
       circle(x, z, e * 0.8);
     }
     light(cx, cz, 120, 0.55); plan.disturb.push({ x: cx, z: cz, rx: 110, rz: 100 }); plan.pads.push({ x: cx, z: cz, r: 75 });

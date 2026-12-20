@@ -5,7 +5,8 @@
 //  hab.pieces                → Map nom de pièce → [{ geometrie, materiau (nom) }] (hab_A, hab_B, hab_pieds, hab_cales,
 //                              hab_sas, hab_sacs, hab_toit, caisses, reservoir ; repère et cotes dans le script Blender)
 //  hab.instancier(poses, M, own) → THREE.Group : une InstancedMesh par pièce et par matériau ;
-//                              poses = [{ piece, matrice (THREE.Matrix4), teinte (THREE.Color | null) }]
+//                              poses = [{ piece, matrice (THREE.Matrix4), teinte (THREE.Color | null), groupe }] ;
+//                              groupe : quartier (une InstancedMesh par quartier, écartée hors champ à part)
 //  Matériaux : ville_* → matériaux partagés de la ville (ville/kit.js : textures photo, occlusion, usure cuites), avec
 //  la poussière de régolithe au lieu de la crasse urbaine ; col_* → matériaux de la colonie (M.hublot, M.lampe, M.rouge).
 //  Brouillard : fogify() en WebGL ; en WebGPU, le brouillard de la scène (scene.fogNode) s'applique de lui-même.
@@ -61,10 +62,11 @@ export async function chargerHabitats({ THREE, renderer, ANISO = 8, atmo }) {
 function instancier(THREE, kit, pieces, poses, M, own) {
   const group = new THREE.Group(); group.name = 'habitats';
   const BLANC = new THREE.Color(1, 1, 1);
+  // une InstancedMesh par quartier (p.groupe), par pièce et par matériau : chaque quartier est écarté hors champ à part
   const parPiece = new Map();
-  for (const p of poses) (parPiece.get(p.piece) || parPiece.set(p.piece, []).get(p.piece)).push(p);
-  for (const [nom, liste] of parPiece) {
-    const parts = pieces.get(nom);
+  for (const p of poses) { const k = (p.groupe ?? '') + '|' + p.piece; (parPiece.get(k) || parPiece.set(k, []).get(k)).push(p); }
+  for (const [k, liste] of parPiece) {
+    const nom = k.slice(k.indexOf('|') + 1), parts = pieces.get(nom);
     if (!parts) { console.warn('colonie : pièce absente du kit', nom); continue; }
     for (const { geometrie, materiau } of parts) {
       const col = materiau.startsWith('col_'), mat = col ? M[materiau.slice(4)] : kit.materiaux.get(materiau);
@@ -75,9 +77,10 @@ function instancier(THREE, kit, pieces, poses, M, own) {
       im.computeBoundingSphere();
       const lumiere = col && materiau !== 'col_hublot';
       im.castShadow = !lumiere && !mat.transparent && nom !== 'hab_sacs'; im.receiveShadow = !lumiere;   // sacs : 16 k triangles, ombre sur leur seul toit
-      own.geo.add(geometrie); group.add(im);
+      group.add(im);
     }
   }
+  for (const parts of pieces.values()) for (const { geometrie } of parts) own.geo.add(geometrie);
   for (const m of kit.materiaux.values()) { own.mat.add(m); for (const k of ['map', 'normalMap']) if (m[k]) own.tex.add(m[k]); }
   return group;
 }
