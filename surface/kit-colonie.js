@@ -27,6 +27,10 @@ export const POUSSIERE = 0xb27a55;   // régolithe d'Ashar IV (couleur du sol é
 // peinture des coques (colonie_commun.peinture, procédurale) : claire et teintée par module, foncée pour les cadres ;
 // les éclats laissent voir l'acier gris (pas de rouille dans une atmosphère sèche de CO₂)
 const PEINTURE = '../../colonie/materiaux/peinture';
+// matériaux col_* qui sont des sources de lumière (les vitrages, cultures, végétaux et le régolithe reçoivent l'ombre)
+const LUMIERES = new Set(['col_lampe', 'col_lampeB', 'col_rouge', 'col_vert']);
+// vitrages lumineux opaques (membrane des serres, verrières des puits, vitres de l'astroport) : reçoivent l'ombre sans en porter
+const VITRAGES = new Set(['col_serre', 'col_puits', 'col_vitre']);
 // matériaux propres à la colonie, au format de materiaux.json (ville/kit.js) : une ligne par matériau, préfixe du lot
 const EXTRA = {
   hab_peinture: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 1.0, usure: '#77756f' },
@@ -83,45 +87,72 @@ export async function chargerKitColonie({ THREE, renderer, ANISO = 8, atmo, fich
 }
 
 function instancier(THREE, kit, pieces, poses, M, own, { proche = 320 } = {}) {
+  // Une InstancedMesh par pièce, par version (proche, lointaine) et par matériau pour toute la colonie, et non plus par groupe :
+  // le coût d'une image tient au nombre de maillages dessinés (≈ 2 000 au loin avec un jeu par groupe), pas aux triangles.
+  // Les groupes (quartier, maille de ville, engin…) gardent la bascule : quand l'un passe de proche à lointain, on réécrit
+  // les instances des pièces qu'il contient, la version proche ne recevant que celles des groupes proches.
   const group = new THREE.Group(); group.name = 'kit-colonie';
   const BLANC = new THREE.Color(1, 1, 1), v = new THREE.Vector3();
-  const groupes = new Map();   // groupe → { centre, rayon, proche: [], loin: [], pres: null }
-  const parPiece = new Map();
-  for (const p of poses) { const k = (p.groupe ?? '') + '|' + p.piece; (parPiece.get(k) || parPiece.set(k, []).get(k)).push(p); }
-  for (const [k, liste] of parPiece) {
-    const gk = k.slice(0, k.indexOf('|')), nom = k.slice(k.indexOf('|') + 1);
-    if (!pieces.has(nom)) { console.warn('colonie : pièce absente du kit', nom); continue; }
+  const groupes = new Map();   // groupe → { pts, centre, rayon, pres }
+  const lots = new Map();      // pièce → { liste: [{ p, G }], groupes: Set, proche: [InstancedMesh], loin: [InstancedMesh] | null }
+  const absentes = new Set();
+  for (const p of poses) {
+    if (!pieces.has(p.piece)) { if (!absentes.has(p.piece)) { absentes.add(p.piece); console.warn('colonie : pièce absente du kit', p.piece); } continue; }
+    const gk = p.groupe ?? '';
     let G = groupes.get(gk);
-    if (!G) groupes.set(gk, G = { pts: [], proche: [], loin: [], pres: null });
-    for (const p of liste) G.pts.push(v.setFromMatrixPosition(p.matrice).clone());
-    const versions = pieces.has(nom + '__loin') ? [[nom, G.proche], [nom + '__loin', G.loin]] : [[nom, null]];
-    for (const [piece, dest] of versions) for (const { geometrie, materiau } of pieces.get(piece)) {
-      const col = materiau.startsWith('col_'), mat = col ? M[materiau.slice(4)] : kit.materiaux.get(materiau);
-      if (!mat) { console.warn('colonie : matériau inconnu', materiau); continue; }
-      const im = new THREE.InstancedMesh(geometrie, mat, liste.length); im.name = `kit:${piece}:${materiau}`;
-      liste.forEach((p, i) => { im.setMatrixAt(i, p.matrice); if (!col) im.setColorAt(i, p.teinte || BLANC); });
-      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
-      im.computeBoundingSphere();
-      const lumiere = col && materiau !== 'col_hublot';
-      im.castShadow = !lumiere && !mat.transparent && !nom.endsWith('sacs'); im.receiveShadow = !lumiere;   // sacs : milliers de coussins, ombre sur leur seul toit
-      if (dest) dest.push(im);
-      group.add(im);
-    }
+    if (!G) groupes.set(gk, G = { pts: [], pres: false });
+    G.pts.push(v.setFromMatrixPosition(p.matrice).clone());
+    let L = lots.get(p.piece);
+    if (!L) lots.set(p.piece, L = { liste: [], groupes: new Set(), proche: null, loin: null });
+    L.liste.push({ p, G }); L.groupes.add(G);
+  }
+  const creer = (piece, liste, lointaine) => pieces.get(piece).flatMap(({ geometrie, materiau }) => {
+    const col = materiau.startsWith('col_'), mat = col ? M[materiau.slice(4)] : kit.materiaux.get(materiau);
+    if (!mat) { console.warn('colonie : matériau inconnu', materiau); return []; }
+    const im = new THREE.InstancedMesh(geometrie, mat, liste.length); im.name = `kit:${piece}:${materiau}`;
+    // teintes posées dès la création, sur toute la capacité : le shader est construit avec la couleur d'instance
+    liste.forEach(({ p }, i) => { im.setMatrixAt(i, p.matrice); if (!col) im.setColorAt(i, p.teinte || BLANC); });
+    im.userData.teinte = !col;
+    const lumiere = LUMIERES.has(materiau);   // sources ponctuelles : ni ombre portée ni ombre reçue
+    // pas d'ombre portée : vitrages (même opaques), sacs (milliers de coussins, ombre sur leur seul toit) et versions lointaines
+    // (au-delà de la distance proche, les texels de l'ombre sont trop gros pour elles : on épargne la passe d'ombre)
+    im.castShadow = !lumiere && !mat.transparent && !VITRAGES.has(materiau) && !piece.endsWith('sacs') && !lointaine; im.receiveShadow = !lumiere;
+    group.add(im);
+    return [im];
+  });
+  for (const [nom, L] of lots) {
+    L.proche = creer(nom, L.liste, false);
+    if (pieces.has(nom + '__loin')) L.loin = creer(nom + '__loin', L.liste, true);
   }
   for (const G of groupes.values()) {
     G.centre = G.pts.reduce((a, p) => a.add(p), new THREE.Vector3()).divideScalar(G.pts.length);
     G.rayon = Math.max(...G.pts.map(p => p.distanceTo(G.centre))) + 20; delete G.pts;
-    for (const im of G.proche) im.visible = false;   // lointain d'abord ; maj() bascule à l'approche
   }
+  const ecrire = (ims, sel) => {
+    for (const im of ims) {
+      sel.forEach(({ p }, i) => { im.setMatrixAt(i, p.matrice); if (im.userData.teinte) im.setColorAt(i, p.teinte || BLANC); });
+      im.count = sel.length; im.visible = sel.length > 0;
+      im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+      if (sel.length) im.computeBoundingSphere();   // sur les seules instances écrites (count)
+    }
+  };
+  const remplir = (L) => {
+    if (!L.loin) { ecrire(L.proche, L.liste); return; }   // une seule version : toujours entière
+    ecrire(L.proche, L.liste.filter(e => e.G.pres)); ecrire(L.loin, L.liste.filter(e => !e.G.pres));
+  };
+  for (const L of lots.values()) remplir(L);   // lointain d'abord ; maj() bascule à l'approche
   for (const parts of pieces.values()) for (const { geometrie } of parts) own.geo.add(geometrie);
   for (const m of kit.materiaux.values()) { own.mat.add(m); for (const k of ['map', 'normalMap']) if (m[k]) own.tex.add(m[k]); }
+  const changes = new Set();
   const maj = (camera) => {
     for (const G of groupes.values()) {
       const d = camera.position.distanceTo(G.centre) - G.rayon;
       const pres = G.pres ? d < proche + 40 : d < proche;   // hystérésis : pas de va-et-vient à la limite
-      if (pres === G.pres) continue;
-      G.pres = pres; for (const im of G.proche) im.visible = pres; for (const im of G.loin) im.visible = !pres;
+      if (pres !== G.pres) { G.pres = pres; changes.add(G); }
     }
+    if (!changes.size) return;
+    for (const L of lots.values()) if (L.loin) for (const G of changes) if (L.groupes.has(G)) { remplir(L); break; }
+    changes.clear();
   };
   return { group, maj };
 }

@@ -49,8 +49,10 @@ Point de départ : la branche `pilote-colonie-habitats`. Les habitats modulaires
   - teste `kit?.a('<une de ses pièces>')` et, si oui, pose ses pièces au lieu de ses formes simples ; sinon, le
     code d'origine reste le repli et doit continuer de marcher ;
   - pose chaque pièce par `kitPoses.push({ groupe, piece, matrice, teinte })` : `groupe` = un ensemble de 50 à
-    300 m de rayon (bascule proche/lointain et mise hors champ par groupe), `matrice` = `THREE.Matrix4`,
-    `teinte` = `THREE.Color` ou `null` ;
+    300 m de rayon (bascule proche/lointain par groupe), `matrice` = `THREE.Matrix4`,
+    `teinte` = `THREE.Color` ou `null`. `instancier` (`surface/kit-colonie.js`) fait une seule InstancedMesh par
+    pièce, version et matériau pour toute la colonie, et réécrit ses instances quand un groupe bascule : ce qui
+    coûte, c'est le nombre de maillages dessinés, pas les triangles. Les versions lointaines ne portent pas d'ombre ;
   - garde le plan cohérent avec ce qu'elle pose : obstacles pour la marche (`circle`, `capsule`), aires et marques
     au sol (`plan.pads`, `plan.disturb`, `plan.tracks`, `plan.marks`), lumière au sol (`light`), halos de nuit
     (`lampPts`), piétons (`people`).

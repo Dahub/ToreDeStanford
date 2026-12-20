@@ -549,7 +549,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   modules(150, 420, lowEnd ? 10 : 16); modules(700, 820, lowEnd ? 10 : 14); modules(-1300, 300, lowEnd ? 8 : 12);
   // antennes et mât de communication ; pièces Blender du lot Urbain (blender/colonie_urbain.py → modeles/colonie/urbain.glb)
   // si le kit les a, formes simples sinon. Aides de pose communes aux sections 1008 à 1011 : matrice (repère de la page :
-  // (x, y, z) Blender → (x, z, −y)), groupe = maille de 300 m (bascule proche/lointain et mise hors champ par maille) ; au loin, une pièce n'a
+  // (x, y, z) Blender → (x, z, −y)), groupe = maille de 300 m (bascule proche/lointain par maille) ; au loin, une pièce n'a
   // plus qu'un matériau, la peinture teintée par instance : talus, coques et cours reçoivent donc leur teinte de régolithe
   section(1008);
   const UY = V3(0, 1, 0), UC = 300;
@@ -1162,7 +1162,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     for (const k in fleets) for (const im of fleets[k]) im.instanceMatrix.needsUpdate = true;
   });
 
-  // ---------------------------------------------------------------- pièces du kit Blender : versions proches et lointaines, groupe par groupe
+  // ---------------------------------------------------------------- pièces du kit Blender : versions proches et lointaines, bascule groupe par groupe
   if (kitPoses.length) {
     const k = kit.instancier(kitPoses, M, own); root.add(k.group);
     anim.push((t, simT, night, dt, cam) => { if (cam) k.maj(cam); });
