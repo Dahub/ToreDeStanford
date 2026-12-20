@@ -36,7 +36,7 @@ rng = random.Random(1001)
 # ---------------------------------------------------------------- matériaux du lot
 CHARP, ORANGE, MINERAI, RADIA = 'ind_charpente', 'ind_orange', 'ind_minerai', 'ind_radiateur'
 BARD, CONT, BETON, BETONC = 'ville_tole_nervuree', 'ville_conteneur', 'ville_beton_sale', 'ville_beton_clair'
-C.TEINTES_APERCU.update({CHARP: 0x80837f, ORANGE: 0xb65a26, MINERAI: 0x6e5a4c, RADIA: 0x33373c, BARD: 0xd4d0c6,
+C.TEINTES_APERCU.update({CHARP: 0x8e9294, ORANGE: 0xb65a26, MINERAI: 0x6e5a4c, RADIA: 0x33373c, BARD: 0xd4d0c6,
                          CONT: 0xd0ccc0, BETON: 0x8f8a82, BETONC: 0xb8b2a8})
 
 # ---------------------------------------------------------------- pièce : détails propres à une version, densité de cuisson
@@ -300,7 +300,6 @@ def pyl_mod():
     for sx in (-1, 1):
         for sy in (-1, 1):
             poutre_h(P, (sx * PX, sy * PY, 0.0), (sx * PX, sy * PY, 6.0), 0.35, 0.35, CHARP, haut=V3((0, 1, 0)))
-            with P.seul('proche'): P.boite((sx * PX, sy * PY, 0.05), (0.5, 0.5, 0.04), CHARP, 0.0)   # éclisses
     for sy in (-1, 1):
         with P.seul('proche'):
             barre(P, (-PX, sy * PY, 5.9), (PX, sy * PY, 5.9), 0.16, 0.2, CHARP)
@@ -313,9 +312,6 @@ def pyl_mod():
             barre(P, (sx * PX, -PY, 0.15), (sx * PX, PY, 2.95), 0.1, 0.1, CHARP); barre(P, (sx * PX, -PY, 3.05), (sx * PX, PY, 5.8), 0.1, 0.1, CHARP)
             barre(P, (sx * PX, PY, 0.15), (sx * PX, -PY, 2.95), 0.1, 0.1, CHARP); barre(P, (sx * PX, PY, 3.05), (sx * PX, -PY, 5.8), 0.1, 0.1, CHARP)
             barre(P, (sx * PX, -PY, 3.0), (sx * PX, PY, 3.0), 0.12, 0.14, CHARP)
-            for sy in (-1, 1):
-                for z in (0.4, 3.0, 5.6): P.boite((sx * PX * 0.82, sy * PY * 0.9, z), (0.3, 0.3, 0.02), CHARP, 0.0)   # goussets
-    echelle(P, (PX + 0.25, PY - 0.5, 0.0), 6.0, (1, 0, 0), cage=False)
     return P.finir()
 
 def pyl_pied():
@@ -1069,12 +1065,13 @@ def cuissons(noms):
     s0 = sol(0.0, 220, 'sol0')
     def si(n, *a, **k):
         if n in noms: cuire_avec(n, *a, **k)
+    # treillis : tout y est « recoin » à 60 cm près ; recoin court, sinon la poussière des recoins les couvre entièrement
     pile = [('ind_pyl_tete', T(0, 0, 0)), ('ind_pyl_tete', T(LT, 0, 0))]
-    si('ind_conv', [('ind_conv', T(-LT)), ('ind_conv', T(LT))] + [p for p in pile if 'ind_pyl_tete' in noms])
-    si('ind_pyl_tete', [('ind_pyl_mod', T(0, 0, -9))] if 'ind_pyl_mod' in noms else [])
-    si('ind_pyl_mod', [('ind_pyl_mod', T(0, 0, -6)), ('ind_pyl_mod', T(0, 0, 6))])
+    si('ind_conv', [('ind_conv', T(-LT)), ('ind_conv', T(LT))] + [p for p in pile if 'ind_pyl_tete' in noms], recoin=0.2)
+    si('ind_pyl_tete', [('ind_pyl_mod', T(0, 0, -9))] if 'ind_pyl_mod' in noms else [], recoin=0.2)
+    si('ind_pyl_mod', [('ind_pyl_mod', T(0, 0, -6)), ('ind_pyl_mod', T(0, 0, 6))], recoin=0.2)
     si('ind_pyl_pied', [], 0.0, (s0,))
-    si('ind_tour_mod', [('ind_tour_mod', T(0, 0, -TH)), ('ind_tour_mod', T(0, 0, TH))])
+    si('ind_tour_mod', [('ind_tour_mod', T(0, 0, -TH)), ('ind_tour_mod', T(0, 0, TH))], recoin=0.2)
     si('ind_tour_pied', [], 0.0, (s0,))
     si('ind_transfert', [('ind_tour_mod', T(0, 0, -TH - 0.6))] if 'ind_tour_mod' in noms else [])
     si('ind_conv_tete', [])
@@ -1083,7 +1080,7 @@ def cuissons(noms):
     si('ind_usine', [], 0.0, (s0,), portee=6.0, recoin=1.0)
     si('ind_silos', [], 0.0, (s0,), portee=6.0, recoin=1.0)
     si('ind_stock', [], 0.0, (s0,), portee=6.0, recoin=1.0)
-    si('ind_empileur', [('ind_stock', T())] if 'ind_stock' in noms else [], 0.0, (s0,))
+    si('ind_empileur', [('ind_stock', T())] if 'ind_stock' in noms else [], 0.0, (s0,), recoin=0.2)
     si('ind_mat', [], 0.0, (s0,))
     big = sol(0.0, 400, 'sol_grand')
     si('ind_reacteur', [], 0.0, (big,), portee=8.0, recoin=1.5)
@@ -1091,7 +1088,7 @@ def cuissons(noms):
     si('ind_annexe', [], 0.0, (big,), portee=6.0, recoin=1.0)
     si('ind_sphere', [], 0.0, (s0,), portee=5.0)
     si('ind_cheminee', [], 0.0, (s0,), portee=5.0)
-    si('ind_radiateur', [('ind_radiateur', T(-20)), ('ind_radiateur', T(20)), ('ind_radiateur', T(0, 26)), ('ind_radiateur', T(0, -26))], 0.0, (s0,), portee=5.0)
+    si('ind_radiateur', [('ind_radiateur', T(-20)), ('ind_radiateur', T(20)), ('ind_radiateur', T(0, 26)), ('ind_radiateur', T(0, -26))], 0.0, (s0,), portee=5.0, recoin=0.3)
     bpy.data.objects.remove(big)
     for s in (s0, s6): bpy.data.objects.remove(s)
 
