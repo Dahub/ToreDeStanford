@@ -13,7 +13,7 @@ import {
 } from 'three/tsl';
 import { PLANET_R, STATION_ALT } from './site.js';
 import { bloomR170, occlusion, tonalite, finitionSurface } from '../post-tsl.js';
-import { cleUnique } from '../rendu.js';
+import { cleUnique, compilerPour, compilerPasse } from '../rendu.js';
 
 const un = float(1.0);
 // { value } → uniforme TSL vivant : objets (Vector3, Color, Matrix3) partagés par référence, nombres relus à chaque rendu
@@ -241,9 +241,9 @@ export function poussiere(pos, u) {
 export function postSurface({ renderer, scene, camera, lowEnd }) {
   const scenePass = pass(scene, camera, { samples: lowEnd ? 0 : 4 });
   const c0 = scenePass.getTextureNode('output');
-  let hdr0 = c0, ao = null;
+  let hdr0 = c0, ao = null, A = null;
   if (!lowEnd) {
-    const A = occlusion(scene, camera, { echelle: 0.55,
+    A = occlusion(scene, camera, { echelle: 0.55,
       gtao: { radius: 2.5, distanceExponent: 1.4, thickness: 2, scale: 1.1, samples: 12, distanceFallOff: 1.0 },
       pd: { lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 10 } });
     A.reglages.enabled = true; ao = A.reglages;
@@ -256,15 +256,18 @@ export function postSurface({ renderer, scene, camera, lowEnd }) {
   const T = tonalite(renderer, vec4(hdr0.rgb.add(B.node.rgb), 1.0));
   pipeline.outputNode = finitionSurface(T.node, finish.uniforms);
   return { composer: null, ao, bloom: B.reglages, finish, rt: null, pipeline,
-    render: () => { T.maj(); pipeline.render(); }, resize: () => {}, dispose: () => { pipeline.dispose?.(); },
-    // pipelines de la passe pour sa propre cible (MSAA), pas pour le canevas (renderer.compileAsync ne sert à rien ici)
-    compile: async () => { await scenePass.compileAsync(renderer); } };
+    render: () => { T.maj(); pipeline.render(); }, resize: () => {},
+    // toutes les cibles de la chaîne, pas seulement le matériau final : passe de la scène (MSAA ×4, plein écran), occlusion, bloom
+    dispose: () => { pipeline.dispose?.(); B.node.dispose(); A?.dispose(); scenePass.dispose(); },
+    // pipelines de la passe pour sa propre cible (MSAA), pas pour le canevas (renderer.compileAsync ne sert à rien ici) ;
+    // une compilation à la fois sur le renderer, et sa cible remise même en cas d'échec (compilerPasse, rendu.js)
+    compile: async () => { await compilerPasse(renderer, scenePass); } };
 }
 
 // la PMREM du ciel (refreshEnv de surface.js) capturerait une scène vide tant que le matériau du ciel n'est pas compilé
 export async function compilerEnv(renderer, envScene) {
   const rt = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: true,
     generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  const cc = new THREE.CubeCamera(0.5, 100, rt), prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(rt); await renderer.compileAsync(envScene, cc.children[0]); renderer.setRenderTarget(prev); rt.dispose();
+  const cc = new THREE.CubeCamera(0.5, 100, rt);
+  await compilerPour(renderer, rt, envScene, cc.children[0]); rt.dispose();
 }

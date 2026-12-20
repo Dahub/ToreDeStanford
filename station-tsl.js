@@ -10,7 +10,7 @@ import {
   positionWorld, normalWorld, cameraPosition, select,
 } from 'three/tsl';
 import { fbm, fbm4, snoise, craters } from './tsl-bruit.js';
-import { cleUnique } from './rendu.js';
+import { cleUnique, compilerPour } from './rendu.js';
 
 const carre = (x) => x.mul(x);   // pow(x, 2.0) de GLSL (le compilateur en fait x·x, x négatif compris)
 
@@ -62,10 +62,7 @@ export async function pmremScene(renderer, sceneEnv, near = 0.1, far = 1000) {
   const rt = new THREE.CubeRenderTarget(256, { type: THREE.HalfFloatType, colorSpace: THREE.LinearSRGBColorSpace, depthBuffer: true,
     generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const cc = new THREE.CubeCamera(near, far, rt);
-  const prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(rt);
-  await renderer.compileAsync(sceneEnv, cc.children[0]);
-  renderer.setRenderTarget(prev); rt.dispose();
+  await compilerPour(renderer, rt, sceneEnv, cc.children[0]); rt.dispose();   // une compilation à la fois, cible remise (rendu.js)
   return new THREE.PMREMGenerator(renderer).fromScene(sceneEnv, 0, near, far).texture;
 }
 
@@ -100,8 +97,7 @@ export async function voieLactee(renderer, { gN, gCore, intensite = 0.06, taille
   const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.SphereGeometry(1000, 64, 32), m));
   const rt = new THREE.CubeRenderTarget(taille, { type: THREE.HalfFloatType });
   const cc = new THREE.CubeCamera(1, 5000, rt);
-  const prev = renderer.getRenderTarget();
-  renderer.setRenderTarget(rt); await renderer.compileAsync(s, cc.children[0]); renderer.setRenderTarget(prev);
+  await compilerPour(renderer, rt, s, cc.children[0]);
   cc.update(renderer, s); m.dispose();
   return rt.texture;
 }
