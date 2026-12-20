@@ -13,7 +13,7 @@ const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shade
 // câble : faisceau de nanotubes de 20 m de large (comme côté station), plan x-y, centré sur l'axe ;
 // deux voies de grimpeurs, une sur chaque face du faisceau : A (côté nord, montées) et B (côté sud, cabine d'arrivée)
 
-export function buildColony(THREE, M, own, lowEnd, plan0 = null, hab = null) {
+export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const rnd = mulberry32(2207);
   const plan = plan0 || { lights: [], pads: [], marks: [], disturb: [], tracks: [], obst: [] };
@@ -172,9 +172,9 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, hab = null) {
     light(cx, cz, n * 20 + 40, 0.45); plan.pads.push({ x: cx, z: cz, w: n * 22 + 20, d: L + 30, a: -ang });
   };
   greenhouses(-150, 1010, 8, 80, 0.15); greenhouses(-900, -100, 6, 60, 0.4); greenhouses(820, 520, 5, 70, -0.9);
-  // habitats modulaires empilés : pièces Blender (surface/habitats.js) si le kit est chargé, boîtes sinon
+  // habitats modulaires empilés : pièces Blender (surface/kit-colonie.js) si le kit est chargé, boîtes sinon
   const habPoses = [];
-  const modules = (cx, cz, n) => hab ? modulesKit(cx, cz, n) : modulesSimples(cx, cz, n);
+  const modules = (cx, cz, n) => kit?.a('hab_A') ? modulesKit(cx, cz, n) : modulesSimples(cx, cz, n);
   const modulesSimples = (cx, cz, n) => {
     for (let k = 0; k < n; k++) {
       const a = rnd() * 6.283, d = 10 + rnd() * 55, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d, y = footY(x, z, 8), ry = Math.round(rnd() * 4) * Math.PI / 2 + 0.2;
@@ -246,7 +246,10 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, hab = null) {
     light(cx, cz, 120, 0.55); plan.disturb.push({ x: cx, z: cz, rx: 110, rz: 100 }); plan.pads.push({ x: cx, z: cz, r: 75 });
   };
   modules(150, 420, lowEnd ? 10 : 16); modules(700, 820, lowEnd ? 10 : 14); modules(-1300, 300, lowEnd ? 8 : 12);
-  if (habPoses.length) root.add(hab.instancier(habPoses, M, own));
+  if (habPoses.length) {   // versions proches et lointaines, quartier par quartier, selon la caméra
+    const k = kit.instancier(habPoses, M, own); root.add(k.group);
+    anim.push((t, simT, night, dt, cam) => { if (cam) k.maj(cam); });
+  }
   // antennes et mât de communication
   const dish = new THREE.SphereGeometry(1, 20, 6, 0, 6.283, 0, 0.75); own.geo.add(dish);
   for (const [x, z, s] of [[-1050, -450, 9], [-1000, -520, 6], [-1110, -520, 6], [-2350, 1450, 7], [-250, -330, 14]]) {

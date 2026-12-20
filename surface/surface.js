@@ -50,7 +50,8 @@ import { makeAtmo, buildSky, skyState } from './ciel.js';
 import { buildSiteMaps, buildTerrain, buildRocks } from './terrain.js';
 import { loadTextures, makeMaterials } from './materiaux.js';
 import { buildColony } from './colonie.js';
-import { chargerHabitats } from './habitats.js';
+import { chargerKitColonie } from './kit-colonie.js';
+const KIT_COLONIE = ['habitats.glb'];   // modèles Blender de la colonie (modeles/colonie/), chargés ensemble
 import { buildAnchor, ANCH, PAX_R, BAYS, PAX_BAY } from './ancrage.js';
 import { createControls } from './controles.js';
 
@@ -75,11 +76,11 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   await tick();
   prog(0.15, 'Colonie');
   const plan = { lights: [], pads: [], marks: [], disturb: [], tracks: [], obst: [] };
-  const habP = chargerHabitats({ THREE, renderer, ANISO, atmo });   // modèles Blender des habitats, chargés pendant l'ancrage
+  const kitP = chargerKitColonie({ THREE, renderer, ANISO, atmo, fichiers: KIT_COLONIE });   // modèles Blender, chargés pendant l'ancrage
   const anc = buildAnchor(THREE, M, own, lowEnd, plan, heightAt, atmo); scene.add(anc.group);
   // le grimpeur passagers détaillé doit être en place avant l'arrivée (la caméra s'y assoit) ; 8 s au plus
   await Promise.race([anc.paxReady, new Promise(r => setTimeout(r, 8000))]);
-  const colony = buildColony(THREE, M, own, lowEnd, plan, await habP); scene.add(colony.group);
+  const colony = buildColony(THREE, M, own, lowEnd, plan, await kitP); scene.add(colony.group);
   await tick();
   prog(0.35, 'Carte du site');
   const maps = buildSiteMaps(THREE, colony.plan, ANISO, lowEnd); own.tex.add(maps.site); own.tex.add(maps.glow);
@@ -288,7 +289,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     M.fenetresB.emissiveIntensity = M.fenetres.emissiveIntensity; M.puits.emissiveIntensity = 0.15 + 3.2 * night; M.hublot.emissiveIntensity = 0.15 + 5 * night; M.cultures.emissiveIntensity = 0.3 + 1.4 * night;
     M.visiere.emissiveIntensity = 0.2 + 1.6 * night; M.verre.emissiveIntensity = 0.2 * night; M.signes.emissiveIntensity = 0.25 + 2.2 * night;
     const blink = (Math.sin(t * 2.4) > 0.55 ? 1 : 0.08); for (const b of BLINK) b.emissiveIntensity = (2 + 6 * night) * blink;
-    for (const f of colony.anim) f(t, simT, night, dt);
+    for (const f of colony.anim) f(t, simT, night, dt, camera);
     // arrivée
     let arrY = null;
     if (arrival) {

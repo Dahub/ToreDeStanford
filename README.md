@@ -50,7 +50,7 @@ blender -b --factory-startup -P blender/grimpeur_passagers.py -- . [dossier des 
 blender -b --factory-startup -P blender/colonie_habitats.py -- . [dossier des rendus de contrôle]
 ```
 
-Les habitats modulaires de la colonie (`surface/habitats.js`) viennent de `blender/colonie_habitats.py` :
+Les habitats modulaires de la colonie (`surface/kit-colonie.js`) viennent de `blender/colonie_habitats.py` (outils communs : `blender/colonie_commun.py`, version lointaine de chaque pièce comprise) :
 coques chanfreinées à panneaux et cerclages, hublots, portes étanches, pieds à vérin, sas et escalier, sacs de régolithe,
 équipements de toit, caisses et réservoirs, en `modeles/colonie/habitats.glb`. Ils prennent les matériaux du kit de la
 ville (`ville/kit.js`) et une peinture de coque procédurale (`modeles/colonie/materiaux/`) ; l'occlusion, la poussière

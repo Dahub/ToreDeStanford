@@ -29,7 +29,7 @@
 //  matériaux en TSL (ville/kit-tsl.js, même rendu, mêmes réglages) au lieu des onBeforeCompile ; la page doit alors
 //  faire pointer 'three' sur build/three.webgpu.js (voir ville/apercu.html). Rien ne change en WebGLRenderer.
 //
-//  Options ajoutées pour la colonie d'Ashar IV (surface/habitats.js ; rien ne change sans elles) :
+//  Options ajoutées pour la colonie d'Ashar IV (surface/kit-colonie.js ; rien ne change sans elles) :
 //  · chargerKit({ materiaux: ['ville_metal_peint', …] }) ne crée que ces matériaux (et ne charge que leurs textures) ;
 //  · chargerKit({ extra: { nom: def } }) : matériaux en plus de materiaux.json (même format ; `carte` est relative à
 //    materiaux/, '../../colonie/materiaux/peinture' par exemple) ; def.usure : couleur des éclats d'usure (tout matériau) ;
