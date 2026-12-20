@@ -84,7 +84,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   };
   const pl = SITE.plant, plY = H(pl.x, pl.z), pit = SITE.pit, pitBot = H(pit.x, pit.z);
   // lignes : points de passage (les coudes sont des tours de transfert), garde au sol ; debut / fin : ce qui les termine
-  const LIGNES = [
+  const IND_LIGNES = [
     { pts: [[pit.x - 60, pitBot + 6, pit.z + 30], [pl.x + 40, plY + 26, pl.z - 20]], clear: 5, debut: 'queue', fin: 'usine' },
     { pts: [[pl.x - 30, plY + 24, pl.z + 20], [900, 34, -700], [330, 40, -390], [62, 44, -322]], clear: 7, debut: 'usine', fin: 'tete' },   // vers la baie de chargement nord
     { pts: [[900, 34, -700], [420, 40, -60], [322, 44, -20]], clear: 7, debut: 'jonction', fin: 'tete' },                                            // vers la baie est
@@ -95,14 +95,14 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   const IND = { LT: 26, tete: 3, mod: 6, tour: 8, dalle: 0.6, maison: 6.5, chunk: 260 };   // cotes des pièces Blender
   const indM = (p, ry) => new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromAxisAngle(up, ry), V3(1, 1, 1));
   const indPose = (groupe, piece, matrice, teinte = null) => kitPoses.push({ groupe, piece, matrice, teinte });
-  const azimut = (a, b) => Math.atan2(-(b.z - a.z), b.x - a.x);   // ry qui envoie +X local de a vers b
+  const indAzimut = (a, b) => Math.atan2(-(b.z - a.z), b.x - a.x);   // ry qui envoie +X local de a vers b
   // travée de a à b : +X local le long de la travée (pente comprise), étiré à sa longueur ; Y local au plus près de la verticale
-  const travee = (a, b) => {
+  const indTravee = (a, b) => {
     const d = b.clone().sub(a), L = d.length(), x = d.divideScalar(L), y = up.clone().addScaledVector(x, -x.y).normalize();
     return new THREE.Matrix4().makeBasis(x.clone().multiplyScalar(L / IND.LT), y, new THREE.Vector3().crossVectors(x, y)).setPosition(a);
   };
   // pylône : tête sous la galerie (p), modules de mât jusque sous le sol, socles au sol
-  const pylone = (groupe, p, ry) => {
+  const indPylone = (groupe, p, ry) => {
     const sol = footY(p.x, p.z, 2.2), haut = p.y - IND.tete, n = Math.max(0, Math.ceil((haut - sol) / IND.mod));
     indPose(groupe, 'ind_pyl_tete', indM(p, ry));
     for (let k = 1; k <= n; k++) indPose(groupe, 'ind_pyl_mod', indM(V3(p.x, haut - k * IND.mod, p.z), ry));
@@ -110,7 +110,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   };
   // tour de transfert : local à plancher p.y, modules de 8 m jusque sous le sol, socles
   const TEINTE_IND = new THREE.Color(0xd8d3c8);
-  const tourTransfert = (groupe, p, ry) => {
+  const indTour = (groupe, p, ry) => {
     const sol = footY(p.x, p.z, 7), haut = p.y - IND.dalle, n = Math.max(1, Math.ceil((haut - sol) / IND.tour));
     indPose(groupe, 'ind_transfert', indM(p, ry), TEINTE_IND);
     for (let k = 1; k <= n; k++) indPose(groupe, 'ind_tour_mod', indM(V3(p.x, haut - k * IND.tour, p.z), ry), TEINTE_IND);
@@ -119,7 +119,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     circle(p.x, p.z, 8); light(p.x, p.z, 40, 0.5);
   };
   // profil d'une ligne : les mêmes points que les formes simples (n = round(L / 26) travées par segment)
-  const profil = (pts, clear) => {
+  const indProfil = (pts, clear) => {
     const out = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i], c = pts[i + 1], L = Math.hypot(c[0] - a[0], c[2] - a[2]), n = Math.max(1, Math.round(L / 26));
@@ -130,22 +130,22 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     }
     return out;
   };
-  const galerieKit = (nom, pts, clear, debut, fin, teinte = TEINTE_IND) => {
-    const P = profil(pts, clear); let s = 0;
+  const indGalerie = (nom, pts, clear, debut, fin, teinte = TEINTE_IND) => {
+    const P = indProfil(pts, clear); let s = 0;
     const grp = () => `ind-${nom}-${Math.floor(s / IND.chunk)}`;
     const tours = new Set(P.map((q, i) => (q.coude || (i === 0 && debut === 'jonction')) ? i : -1).filter(i => i >= 0));
     for (let i = 0; i < P.length - 1; i++) {
       let a = P[i].p.clone(), b = P[i + 1].p.clone(); const d = b.clone().sub(a).normalize();
       if (tours.has(i)) a.addScaledVector(d, IND.maison); if (tours.has(i + 1)) b.addScaledVector(d, -IND.maison);   // jusqu'au mur du local
-      const m = travee(a, b); indPose(grp(), 'ind_conv', m, teinte);
+      const m = indTravee(a, b); indPose(grp(), 'ind_conv', m, teinte);
       if (i % 2 === 0) { const q = V3(13, 2.21, -1.0).applyMatrix4(m); lampPts.push([q.x, q.y, q.z, 0.45]); }
       s += P[i].p.distanceTo(P[i + 1].p);
       // appuis : pylône à chaque point intérieur qui n'est pas une tour ; bouts selon la ligne
-      const j = i + 1, ry = azimut(P[i].p, P[j].p);
-      if (tours.has(j)) tourTransfert(grp(), P[j].p, ry);
-      else if (j < P.length - 1) pylone(grp(), P[j].p, ry);
+      const j = i + 1, ry = indAzimut(P[i].p, P[j].p);
+      if (tours.has(j)) indTour(grp(), P[j].p, ry);
+      else if (j < P.length - 1) indPylone(grp(), P[j].p, ry);
     }
-    const a0 = P[0].p, r0 = azimut(a0, P[1].p), n = P.length - 1, an = P[n].p, rn = azimut(P[n - 1].p, an);
+    const a0 = P[0].p, r0 = indAzimut(a0, P[1].p), n = P.length - 1, an = P[n].p, rn = indAzimut(P[n - 1].p, an);
     s = 0;
     if (debut === 'queue') {   // (une ligne qui part d'une jonction trouve sa tour posée par l'autre ligne)
       indPose(grp(), 'ind_conv_queue', indM(a0, r0), TEINTE_IND);
@@ -155,14 +155,14 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     const gFin = `ind-${nom}-fin`;
     if (fin === 'tete') {
       indPose(gFin, 'ind_conv_tete', indM(an, rn), TEINTE_IND);
-      pylone(gFin, an.clone().add(V3(Math.cos(rn) * 1.5, 0, -Math.sin(rn) * 1.5)), rn);
+      indPylone(gFin, an.clone().add(V3(Math.cos(rn) * 1.5, 0, -Math.sin(rn) * 1.5)), rn);
       const m = indM(an, rn); for (const z of [-3.4, 3.4]) { const q = V3(6.1, 5.5, z).applyMatrix4(m); lampPts.push([q.x, q.y, q.z, 0.7]); }
     }
     for (let i = 0; i < pts.length - 1; i++) capsule(pts[i][0], pts[i][2], pts[i + 1][0], pts[i + 1][2], 2.5);
   };
-  if (kit?.a('ind_conv')) LIGNES.forEach((l, i) => galerieKit('c' + i, l.pts, l.clear, l.debut, l.fin));
+  if (kit?.a('ind_conv')) IND_LIGNES.forEach((l, i) => indGalerie('c' + i, l.pts, l.clear, l.debut, l.fin));
   else {
-    for (const l of LIGNES) conveyor(l.pts, l.clear);
+    for (const l of IND_LIGNES) conveyor(l.pts, l.clear);
     root.add(conv.build('convoyeurs', tiles));
   }
 
@@ -183,7 +183,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     indPose(G, 'ind_silos', mS, new THREE.Color(0xe2ddd2)); capsule(sx, sz - 42, sx, sz + 34, 8);
     for (const [lx, ly, lz] of [[-27, -7.4, 27.5], [27, -7.4, 27.5], [-42.3, -4.6, 35.5]]) { const q = loc(lx, ly, lz, mS); lampPts.push([q.x, q.y, q.z, 0.8]); }
     const vers = (a, b) => [[a.x, a.y, a.z], [b.x, b.y, b.z]];
-    galerieKit('silos', vers(loc(20, -16, 14), loc(-38, 0, 30, mS)), 2, 'usine', 'usine');
+    indGalerie('silos', vers(loc(20, -16, 14), loc(-38, 0, 30, mS)), 2, 'usine', 'usine');
     // tas de minerai et empileurs radiaux (côté +y local), alimentés depuis les murs du criblage et du primaire
     const hz = mulberry32(1002), TAS = [[-20, 95, 'tas0'], [25, 92, 'tas1'], [68, 70, 'tas2']], PIQ = { tas0: [-10, 18, 9], tas1: [5, 18, 9], tas2: [30, 10, 9] };
     for (const [bx, by, pq] of TAS) {
@@ -194,7 +194,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
       const mE = indM(c, ry); indPose(G, 'ind_empileur', mE, TEINTE_IND);
       const q = V3(-4, 24.6, -0.9).applyMatrix4(mE); lampPts.push([q.x, q.y, q.z, 0.8]);
       const queue = V3(-40, 2.2, 0).applyMatrix4(mE); queue.y = H(queue.x, queue.z) + 2.2;
-      galerieKit(pq, vers(loc(...PIQ[pq]), queue), 2, 'usine', 'usine');
+      indGalerie(pq, vers(loc(...PIQ[pq]), queue), 2, 'usine', 'usine');
       circle(c.x, c.z, 30 * s); capsule(queue.x, queue.z, c.x, c.z, 3);
     }
     // mâts d'éclairage autour de l'usine (aux places des formes simples)

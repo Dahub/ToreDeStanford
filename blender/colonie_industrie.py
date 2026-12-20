@@ -281,10 +281,10 @@ def pyl_tete():
     P = PieceI('ind_pyl_tete', dens=6.0)
     poutre_h(P, (0, -2.5, -0.35), (0, 2.5, -0.35), 0.7, 0.42, CHARP)
     for sy in (-1, 1):
-        P.boite((0, sy * YT, -0.025), (0.5, 0.42, 0.05), SOMBRE, 0.0)                        # appuis glissants
         with P.seul('proche'):
+            P.boite((0, sy * YT, -0.025), (0.5, 0.42, 0.05), SOMBRE, 0.0)                    # appuis glissants
             for sx in (-1, 1): P.cyl((sx * 0.18, sy * YT + 0.14, -0.01), (sx * 0.18, sy * YT + 0.14, 0.06), 0.025, SOMBRE, 6, 0.0)
-        poutre_h(P, (-PX - 0.2, sy * PY, -0.95), (PX + 0.2, sy * PY, -0.95), 0.5, 0.3, CHARP)
+        with P.seul('proche'): poutre_h(P, (-PX - 0.2, sy * PY, -0.95), (PX + 0.2, sy * PY, -0.95), 0.5, 0.3, CHARP)
         for sx in (-1, 1):
             poutre_h(P, (sx * PX, sy * PY, -3.0), (sx * PX, sy * PY, -0.7), 0.35, 0.35, CHARP, haut=V3((0, 1, 0)))
             with P.seul('proche'):
@@ -306,9 +306,12 @@ def pyl_mod():
             barre(P, (-PX, sy * PY, 0.15), (PX, sy * PY, 5.8), 0.1, 0.1, CHARP)
             barre(P, (PX, sy * PY, 0.15), (-PX, sy * PY, 5.8), 0.1, 0.1, CHARP)
     for sx in (-1, 1):
-        barre(P, (sx * PX, -PY, 5.9), (sx * PX, PY, 5.9), 0.16, 0.2, CHARP)
         barre(P, (sx * PX, -PY, 0.15), (sx * PX, PY, 5.8), 0.1, 0.1, CHARP)
         with P.seul('proche'):
+            barre(P, (sx * PX, -PY, 5.9), (sx * PX, PY, 5.9), 0.16, 0.2, CHARP)
+            for sy in (-1, 1):
+                for z in (0.4, 3.0, 5.6): P.boite((sx * PX * 0.82, sy * PY * 0.9, z), (0.3, 0.3, 0.02), CHARP, 0.0)   # goussets
+                P.boite((sx * PX, sy * PY, 0.05), (0.5, 0.5, 0.04), CHARP, 0.0)                                     # éclisses
             barre(P, (sx * PX, -PY, 0.15), (sx * PX, PY, 2.95), 0.1, 0.1, CHARP); barre(P, (sx * PX, -PY, 3.05), (sx * PX, PY, 5.8), 0.1, 0.1, CHARP)
             barre(P, (sx * PX, PY, 0.15), (sx * PX, -PY, 2.95), 0.1, 0.1, CHARP); barre(P, (sx * PX, PY, 3.05), (sx * PX, -PY, 5.8), 0.1, 0.1, CHARP)
             barre(P, (sx * PX, -PY, 3.0), (sx * PX, PY, 3.0), 0.12, 0.14, CHARP)
@@ -319,8 +322,8 @@ def pyl_pied():
     for sx in (-1, 1):
         for sy in (-1, 1):
             P.boite((sx * PX, sy * PY, -0.7), (0.9, 0.9, 1.8), BETON, 0.0)
-            P.boite((sx * PX, sy * PY, 0.215), (0.55, 0.55, 0.03), SOMBRE, 0.0)
             with P.seul('proche'):
+                P.boite((sx * PX, sy * PY, 0.215), (0.55, 0.55, 0.03), SOMBRE, 0.0)
                 for gx in (-1, 1):
                     for gy in (-1, 1): P.cyl((sx * PX + gx * 0.2, sy * PY + gy * 0.2, 0.2), (sx * PX + gx * 0.2, sy * PY + gy * 0.2, 0.3), 0.025, SOMBRE, 6, 0.0)
     for sy in (-1, 1): P.boite((0, sy * PY, -0.4), (2 * PX, 0.5, 0.6), BETON, 0.0)
@@ -335,16 +338,17 @@ def tour_mod():
             poutre_h(P, (sx * TX, sy * TX, 0), (sx * TX, sy * TX, TH), 0.6, 0.5, CHARP, haut=V3((1, 1, 0)))
     for z in (TH / 2, TH - 0.2):
         for a, b in (((-TX, -TX), (TX, -TX)), ((TX, -TX), (TX, TX)), ((TX, TX), (-TX, TX)), ((-TX, TX), (-TX, -TX))):
-            barre(P, (*a, z), (*b, z), 0.25, 0.4, CHARP)
-    for (ax, ay), (bx, by) in (((-TX, -TX), (TX, -TX)), ((TX, -TX), (TX, TX)), ((TX, TX), (-TX, TX)), ((-TX, TX), (-TX, -TX))):
+            with P.seul('proche' if z < TH / 2 + 1 else None): barre(P, (*a, z), (*b, z), 0.25, 0.4, CHARP)
+    for f, ((ax, ay), (bx, by)) in enumerate((((-TX, -TX), (TX, -TX)), ((TX, -TX), (TX, TX)), ((TX, TX), (-TX, TX)), ((-TX, TX), (-TX, -TX)))):
         for z0, z1 in ((0.2, TH / 2 - 0.2), (TH / 2 + 0.2, TH - 0.4)):
-            P.cyl((ax, ay, z0), (bx, by, z1), 0.09, CHARP, 8, 0.0)
+            with P.seul('proche' if f % 2 else None): P.cyl((ax, ay, z0), (bx, by, z1), 0.09, CHARP, 8, 0.0)
             with P.seul('proche'): P.cyl((bx, by, z0), (ax, ay, z1), 0.09, CHARP, 8, 0.0)
     # escalier intérieur : deux volées par module, paliers en caillebotis
-    escalier(P, (-3.6, -3.2, 0.0), (1.2, -3.2, TH / 2), 1.0)
-    P.boite((2.4, -3.2 + 0.6, TH / 2 - 0.02), (2.4, 2.4, 0.05), GRILLE, 0.0)
-    escalier(P, (1.2, -2.0, TH / 2), (-3.6, -2.0, TH), 1.0)
-    P.boite((-4.4, -2.6, TH - 0.02), (1.6, 2.4, 0.05), GRILLE, 0.0)
+    with P.seul('proche'):
+        escalier(P, (-3.6, -3.2, 0.0), (1.2, -3.2, TH / 2), 1.0)
+        P.boite((2.4, -3.2 + 0.6, TH / 2 - 0.02), (2.4, 2.4, 0.05), GRILLE, 0.0)
+        escalier(P, (1.2, -2.0, TH / 2), (-3.6, -2.0, TH), 1.0)
+        P.boite((-4.4, -2.6, TH - 0.02), (1.6, 2.4, 0.05), GRILLE, 0.0)
     with P.seul('proche'):
         for z in (TH / 2, TH): barre(P, (-TX, -1.2, z - 0.15), (TX, -1.2, z - 0.15), 0.12, 0.25, CHARP)
         P.cyl((TX - 0.9, TX - 0.6, 0), (TX - 0.9, TX - 0.6, TH), 0.12, PEINT, 10, 0.0)     # conduite d'air comprimé
@@ -751,7 +755,8 @@ def empileur():
         P.cyl((q.x - 3.0, sy * 3.2, 1.2), (q.x, sy * 1.2, q.z - 0.2), 0.22, ORANGE, 10, 0.0)
         P.cyl((q.x + 3.0, sy * 3.2, 1.2), (q.x, sy * 1.2, q.z - 0.2), 0.22, ORANGE, 10, 0.0)
         P.boite((q.x, sy * 3.2, 1.0), (7.4, 0.6, 0.6), ORANGE, 0.02)
-        for sx in (-1, 1): P.cyl((q.x + sx * 2.8, sy * 3.2 - 0.35, 0.7), (q.x + sx * 2.8, sy * 3.2 + 0.35, 0.7), 0.7, CAOUT, 16, 0.0)
+        with P.seul('proche'):
+            for sx in (-1, 1): P.cyl((q.x + sx * 2.8, sy * 3.2 - 0.35, 0.7), (q.x + sx * 2.8, sy * 3.2 + 0.35, 0.7), 0.7, CAOUT, 16, 0.0)
     barre(P, (q.x, -3.2, 1.0), (q.x, 3.2, 1.0), 0.5, 0.5, ORANGE)
     P.boite((q.x - 1.8, 2.2, 2.4), (1.6, 1.2, 1.4), PLAST, 0.03)                               # armoire et moteur de translation
     P.boite((-41.0, 0, 1.2), (3.0, 3.0, 2.4), BETON, 0.03)                                     # pivot et trémie de queue
@@ -831,9 +836,9 @@ def reacteur():
     P.cyl((0, Rc - 0.9, 9.0), (0, Rc + 0.4, 9.0), 7.5, SOMBRE, 40, 0.02)
     P.anneau((0, Rc + 0.9, 9.0), (0, 1, 0), 5.4, 7.2, 0.4, PEINT, 40, 0.0)
     P.boite((0, Rc + 1.3, 1.5), (14.0, 3.0, 0.4), BETON, 0.02)
-    batiment(P, -Rc - 13.0, -Rc + 1.0, -6.0, 6.0, 0.0, 10.0, pas=2.4, socle=0.6)
-    porte(P, (-Rc - 13.0, 0.0, 0.0), (-1, 0, 0)); porte(P, (-Rc - 13.0, 3.0, 0.0), (-1, 0, 0), 2.2, 3.0, False)
-    fenetres(P, (-Rc - 12, -6, 0), (-Rc - 1, -6, 0), 6.0, (0, -1, 0), 0.7, 4)
+    batiment(P, -Rc - 9.0, -Rc + 1.0, -4.5, 4.5, 0.0, 8.0, pas=2.4, socle=0.6)            # sous le tore (r < 55), entre les tuyauteries
+    porte(P, (-Rc - 9.0, -1.4, 0.0), (-1, 0, 0)); porte(P, (-Rc - 9.0, 2.2, 0.0), (-1, 0, 0), 2.2, 3.0, False)
+    fenetres(P, (-Rc - 8, -4.5, 0), (-Rc - 1, -4.5, 0), 5.0, (0, -1, 0), 0.7, 3)
     # tore de confinement : coque sombre, 24 bobinages, chevalets
     R0, r0, zt = 64.0, 7.0, 12.0
     with P.seul('proche'): tore(P, (0, 0, zt), R0, r0, SOMBRE, 128, 20)
@@ -874,11 +879,12 @@ def reacteur():
         barre(P, d * (R0 + r0 + 3.0) + UP * zp, d * (R0 + 1.5) + UP * zp, 1.4, 0.4, CHARP)
         P.boite(d * (R0 + r0 + 3.0) + UP * (zp / 2), (0.5, 0.5, zp), CHARP, 0.0)
     # collecteur annulaire au sol, sur sellettes
-    ring = []; Rr = 76.0
-    for k in range(73):
-        a = 2 * math.pi * k / 72; ring.append(V3((math.cos(a) * Rr, math.sin(a) * Rr, 1.4)))
-    for p0, p1 in zip(ring[:-1], ring[1:]): P.cyl(p0, p1, 0.6, PEINT, 12, 0.0, caps=False)
-    for p in ring[:-1:3]: P.boite(p - UP * 0.9, (0.6, 1.6, 0.9), BETON, 0.0, Matrix.Rotation(math.atan2(p.y, p.x), 4, 'Z'))
+    Rr = 76.0
+    for a0, a1 in ((30.0, 185.0), (245.0, 330.0)):
+        n = int((a1 - a0) / 5); arc = [V3((math.cos(math.radians(a0 + (a1 - a0) * k / n)) * Rr, math.sin(math.radians(a0 + (a1 - a0) * k / n)) * Rr, 1.4)) for k in range(n + 1)]
+        for p0, p1 in zip(arc[:-1], arc[1:]): P.cyl(p0, p1, 0.6, PEINT, 12, 0.0, caps=False)
+        for p in arc[::3]: P.boite(p - UP * 0.9, (0.6, 1.6, 0.9), BETON, 0.0, Matrix.Rotation(math.atan2(p.y, p.x), 4, 'Z'))
+        for p in (arc[0], arc[-1]): P.cyl(p, p * (1 - 1.2 / Rr), 0.75, SOMBRE, 12, 0.0)       # brides d'extrémité
     # éclairage : projecteurs sur la ceinture haute
     for k in range(8):
         a = 2 * math.pi * k / 8 + 0.2; d = V3((math.cos(a), math.sin(a), 0))
@@ -1028,9 +1034,10 @@ def radiateur():
     cinq poteaux, collecteurs haut et bas, nourrice au sol sur sellettes, contreventement d'extrémité. Origine : centre,
     au sol. Les modules se posent bout à bout."""
     P = PieceI('ind_radiateur', dens=6.0)
+    with P.seul('loin'): P.boite((0, 0, 7.5), (19.9, 0.14, 12.6), RADIA, 0.0)
     for k in range(4):
         xc = -7.5 + 5.0 * k
-        P.boite((xc, 0, 7.5), (4.86, 0.14, 12.6), RADIA, 0.0)
+        with P.seul('proche'): P.boite((xc, 0, 7.5), (4.86, 0.14, 12.6), RADIA, 0.0)
         with P.seul('proche'):
             P.boite((xc, 0, 13.9), (4.86, 0.3, 0.2), SOMBRE, 0.0)
             P.boite((xc, 0, 1.1), (4.86, 0.3, 0.2), SOMBRE, 0.0)
@@ -1083,11 +1090,11 @@ def cuissons(noms):
     si('ind_empileur', [('ind_stock', T())] if 'ind_stock' in noms else [], 0.0, (s0,), recoin=0.2)
     si('ind_mat', [], 0.0, (s0,))
     big = sol(0.0, 400, 'sol_grand')
-    si('ind_reacteur', [], 0.0, (big,), portee=8.0, recoin=1.5)
+    si('ind_reacteur', [], 0.0, (big,), portee=8.0, recoin=0.4)
     si('ind_turbines', [], 0.0, (big,), portee=6.0, recoin=1.0)
     si('ind_annexe', [], 0.0, (big,), portee=6.0, recoin=1.0)
     si('ind_sphere', [], 0.0, (s0,), portee=5.0)
-    si('ind_cheminee', [], 0.0, (s0,), portee=5.0)
+    si('ind_cheminee', [], 0.0, (s0,), portee=5.0, recoin=0.3)
     si('ind_radiateur', [('ind_radiateur', T(-20)), ('ind_radiateur', T(20)), ('ind_radiateur', T(0, 26)), ('ind_radiateur', T(0, -26))], 0.0, (s0,), portee=5.0, recoin=0.3)
     bpy.data.objects.remove(big)
     for s in (s0, s6): bpy.data.objects.remove(s)
