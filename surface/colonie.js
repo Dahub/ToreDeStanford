@@ -255,16 +255,34 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     light(cx, cz, 120, 0.55); plan.disturb.push({ x: cx, z: cz, rx: 110, rz: 100 }); plan.pads.push({ x: cx, z: cz, r: 75 });
   };
   modules(150, 420, lowEnd ? 10 : 16); modules(700, 820, lowEnd ? 10 : 14); modules(-1300, 300, lowEnd ? 8 : 12);
-  // antennes et mât de communication
+  // antennes et mât de communication ; pièces Blender du lot Urbain (blender/colonie_urbain.py → modeles/colonie/urbain.glb)
+  // si le kit les a, formes simples sinon. Aides de pose communes aux sections 1008 à 1011 : matrice (repère de la page :
+  // (x, y, z) Blender → (x, z, −y)), groupe = maille de 150 m (bascule proche/lointain et mise hors champ par maille)
   section(1008);
+  const UY = V3(0, 1, 0), UC = 150;
+  const uMat = (x, y, z, ry, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UY, ry), V3(sx, sy, sz));
+  const uPose = (piece, m, teinte = null) => { const p = V3(0, 0, 0).setFromMatrixPosition(m);
+    kitPoses.push({ groupe: 'urb:' + Math.floor(p.x / UC) + ',' + Math.floor(p.z / UC), piece, matrice: m, teinte }); };
+  const uLoc = (m, bx, by, bz) => V3(bx, bz, -by).applyMatrix4(m);           // point du repère Blender de la pièce → monde
+  const uHalo = (m, bx, by, bz, s) => { const p = uLoc(m, bx, by, bz); lampPts.push([p.x, p.y, p.z, s]); };
+  const uCouleur = (c) => new THREE.Color(c);
   const dish = new THREE.SphereGeometry(1, 20, 6, 0, 6.283, 0, 0.75); own.geo.add(dish);
+  const KA = kit?.a('urb_mat');
   for (const [x, z, s] of [[-1050, -450, 9], [-1000, -520, 6], [-1110, -520, 6], [-2350, 1450, 7], [-250, -330, 14]]) {
-    const y = H(x, z); cyl(city, 'gris', x, y + s * 0.6, z, s * 0.12, s * 1.2, 8); city.add('blanc', dish, x, y + s * 1.25, z, rnd() * 6, -1.0, 0, s, s * 0.5, s);
-    box(city, 'gris', x, y + 1, z, s * 0.6, 2, s * 0.6); circle(x, z, s * 0.7);
+    const y = H(x, z), az = rnd() * 6;
+    if (KA) uPose('urb_parabole', uMat(x, footY(x, z, s * 0.3), z, az, s / 10, s / 10, s / 10), uCouleur(0xe2ddd2));
+    else { cyl(city, 'gris', x, y + s * 0.6, z, s * 0.12, s * 1.2, 8); city.add('blanc', dish, x, y + s * 1.25, z, az, -1.0, 0, s, s * 0.5, s);
+      box(city, 'gris', x, y + 1, z, s * 0.6, 2, s * 0.6); }
+    circle(x, z, s * 0.7);
   }
-  { const x = -260, z = -180, y = H(x, z), Hm = 120; for (let i = 0; i < 3; i++) { const a = i * 2.094; strut(city, 'gris', V3(x + Math.cos(a) * 6, y, z + Math.sin(a) * 6), V3(x + Math.cos(a) * 1.2, y + Hm, z + Math.sin(a) * 1.2), 0.45); }
-    for (let k = 1; k <= 4; k++) city.add('rouge', G.lamp, x, y + Hm * k / 4 + 1, z, 0, 0, 0, 0.9, 0.9, 0.9); circle(x, z, 8); }
+  { const x = -260, z = -180, y = H(x, z), Hm = 120;
+    if (KA) { const m = uMat(x, footY(x, z, 6), z, 0); uPose('urb_mat', m, null); uHalo(m, 9.0, -4.9, 2.6, 0.4); circle(x + 9, z + 3, 3); }
+    else { for (let i = 0; i < 3; i++) { const a = i * 2.094; strut(city, 'gris', V3(x + Math.cos(a) * 6, y, z + Math.sin(a) * 6), V3(x + Math.cos(a) * 1.2, y + Hm, z + Math.sin(a) * 1.2), 0.45); }
+      for (let k = 1; k <= 4; k++) city.add('rouge', G.lamp, x, y + Hm * k / 4 + 1, z, 0, 0, 0, 0.9, 0.9, 0.9); }
+    circle(x, z, 8); }
   // tissu urbain : blocs d'habitat, hangars, réservoirs, racks de tuyaux, entre les routes et les grands ouvrages
+  // (pièces Blender si le kit les a : les tirages de rnd() restent ceux des formes simples, les variantes et les teintes ont
+  // leur propre hasard ; obstacles, lumières au sol et halos suivent ce qui est posé)
   section(1009);
   {
     const okSpot = (x, z, r) => {
@@ -287,6 +305,26 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
           plan.tracks.push({ pts: [[zx - h * ct - v * stt, zz - h * stt + v * ct], [zx + h * ct - v * stt, zz + h * stt + v * ct]], w: 6, a: 0.6 }); } } });
     for (let i = cells.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
     const N = lowEnd ? 360 : 820; let placed = 0;
+    // kit Blender : variantes et teintes tirées à part (hu), sans toucher à la suite de rnd()
+    const KU = kit?.a('urb_talus_A'), hu = mulberry32(19091);
+    const T_TOLE = [0xd9d4c8, 0xcfccc4, 0xc2c4c4, 0xc9b48a, 0xa9b2b8, 0xd8d0be], T_SAS = [0xe2ddd2, 0xd8d2c6, 0xcdc8bc, 0xc0642a];
+    const teinte = (l) => uCouleur(l[Math.floor(hu() * l.length)]);
+    // sas d'entrée (habitats enterrés, coques) : hublots et lampe de porte en halos
+    const sasKit = (ex, ez, ry) => { const m = uMat(ex, H(ex, ez), ez, ry); uPose('urb_sas', m, hu() < 0.12 ? uCouleur(T_SAS[3]) : teinte(T_SAS.slice(0, 3)));
+      uHalo(m, 2.62, -1.9, 2.2, 0.25); uHalo(m, -2.62, -1.9, 2.2, 0.25); uHalo(m, 0, -3.3, 2.8, 0.35); };
+    // habitat enterré : talus (mis à l'échelle de la parcelle), sas, équipements du plateau. Mêmes tirages que mound()
+    const talusKit = (x, z, w, dd, h, ry) => {
+      const y = footY(x, z, Math.max(w, dd) / 2) - 0.6, B = dd / w > 1.05, W0 = B ? 24 : 26, D0 = B ? 32 : 22;
+      uPose(B ? 'urb_talus_B' : 'urb_talus_A', uMat(x, y, z, ry, w / W0, h / 6.5, dd / D0), null);
+      sasKit(x + Math.sin(ry) * (dd / 2 - 1), z + Math.cos(ry) * (dd / 2 - 1), ry);
+      const c = Math.cos(ry), s = Math.sin(ry), top = y + h;
+      for (let k = 0; k < 1 + Math.floor(rnd() * 3); k++) { const o = (rnd() - 0.5) * w * 0.42; uPose('urb_event', uMat(x + c * o, top, z - s * o, ry + hu() * 6.283), uCouleur(0x9c9890)); }
+      if (rnd() < 0.4) uPose('urb_radiateur', uMat(x - c * w * 0.13, top, z + s * w * 0.13, ry), uCouleur(0xd0ccc2));
+      if (rnd() < 0.5) uPose('urb_puits', uMat(x + c * w * 0.15, top, z - s * w * 0.15, ry), null);
+    };
+    // ateliers et hangars : variante d'après la longueur tirée ; portes (Blender : x, hauteur) pour les halos
+    const HANGARS = { urb_atelier_A: [20, 12, [[-3, 5.5]]], urb_atelier_B: [30, 16, [[-5.5, 5.5], [5.5, 5.5]]], urb_hangar_C: [38, 20, [[-12, 7.5], [0, 7.5], [12, 7.5]]], urb_hangar_D: [16, 14, [[0, 5.5]]] };
+    const tard = [];   // obstacles des pièces du kit qui n'existaient pas en formes simples : ajoutés après la boucle (même trame)
     for (const [cx, cz, zi] of cells) {
       if (placed >= N) break;
       const x = cx + (rnd() - 0.5) * 4, z = cz + (rnd() - 0.5) * 4;
@@ -295,65 +333,104 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
         plan.obst.push({ ax: x - lx, az: z - lz, bx: x + lx, bz: z + lz, r: Math.min(w, dd) * 0.5, blk: 1 }); };
       if (k < 0.34) { // habitat enterré sous talus de régolithe, relié à la rue par un sas
         const w = 22 + rnd() * 8, dd = 18 + rnd() * 18, h = 5 + rnd() * 3; if (!okSpot(x, z, Math.max(w, dd) / 2)) continue;
-        mound(city, x, z, w, dd, h, ry); blkObst(w, dd); if (rnd() < 0.6) light(x, z, 26, 0.4);
+        if (KU) talusKit(x, z, w, dd, h, ry); else mound(city, x, z, w, dd, h, ry);
+        blkObst(w, dd); if (rnd() < 0.6) light(x, z, 26, 0.4);
         // couloir couvert vers la parcelle voisine
         if (rnd() < 0.35) { const L = 16, cx2 = x + Math.cos(ry) * (w / 2 + L / 2), cz2 = z - Math.sin(ry) * (w / 2 + L / 2), g = H(cx2, cz2);
-          const v = new THREE.CylinderGeometry(2.4, 2.4, L, 12, 1, false, 0, Math.PI); v.rotateZ(Math.PI / 2); city.add('regolithe', v, cx2, g, cz2, ry); v.dispose(); }
+          if (KU) { uPose('urb_couloir', uMat(cx2, footY(cx2, cz2, 3), cz2, ry), null); tard.push({ ax: cx2 - Math.cos(ry) * L / 2, az: cz2 + Math.sin(ry) * L / 2, bx: cx2 + Math.cos(ry) * L / 2, bz: cz2 - Math.sin(ry) * L / 2, r: 3 }); }
+          else { const v = new THREE.CylinderGeometry(2.4, 2.4, L, 12, 1, false, 0, Math.PI); v.rotateZ(Math.PI / 2); city.add('regolithe', v, cx2, g, cz2, ry); v.dispose(); } }
       } else if (k < 0.50) { // coque de régolithe fritté imprimée sur place
         const r = 7 + rnd() * 5; if (!okSpot(x, z, r + 3)) continue; const y = footY(x, z, r) - 0.3;
-        const sh = new THREE.SphereGeometry(r, 28, 12, 0, 6.283, 0, Math.PI / 2); city.add('fritte', sh, x, y, z, 0, 0, 0, 1, 0.82 + rnd() * 0.3, 1); sh.dispose();
-        const ex = x + Math.sin(ry) * (r + 1.5), ez = z + Math.cos(ry) * (r + 1.5); facade(city, ex, H(ex, ez), ez, 4, 3.2, 4, ry, 'blanc', 'blanc');
-        box(city, 'bandes', ex + Math.sin(ry) * 2.05, H(ex, ez) + 1.4, ez + Math.cos(ry) * 2.05, 2, 2.6, 0.12, ry); box(city, 'lampe', ex + Math.sin(ry) * 2.1, H(ex, ez) + 3.1, ez + Math.cos(ry) * 2.1, 1.2, 0.2, 0.2, ry);
-        for (let j = 0; j < 3; j++) { const a = ry + 1.2 + j * 1.3; porthole(x + Math.sin(a) * r * 0.96, y + r * 0.3, z + Math.cos(a) * r * 0.96, a); }
-        cyl(city, 'gris', x, y + r * 0.85 + 1, z, 0.4, 2.4, 8); circle(x, z, r + 1);
+        if (KU) {
+          const sy = 0.82 + rnd() * 0.3, B = r > 9.5, R0 = B ? 11 : 8.5, f = r / R0, m = uMat(x, y, z, ry, f, sy * f, f);
+          uPose(B ? 'urb_coque_B' : 'urb_coque_A', m, teinte([0xffffff, 0xf2ebe4, 0xe6ded8]));
+          for (let j = 0; j < 3; j++) { const al = 1.2 + j * 1.3, zz = R0 * 0.3, rr = Math.sqrt(R0 * R0 - zz * zz) + 0.25; uHalo(m, Math.sin(al) * rr, -Math.cos(al) * rr, zz, 0.25); }
+          sasKit(x + Math.sin(ry) * (r + 0.5), z + Math.cos(ry) * (r + 0.5), ry);
+        } else {
+          const sh = new THREE.SphereGeometry(r, 28, 12, 0, 6.283, 0, Math.PI / 2); city.add('fritte', sh, x, y, z, 0, 0, 0, 1, 0.82 + rnd() * 0.3, 1); sh.dispose();
+          const ex = x + Math.sin(ry) * (r + 1.5), ez = z + Math.cos(ry) * (r + 1.5); facade(city, ex, H(ex, ez), ez, 4, 3.2, 4, ry, 'blanc', 'blanc');
+          box(city, 'bandes', ex + Math.sin(ry) * 2.05, H(ex, ez) + 1.4, ez + Math.cos(ry) * 2.05, 2, 2.6, 0.12, ry); box(city, 'lampe', ex + Math.sin(ry) * 2.1, H(ex, ez) + 3.1, ez + Math.cos(ry) * 2.1, 1.2, 0.2, 0.2, ry);
+          for (let j = 0; j < 3; j++) { const a = ry + 1.2 + j * 1.3; porthole(x + Math.sin(a) * r * 0.96, y + r * 0.3, z + Math.cos(a) * r * 0.96, a); }
+          cyl(city, 'gris', x, y + r * 0.85 + 1, z, 0.4, 2.4, 8);
+        }
+        circle(x, z, r + 1);
       } else if (k < 0.58) { // cour encaissée : jardin sous verrière au fond d'une enceinte de talus
         const s = 22 + rnd() * 8; if (!okSpot(x, z, s / 2 + 2)) continue; const y = footY(x, z, s / 2);
-        for (let e = 0; e < 4; e++) { const a = ry + e * Math.PI / 2, mx = x + Math.sin(a) * (s / 2 - 2), mz = z + Math.cos(a) * (s / 2 - 2);
-          city.add('regolithe', frustum, mx, y + 2.6, mz, a, 0, 0, s / 1.414, 5.6, 5 / 1.414); }
-        box(city, 'cultures', x, y + 0.4, z, s - 9, 0.8, s - 9, ry); box(city, 'dalles', x, y + 0.2, z, s - 8, 0.4, s - 8, ry);
-        box(city, 'verre', x, y + 5.4, z, s - 8, 0.2, s - 8, ry); light(x, z, s * 0.9, 0.6); circle(x, z, s / 2);
+        if (KU) { const m = uMat(x, y, z, ry, s / 26, 1, s / 26); uPose('urb_cour', m, null); uHalo(m, -3.0, -8.2, 3.5, 0.3); uHalo(m, 3.0, 8.2, 3.5, 0.3); }
+        else { for (let e = 0; e < 4; e++) { const a = ry + e * Math.PI / 2, mx = x + Math.sin(a) * (s / 2 - 2), mz = z + Math.cos(a) * (s / 2 - 2);
+            city.add('regolithe', frustum, mx, y + 2.6, mz, a, 0, 0, s / 1.414, 5.6, 5 / 1.414); }
+          box(city, 'cultures', x, y + 0.4, z, s - 9, 0.8, s - 9, ry); box(city, 'dalles', x, y + 0.2, z, s - 8, 0.4, s - 8, ry);
+          box(city, 'verre', x, y + 5.4, z, s - 8, 0.2, s - 8, ry); }
+        light(x, z, s * 0.9, 0.6); circle(x, z, s / 2);
       } else if (k < 0.62) { // plateforme technique : radiateurs, mât, armoire
         if (!okSpot(x, z, 10)) continue; const y = H(x, z);
-        box(city, 'beton', x, y + 0.4, z, 18, 0.8, 12, ry); for (let j = -1; j <= 1; j++) box(city, 'radiateur', x + Math.cos(ry) * j * 5, y + 3.5, z - Math.sin(ry) * j * 5, 0.3, 5, 8, ry);
-        box(city, 'gris', x + Math.sin(ry) * 4.5, y + 1.6, z + Math.cos(ry) * 4.5, 4, 2.4, 2, ry); cyl(city, 'gris', x - Math.sin(ry) * 4, y + 7, z - Math.cos(ry) * 4, 0.2, 14, 8);
-        city.add('rouge', G.lamp, x - Math.sin(ry) * 4, y + 14.2, z - Math.cos(ry) * 4, 0, 0, 0, 0.35, 0.35, 0.35); circle(x, z, 9);
+        if (KU) { const m = uMat(x, y, z, ry); uPose('urb_plateforme', m, uCouleur(0xd6d1c6)); uHalo(m, 1.6, -5.7, 2.8, 0.3); }
+        else { box(city, 'beton', x, y + 0.4, z, 18, 0.8, 12, ry); for (let j = -1; j <= 1; j++) box(city, 'radiateur', x + Math.cos(ry) * j * 5, y + 3.5, z - Math.sin(ry) * j * 5, 0.3, 5, 8, ry);
+          box(city, 'gris', x + Math.sin(ry) * 4.5, y + 1.6, z + Math.cos(ry) * 4.5, 4, 2.4, 2, ry); cyl(city, 'gris', x - Math.sin(ry) * 4, y + 7, z - Math.cos(ry) * 4, 0.2, 14, 8);
+          city.add('rouge', G.lamp, x - Math.sin(ry) * 4, y + 14.2, z - Math.cos(ry) * 4, 0, 0, 0, 0.35, 0.35, 0.35); }
+        circle(x, z, 9);
       } else if (k < 0.86) { // atelier, entrepôt ou garage d'engins, sans fenêtres
         const w = 18 + rnd() * 22, dd = 12 + rnd() * 8, h = 7 + rnd() * 6; if (!okSpot(x, z, w / 2)) continue;
-        const y = footY(x, z, w / 2) - 0.5; facade(city, x, y, z, w, h, dd, ry, 'regolithe', rnd() < 0.5 ? 'tole' : 'panneaux');
-        const nd = Math.max(1, Math.floor(w / 12)); for (let j = 0; j < nd; j++) { const o = (j - (nd - 1) / 2) * 11, px = x + Math.cos(ry) * o + Math.sin(ry) * (dd / 2 + 0.1), pz = z - Math.sin(ry) * o + Math.cos(ry) * (dd / 2 + 0.1);
-          box(city, 'bandes', px, y + 3, pz, 7, 5.5, 0.2, ry); box(city, 'lampe', px + Math.sin(ry) * 0.3, y + 6.3, pz + Math.cos(ry) * 0.3, 3, 0.3, 0.4, ry); }
-        light(x + Math.sin(ry) * (dd / 2 + 8), z + Math.cos(ry) * (dd / 2 + 8), 22, 0.7); blkObst(w, dd);
+        const y = footY(x, z, w / 2) - 0.5, mur = rnd() < 0.5 ? 'tole' : 'panneaux';
+        if (KU) {
+          // la plus grande variante qui tient dans la parcelle tirée (l'obstacle reste celui de la parcelle)
+          const v = w >= 36.5 && dd >= 18.5 ? 'urb_hangar_C' : w >= 28.5 && dd >= 14.5 ? 'urb_atelier_B' : w >= 21.5 && hu() < 0.6 ? 'urb_atelier_A' : 'urb_hangar_D';
+          const [, D, portes] = HANGARS[v], m = uMat(x, H(x, z) - 0.15, z, ry);
+          uPose(v, m, teinte(mur === 'tole' ? T_TOLE.slice(2) : T_TOLE.slice(0, 3)));
+          for (const [px, ph] of portes) uHalo(m, px, -D / 2 - 0.5, ph + 1.25, 0.5);
+          light(x + Math.sin(ry) * (dd / 2 + 8), z + Math.cos(ry) * (dd / 2 + 8), 22, 0.7); blkObst(w, dd);
+        } else {
+          facade(city, x, y, z, w, h, dd, ry, 'regolithe', mur);
+          const nd = Math.max(1, Math.floor(w / 12)); for (let j = 0; j < nd; j++) { const o = (j - (nd - 1) / 2) * 11, px = x + Math.cos(ry) * o + Math.sin(ry) * (dd / 2 + 0.1), pz = z - Math.sin(ry) * o + Math.cos(ry) * (dd / 2 + 0.1);
+            box(city, 'bandes', px, y + 3, pz, 7, 5.5, 0.2, ry); box(city, 'lampe', px + Math.sin(ry) * 0.3, y + 6.3, pz + Math.cos(ry) * 0.3, 3, 0.3, 0.4, ry); }
+          light(x + Math.sin(ry) * (dd / 2 + 8), z + Math.cos(ry) * (dd / 2 + 8), 22, 0.7); blkObst(w, dd);
+        }
       } else if (k < 0.94) { // réservoirs
         const n = 1 + Math.floor(rnd() * 3), r = 3 + rnd() * 3; if (!okSpot(x, z, r * n)) continue;
         for (let j = 0; j < n; j++) { const px = x + Math.cos(ry) * j * (r * 2.3), pz = z - Math.sin(ry) * j * (r * 2.3), y = H(px, pz), h = 6 + rnd() * 6;
-          cyl(city, j % 2 ? 'blanc' : 'gris', px, y + h / 2, pz, r, h, 16); city.add('blanc', G.sph, px, y + h, pz, 0, 0, 0, r, r * 0.4, r); }
+          if (KU) uPose('urb_cuve', uMat(px, y, pz, ry + j * 2.1 + 0.6, r / 4.5, h / 9, r / 4.5), uCouleur(j % 2 ? 0xdcd7cc : 0xa8a49c));
+          else { cyl(city, j % 2 ? 'blanc' : 'gris', px, y + h / 2, pz, r, h, 16); city.add('blanc', G.sph, px, y + h, pz, 0, 0, 0, r, r * 0.4, r); } }
         circle(x + Math.cos(ry) * (n - 1) * r * 1.15, z - Math.sin(ry) * (n - 1) * r * 1.15, r * n * 1.2);
       } else { // rack de tuyauteries et de câbles
         const L = 30 + rnd() * 40; if (!okSpot(x, z, L / 2)) continue; const y = H(x, z);
-        for (let j = -L / 2; j <= L / 2; j += 8) { const px = x + Math.cos(ry) * j, pz = z - Math.sin(ry) * j; box(city, 'gris', px, H(px, pz) + 2.5, pz, 0.4, 5, 3, ry); }
-        for (const o of [-0.8, 0, 0.8]) city.add(o ? 'blanc' : 'orange', G.cyl8, x - Math.sin(ry) * o, y + 5.2, z - Math.cos(ry) * o, ry, 0, Math.PI / 2, 0.35, L, 0.35);
+        if (KU) { const Y = y + 4.85;   // dessus des traverses ; les poteaux descendent jusqu'au sol de chaque portique
+          for (let j = -L / 2; j <= L / 2; j += 8) { const px = x + Math.cos(ry) * j, pz = z - Math.sin(ry) * j, g = H(px, pz);
+            uPose('urb_rack_portique', uMat(px, Y, pz, ry, 1, Math.max(0.4, (Y - g) / 4.85), 1), null); uPose('urb_rack_tubes', uMat(px, Y, pz, ry), uCouleur(0xe2ddd2)); } }
+        else { for (let j = -L / 2; j <= L / 2; j += 8) { const px = x + Math.cos(ry) * j, pz = z - Math.sin(ry) * j; box(city, 'gris', px, H(px, pz) + 2.5, pz, 0.4, 5, 3, ry); }
+          for (const o of [-0.8, 0, 0.8]) city.add(o ? 'blanc' : 'orange', G.cyl8, x - Math.sin(ry) * o, y + 5.2, z - Math.cos(ry) * o, ry, 0, Math.PI / 2, 0.35, L, 0.35); }
         capsule(x - Math.cos(ry) * L / 2, z + Math.sin(ry) * L / 2, x + Math.cos(ry) * L / 2, z - Math.sin(ry) * L / 2, 2);
       }
       placed++;
     }
+    plan.obst.push(...tard);
   }
   // réverbères des rues de la trame, piétons sur les trottoirs
   section(1010);
-  { const TH = 0.69, ct = Math.cos(TH), stt = Math.sin(TH), SP = 34;
+  { const TH = 0.69, ct = Math.cos(TH), stt = Math.sin(TH), SP = 34, KR = kit?.a('urb_reverbere'), aR = Math.atan2(-ct, -stt);   // bras vers l'axe de la rue
     for (const [zx, zz, zr] of [[-500, 420, 760], [520, 700, 340]]) { const n = Math.ceil(zr / SP);
       for (let i = -n; i <= n; i += 4) for (let j = -n; j <= n; j += 2) { const u = i * SP + 4, v = j * SP * 1.35; if (u * u + v * v > zr * zr) continue;
         const x = zx + u * ct - v * stt, z = zz + u * stt + v * ct;
         if (plan.obst.some(o => { const dx = o.bx - o.ax, dz = o.bz - o.az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - o.ax) * dx + (z - o.az) * dz) / l2 : 0; t = Math.max(0, Math.min(1, t)); return Math.hypot(x - o.ax - dx * t, z - o.az - dz * t) < o.r + 1.5; })) continue;
-        const y = H(x, z); cyl(city, 'gris', x, y + 3.5, z, 0.14, 7, 8); box(city, 'lampe', x, y + 7.1, z, 0.9, 0.25, 0.5, -TH); lampPts.push([x, y + 7, z, 1]); light(x, z, 16, 0.55);
+        const y = H(x, z);
+        if (KR) { const m = uMat(x, y, z, aR); uPose('urb_reverbere', m, uCouleur(0x8e8c86)); uHalo(m, 0, -1.4, 7.05, 1); }
+        else { cyl(city, 'gris', x, y + 3.5, z, 0.14, 7, 8); box(city, 'lampe', x, y + 7.1, z, 0.9, 0.25, 0.5, -TH); lampPts.push([x, y + 7, z, 1]); }
+        light(x, z, 16, 0.55);
         if (rnd() < 0.35) { const L = 20 + rnd() * 40, dir = rnd() < 0.5 ? [ct, stt] : [-stt, ct]; people.push({ a: [x + 3, z + 3], b: [x + 3 + dir[0] * L, z + 3 + dir[1] * L], suit: true }); } } } }
-  // conduites entre la centrale et la ville (sur supports bas)
+  // conduites entre la centrale et la ville (sur supports bas) ; kit : supports tous les 12 m, tubes cisaillés d'un support
+  // au suivant (ils suivent le terrain, les supports restent d'aplomb)
   section(1011);
-  { const pts = [[-1180, -760], [-900, -560], [-700, -330], [-520, -60]];
+  { const pts = [[-1180, -760], [-900, -560], [-700, -330], [-520, -60]], KC = kit?.a('urb_conduite_tubes');
     for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], L = Math.hypot(bx - ax, bz - az), n = Math.round(L / 12), a = Math.atan2(bx - ax, bz - az);
-      for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n, y = H(x, z); box(city, 'gris', x, y + 1.2, z, 3.2, 0.4, 0.6, a); box(city, 'gris', x, y + 0.6, z, 0.4, 1.2, 0.4, a); }
-      for (const o of [-0.8, 0.8]) { const ox = Math.cos(a) * o, oz = -Math.sin(a) * o;
-        for (let k = 0; k < n; k++) { const x0 = ax + (bx - ax) * k / n + ox, z0 = az + (bz - az) * k / n + oz, x1 = ax + (bx - ax) * (k + 1) / n + ox, z1 = az + (bz - az) * (k + 1) / n + oz;
-          strut(city, o < 0 ? 'blanc' : 'orange', V3(x0, H(x0, z0) + 1.9, z0), V3(x1, H(x1, z1) + 1.9, z1), 0.45); } }
+      if (KC) { const dx = (bx - ax) / L, dz = (bz - az) / L, ry = Math.atan2(-dz, dx);
+        for (let k = i ? 1 : 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; uPose('urb_conduite_support', uMat(x, H(x, z), z, ry), null); }
+        for (let k = 0; k < n; k++) { const x0 = ax + (bx - ax) * k / n, z0 = az + (bz - az) * k / n, x1 = ax + (bx - ax) * (k + 1) / n, z1 = az + (bz - az) * (k + 1) / n, y0 = H(x0, z0), y1 = H(x1, z1);
+          const m = new THREE.Matrix4().set((x1 - x0) / 12, 0, -dz, x0, (y1 - y0) / 12, 1, 0, y0, (z1 - z0) / 12, 0, dx, z0, 0, 0, 0, 1);
+          uPose('urb_conduite_tubes', m, uCouleur(0xe2ddd2)); } }
+      else {
+        for (let k = 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n, y = H(x, z); box(city, 'gris', x, y + 1.2, z, 3.2, 0.4, 0.6, a); box(city, 'gris', x, y + 0.6, z, 0.4, 1.2, 0.4, a); }
+        for (const o of [-0.8, 0.8]) { const ox = Math.cos(a) * o, oz = -Math.sin(a) * o;
+          for (let k = 0; k < n; k++) { const x0 = ax + (bx - ax) * k / n + ox, z0 = az + (bz - az) * k / n + oz, x1 = ax + (bx - ax) * (k + 1) / n + ox, z1 = az + (bz - az) * (k + 1) / n + oz;
+            strut(city, o < 0 ? 'blanc' : 'orange', V3(x0, H(x0, z0) + 1.9, z0), V3(x1, H(x1, z1) + 1.9, z1), 0.45); } } }
       capsule(ax, az, bx, bz, 2.5); } }
   plan.disturb.push({ x: -500, z: 420, rx: 820, rz: 700 });
   root.add(city.build('ville', tiles));
