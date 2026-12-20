@@ -984,22 +984,30 @@ def cage_inox(M, F, u0, u1, z0, z1, dd, loin, consoles=False):
     consoles en équerre si elle n'est pas posée sur une jardinière. De loin : grillage de face et auvent."""
     m = M.m
     aw = [F.p(u0 - 0.06, z1 + 0.34, 0), F.p(u1 + 0.06, z1 + 0.34, 0), F.p(u1 + 0.06, z1 + 0.05, dd + 0.16), F.p(u0 - 0.06, z1 + 0.05, dd + 0.16)]
-    _face_n(m, aw, UP, TOLE_BQ); _face_n(m, aw, -UP, TOLE_BQ)
+    _face_n(m, aw, UP, TOLE_BQ)
     if loin:
         grille_plane(m, F, u0, u1, z0, z1, dd, 'ville_grillage')
         return
+    _face_n(m, aw, -UP, TOLE_BQ)
     w = 0.022
+    def lisse(ua, ub, z, d0, d1, e=0.035):   # lisse plate : face, dessus, dessous (bouts cachés par les montants)
+        m.quad(F.p(ua, z, d1), F.p(ub, z, d1), F.p(ub, z + e, d1), F.p(ua, z + e, d1), INOX)
+        _face_n(m, [F.p(ua, z + e, d0), F.p(ub, z + e, d0), F.p(ub, z + e, d1), F.p(ua, z + e, d1)], UP, INOX)
+        _face_n(m, [F.p(ua, z, d0), F.p(ub, z, d0), F.p(ub, z, d1), F.p(ua, z, d1)], -UP, INOX)
     for u in (u0, u1):   # montants d'angle
         boite_facade(m, F, u - 0.02, u + 0.02, z0, z1, dd - 0.04, dd, INOX, skip=('bas', 'haut'))
     for z in (z0, z0 + 0.95, z1 - 0.035):   # lisses de face
-        boite_facade(m, F, u0, u1, z, z + 0.035, dd - 0.035, dd, INOX, skip=())
-    for u in (u0, u1):   # lisses des joues
-        for z in (z0, z1 - 0.035): boite_facade(m, F, u - 0.017, u + 0.017, z, z + 0.035, 0, dd - 0.035, INOX, skip=())
+        lisse(u0, u1, z, dd - 0.035, dd)
+    for u, sg in ((u0, -1), (u1, 1)):   # lisses des joues : flanc extérieur et dessus
+        for z in (z0, z1 - 0.035):
+            _face_n(m, [F.p(u, z, 0), F.p(u, z, dd - 0.035), F.p(u, z + 0.035, dd - 0.035), F.p(u, z + 0.035, 0)], F.t * sg, INOX)
+            _face_n(m, [F.p(u - 0.017, z + 0.035, 0), F.p(u + 0.017, z + 0.035, 0), F.p(u + 0.017, z + 0.035, dd - 0.035), F.p(u - 0.017, z + 0.035, dd - 0.035)], UP, INOX)
     nb = max(2, int(round((u1 - u0) / 0.12)))
-    for k in range(1, nb):
+    for k in range(1, nb):   # barreaux : plat de face, âme de côté un barreau sur trois (relief de biais)
         u = u0 + k * (u1 - u0) / nb
         m.quad(F.p(u - w / 2, z0, dd), F.p(u + w / 2, z0, dd), F.p(u + w / 2, z1, dd), F.p(u - w / 2, z1, dd), INOX)
-        _face_n(m, [F.p(u, z0, dd - 0.028), F.p(u, z0, dd), F.p(u, z1, dd), F.p(u, z1, dd - 0.028)], F.t * (1 if k % 2 else -1), INOX)
+        if k % 3 == 0:
+            _face_n(m, [F.p(u, z0, dd - 0.028), F.p(u, z0, dd), F.p(u, z1, dd), F.p(u, z1, dd - 0.028)], F.t * (1 if k % 2 else -1), INOX)
     ns = max(2, int(round(dd / 0.12)))
     for u, sg in ((u0, -1), (u1, 1)):   # barreaux des joues
         for k in range(1, ns):
@@ -1131,7 +1139,7 @@ def etage_bq(M, W, D, H, r, loin, p_cage, p_balcon=0.0, cotes=0.6, baie=3.3, cai
         plans.append((F, principal, b, k, pl))
     for fi, (F, principal, b, kcai, pl) in enumerate(plans):
         mur_perce(m, F, 0, F.L, 0.0, H, [o for kd, o, *_ in pl if kd != 'balcon'], MOSA, pas=2.0 if not loin else 6, pasz=H / 2 if not loin else H)
-        boite_facade(m, F, -0.04, F.L + 0.04, 0.0, 0.16, 0.0, 0.07, MOSA, skip=())   # nez de dalle carrelé
+        if not loin: boite_facade(m, F, -0.04, F.L + 0.04, 0.0, 0.16, 0.0, 0.07, MOSA, skip=())   # nez de dalle carrelé
         for kd, o, u0, u1, sur, x1, x2 in pl:
             uc = (o[0] + o[1]) / 2
             if kd == 'balcon':
@@ -1141,7 +1149,9 @@ def etage_bq(M, W, D, H, r, loin, p_cage, p_balcon=0.0, cotes=0.6, baie=3.3, cai
             if kd == 'cage':
                 cu0, cu1 = max(u0 + 0.12, o[0] - 0.4), min(u1 - 0.12, o[1] + 0.4)
                 z0, z1, dd = 0.8, H - 0.32, 0.6
-                if sur:   # jardinière carrelée en saillie sous la cage
+                if sur and loin:   # jardinière de loin : face et dessus
+                    m.quad(F.p(cu0, 0.16, dd + 0.02), F.p(cu1, 0.16, dd + 0.02), F.p(cu1, z0, dd + 0.02), F.p(cu0, z0, dd + 0.02), MOSA)
+                elif sur:   # jardinière carrelée en saillie sous la cage
                     boite_facade(m, F, cu0, cu1, 0.16, z0, 0.0, dd + 0.02, MOSA, skip=())
                 cage_inox(M, F, cu0, cu1, z0, z1, dd, loin, consoles=not sur)
                 if not loin:
@@ -1165,6 +1175,14 @@ def etage_bq(M, W, D, H, r, loin, p_cage, p_balcon=0.0, cotes=0.6, baie=3.3, cai
 def balcon_ferme(M, F, u0, u1, H, loin, dd=0.95):
     """Balcon fermé : dalle en saillie, allège carrelée, bande de fenêtres coulissantes d'aluminium sur trois côtés."""
     m = M.m; za, zb, zt = 0.18, 1.05, H - 0.22
+    if loin:   # de loin : allège, bande vitrée, dalle haute
+        m.quad(F.p(u0, 0.0, dd), F.p(u1, 0.0, dd), F.p(u1, zb, dd), F.p(u0, zb, dd), MOSA)
+        vitre(m, F, u0, u1, zb, zt, dd, VITRE_BQ, M.fen)
+        m.quad(F.p(u0, zt, dd), F.p(u1, zt, dd), F.p(u1, H, dd), F.p(u0, H, dd), MOSA)
+        _face_n(m, [F.p(u0, H, 0), F.p(u1, H, 0), F.p(u1, H, dd), F.p(u0, H, dd)], UP, MOSA)
+        for u, sg in ((u0, -1), (u1, 1)):
+            _face_n(m, [F.p(u, 0.0, 0), F.p(u, 0.0, dd), F.p(u, H, dd), F.p(u, H, 0)], F.t * sg, MOSA)
+        return
     boite_facade(m, F, u0 - 0.05, u1 + 0.05, 0.0, za, 0.0, dd + 0.05, MOSA, skip=())   # dalle
     boite_facade(m, F, u0 - 0.05, u1 + 0.05, zt, H, 0.0, dd + 0.05, MOSA, skip=())     # dalle haute
     boite_facade(m, F, u0, u1, za, zb, dd - 0.1, dd, MOSA, skip=('haut',))              # allège de face

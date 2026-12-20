@@ -602,7 +602,7 @@ def enseigne_doree(k, mot, l, h):
         m.box(x, yF - 0.008, -h / 2 + 0.05, x + 0.02, yF, h / 2 - 0.05, 'ville_or')
     deux = h >= 0.75 and r.random() < 0.6
     zt = -h * 0.14 if deux else 0.0
-    texte(m, mot, Matrix.Translation((0, yF - 0.004, zt)) @ FACE_AV, 1.0, 0.006, 'ville_or', larg_max=l * 0.84, haut_max=h * (0.36 if deux else 0.5))
+    texte(m, mot, Matrix.Translation((0, yF - 0.004, zt)) @ FACE_AV, 1.0, 0.0, 'ville_or', larg_max=l * 0.84, haut_max=h * (0.36 if deux else 0.5))
     if deux:
         ng = max(2, min(6, int(l / 0.5)))
         for i in range(ng):
@@ -654,7 +654,7 @@ def scooter(m, x, rot, r):
     sub = Maillage('t')
     corps = r.choice(['ville_metal_peint', 'ville_plastique'])
     for yw in (-0.62, 0.6):   # roues
-        sub.cyl((-0.05, yw, 0.25), 0.25, 0.1, 'ville_caoutchouc', n=10, axis='x')
+        sub.cyl((-0.05, yw, 0.25), 0.25, 0.1, 'ville_caoutchouc', n=8, axis='x')
         sub.cyl((-0.06, yw, 0.25), 0.11, 0.12, 'ville_metal_sombre', n=6, axis='x')
     sub.box(-0.17, -0.2, 0.3, 0.17, 0.75, 0.62, corps)                       # carrosserie arrière
     sub.box(-0.15, -0.05, 0.62, 0.15, 0.7, 0.75, 'ville_caoutchouc')         # selle
