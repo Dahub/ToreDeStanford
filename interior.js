@@ -68,6 +68,8 @@ export function buildInterior(ctx){
   const lathe=(pts,segs=720,s0=null,s1=null)=>s0===null?new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),segs)
     :new THREE.LatheGeometry(pts.map(p=>new THREE.Vector2(p[0],p[1])),segs,Math.PI/2-s1/FLOOR,(s1-s0)/FLOOR);
   // cross-section cap: closed polygon in (radius, y), placed at ring abscissa s
+  function capGeo(poly,s){const g=new THREE.ShapeGeometry(new THREE.Shape(poly.map(p=>new THREE.Vector2(p[0],p[1])))),p=g.attributes.position,phi=s/FLOOR;
+    for(let i=0;i<p.count;i++){const r=p.getX(i),y=p.getY(i);p.setXYZ(i,Math.cos(phi)*r,y,Math.sin(phi)*r);}g.computeVertexNormals();return g;}
   function cap(poly,s,mat){const sh=new THREE.Shape(poly.map(p=>new THREE.Vector2(p[0],p[1])));const g=new THREE.ShapeGeometry(sh);const p=g.attributes.position,phi=s/FLOOR;
     for(let i=0;i<p.count;i++){const r=p.getX(i),y=p.getY(i);p.setXYZ(i,Math.cos(phi)*r,y,Math.sin(phi)*r);}g.computeVertexNormals();const m=new THREE.Mesh(g,mat);m.castShadow=m.receiveShadow=true;root.add(m);}
   // ---------- stair flights: treads, stringers, handrails; walkable as a ramp ----------
@@ -108,7 +110,7 @@ export function buildInterior(ctx){
   const CT0=55,CT1=2*SEC-55;let NCT=0,NAT=0;while(hullY(6*NCT+6)-(TER_C+3*NCT+3)>=2.5)NCT++;while(hullY(3.5*NAT+3.5)-(TER_A+2.4*(NAT+1))>=-1)NAT++;
   const cityStairs=[],farmStairs=[];for(let s=CT0+170;s<CT1-170;s+=330)if(towerD(s,0)>60)cityStairs.push(s);
   const nearStair=(L,s,m)=>L.some(c=>s>c-m&&s<c+m);
-  const murPierre=addFill(new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,1/2.6,1/1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,1/2.6,1/1.4),color:0xe6ddd0,roughness:0.95,side:THREE.DoubleSide})),murRails=[];
+  const murCaps=[],murPierre=addFill(new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,1/2.6,1/1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,1/2.6,1/1.4),color:0xe6ddd0,roughness:0.95,side:THREE.DoubleSide})),murRails=[];
   const terraceHomes=[],terraceProps={wall:[],glass:[],cap:[],planter:[],parasol:[],parasolC:[],lounger:[]};
   // murs en terrasses (terrasses.js) : ?terrasses=0 garde l'état d'avant (niveaux pleine longueur, façades provisoires) ;
   // sinon les niveaux finissent en gradins aux deux bouts de la ville (TAP m de moins par niveau, le niveau du dessus
@@ -176,7 +178,7 @@ export function buildInterior(ctx){
         // like the farm terraces; a rail across the end of each deck
         for(let k=0;k<NCT;k++){const yF=TER_C+3*k,h0=6*k,pl=[[FLOOR-h0,side*yF],[FLOOR-h0-6,side*yF]];
           for(let i=0;i<=6;i++){const hh=h0+6-i;pl.push([FLOOR-hh,side*(hullY(hh)-0.3)]);}
-          cap(pl,lvS(k),murPierre);cap(pl,lvE(k),murPierre);
+          murCaps.push(capGeo(pl,lvS(k)),capGeo(pl,lvE(k)));
           addRect(lvS(k),lvE(k),side>0?yF:-(TER_C+3*NCT+12),side>0?TER_C+3*NCT+12:-yF,h0+6);
           for(const [se,dir] of[[lvS(k),1],[lvE(k),-1]]){const y0=yF,y1=hullY(h0+6)-0.6,yc=side*(y0+y1)/2,sx=se+dir*0.06;
             addRect(sx-0.06,sx+0.06,Math.min(side*y0,side*y1),Math.max(side*y0,side*y1),h0+7.1,h0+6);murRails.push(mtx(sx,yc,h0+6,y1-y0,1.05,0.05,Math.PI/2).clone());}}}
@@ -190,6 +192,8 @@ export function buildInterior(ctx){
       // (a flight climbs onto the deck of level k: it stops where that level has ended)
       for(const sc of cityStairs){let s0=sc,dir=1;for(let k=0;k<=NCT-1;k++){if(sc-2<lvS(k)+1||sc+colL>lvE(k)-1)break;const yc=side*(TER_C+3*k-0.78);const L=flight('city',s0,dir,yc,1.66,6*k,6*k+6);s0+=dir*L;dir=-dir;}}
     }
+    // the stone ends of the levels in one mesh
+    if(murCaps.length){const m=new THREE.Mesh(mergeGeometries(murCaps),murPierre);m.castShadow=m.receiveShadow=true;root.add(m);}
     // the stepped decks in one mesh (texture in metres, as on the full-length decks)
     if(deckGeos.length){const m=deckMat.clone();m.map=deckMat.map.clone();m.normalMap=deckMat.normalMap.clone();for(const t of[m.map,m.normalMap]){t.repeat.set(1,1);t.needsUpdate=true;}addFill(m);
       const dk=new THREE.Mesh(mergeGeometries(deckGeos),m);dk.receiveShadow=true;root.add(dk);}
@@ -254,8 +258,8 @@ export function buildInterior(ctx){
       const strip=new THREE.Mesh(lathe([[R+gl*Math.cos(ar),side*gl*Math.sin(ar)],[R+gl*Math.cos(ar+0.006),side*gl*Math.sin(ar+0.006)]],960),glow);root.add(strip);
       hullLining.push(band,strip);}
     // couples de structure en relief sous chaque couple peint de l'habillage (tous les C/300 m), rampes de lumière
-    // le long de la coque ; dessinés de l'intérieur seulement, comme l'habillage
-    {const gi=TUBE-1.5,go=TUBE-0.85,hw=0.55,P=[];
+    // le long de la coque ; dessinés de l'intérieur seulement, comme l'habillage (pas avec ?terrasses=0)
+    if(MURS){const gi=TUBE-1.5,go=TUBE-0.85,hw=0.55,P=[];
       for(const side of[1,-1])for(let a=g0;a<108.5;a+=3){const a1=Math.min(108.5,a+3),A=[a,a1].map(x=>x*Math.PI/180);
         const q=(g,ar,z)=>[R+g*Math.cos(ar),side*g*Math.sin(ar),z],f=(p0,p1,p2,p3)=>{side>0?P.push(...p0,...p1,...p2,...p0,...p2,...p3):P.push(...p0,...p2,...p1,...p0,...p3,...p2);};
         f(q(gi,A[0],-hw),q(gi,A[1],-hw),q(gi,A[1],hw),q(gi,A[0],hw));
@@ -472,7 +476,7 @@ export function buildInterior(ctx){
   // then the wall terraces (terrasses.js), with the kit's materials; without the models, the provisional state stays
   let assemblage=null,murs=null;
   const assembler=()=>assemblage||(assemblage=city.assembler({ANISO,register:lodRegister}).then(async r=>{
-    if(MURS&&r?.kit_){try{murs=await poserTerrasses({root,kit:r.kit_,homes:terraceHomes,mobilier:murMob,niveaux:{NCT,CT0,CT1,FLOOR,debut:lvS,fin:lvE},mtx,addFill,T,addRect});
+    if(MURS&&r?.kit_){try{murs=await poserTerrasses({root,kit:r.kit_,homes:terraceHomes,mobilier:murMob,niveaux:{NCT,CT0,CT1,FLOOR,TER_C,debut:lvS,fin:lvE,escaliers:cityStairs},mtx,addFill,T,addRect});
       murProv.removeFromParent();murProv.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
       catch(e){console.warn('Terrasses : modules indisponibles, façades provisoires conservées',e);murs=null;}}
     return r;}));

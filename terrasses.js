@@ -8,12 +8,14 @@
 //  · lisières : les immeubles laissent place, sur les 600 derniers mètres, à des murs de pierre sèche plantés ;
 //  · un « immeuble » couvre 2 à 4 niveaux sur 30 à 80 m (même façade, même teinte) : le mur ne se lit plus comme des
 //    gradins de stade.
-// Rendu : version proche (une BatchedMesh par matériau et par tronçon de PAS m et par côté, près du promeneur) et
-// lointaine (géométrie fusionnée par matériau et par tronçon), basculées par distance (s, y, h) au promeneur.
+// Rendu : version proche (une InstancedMesh par pièce et par tronçon de PAS m et par côté, près du promeneur) et
+// lointaine (BatchedMesh par matériau et par tronçon, une géométrie fusionnée par teinte d'immeuble), basculées par
+// distance (s, y, h) au promeneur.
 // Tirages au hasard privés (graine fixe) : la suite commune rnd du diorama n'est pas touchée.
 // =====================================================================================================================
 import * as THREE from 'three';
 import {SEC,C,dS,sm} from './zones.js';
+import {NOEUDS} from './rendu.js';
 
 const PAS=500, R_PROCHE=120, R_LOIN=140, R_OMBRE=60;   // tronçons ; bascule proche ↔ lointaine (m, avec hystérésis) ; ombres portées
 // version lointaine : moins de matériaux (chaque matériau d'un tronçon est un appel de dessin) ; null = pièce omise
@@ -78,7 +80,7 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
 
   // ---- placements : {nom, m (Matrix4), c: matériau → couleur | défaut}
   const P=[];const col=(r,g,b)=>new THREE.Color(r,g,b);
-  const poser=(nom,m,teintes,remap=null,lum=1)=>{if(has(nom))P.push({nom,m,t:teintes,r:remap,l:lum});};
+  const poser=(nom,m,teintes,remap=null)=>{if(has(nom))P.push({nom,m,t:teintes,r:remap});};
   for(const h of homes){
     const {s0,w,base,k,side,yF,yFront,dp,near}=h,rot=side>0?0:Math.PI,sc=s0+w/2;
     const cel=cellule(side,k,sc),R=hasard(cel.id*7+(side>0?1:2)+k*131),rc=hasard(cel.id*13+(side>0?5:9));   // R : par logement/niveau, rc : par immeuble
@@ -86,7 +88,7 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
     const n=Math.max(1,Math.round(w/3)),wu=w/n;
     // teintes de l'immeuble
     const vt=VERRES[Math.floor(rc()*VERRES.length)],ct=CARREAUX[Math.floor(rc()*CARREAUX.length)],tt=TOLES[Math.floor(rc()*TOLES.length)];
-    const me=METAUX[choisir(rc(),M_POIDS)],sty=choisir(rc(),V_POIDS),fb=Math.floor(rc()*3),rm=ville&&!jardin?me[3]:null,lum=ville?1:Math.min(1,(ct[0]+ct[1]+ct[2])/3.3);
+    const me=METAUX[choisir(rc(),M_POIDS)],sty=choisir(rc(),V_POIDS),fb=Math.floor(rc()*3),rm=ville&&!jardin?me[3]:null;
     const T0={ville_allege:col(vt[0],vt[1],vt[2]),ville_alu:ville?col(me[0],me[1],me[2]):col(1,1,1),ville_alu_sombre:col(0.95,0.95,0.97),ville_carrelage:col(ct[0],ct[1],ct[2]),ville_tole_ondulee:col(tt[0],tt[1],tt[2]),ville_plastique:col(0.92,0.92,0.9),terrasse_pierre:col(0.92,0.9,0.86),terrasse_feuillage:col(0.85+rc()*0.2,0.9+rc()*0.15,0.8)};
     let fac,haut;
     if(jardin){fac='j_mur';haut='g_haie';}
@@ -95,7 +97,7 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
     if(near)haut=null;   // arrivée d'escalier : terrasse ouverte
     for(let i=0;i<n;i++){const s=s0+(i+0.5)*wu,m=mtx(s,side*yFront,base,wu/3,1,1,rot).clone();
       const f=fac||B_FAC[(fb+(R()<0.3?1+Math.floor(R()*2):0))%3];
-      poser(f,m,T0,rm,lum);if(haut)poser(haut,m,T0,rm,lum);
+      poser(f,m,T0,rm);if(haut)poser(haut,m,T0,rm);
       if(!ville&&!jardin&&k>0){   // accessoires des Bas-Quartiers
         if(f==='b_cages'||f==='b_cage_bas')saillie(s-1.25*wu/3,s+1.2*wu/3,side,yFront,0.65,base+0.3,base+2.6);
         if((f==='b_cages'||f==='b_cage_bas')&&R()<0.3){const L=LINGE[Math.floor(R()*LINGE.length)];poser('b_linge',m,{ville_bache:col(L[0],L[1],L[2])});}
@@ -103,9 +105,28 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
     // enseignes lumineuses en drapeau (Bas-Quartiers, bas des murs)
     if(!ville&&!jardin&&k<=3&&R()<0.35){const z0=base+(k===0?2.0:0.8);poser(R()<0.6?'b_enseigne_rose':'b_enseigne_blanc',mtx(s0+0.4,side*yFront,z0,1,1,1,rot).clone(),{});saillie(s0+0.25,s0+0.55,side,yFront,1.3,z0+0.2,z0+4.4);}
     // avancée : toit et joues (de la rive de la terrasse jusqu'à la façade avancée)
-    if(dp>0.05&&!jardin){const mt=mtx(sc,side*yF,base,w,1,dp,rot).clone();poser('v_toit',mt,T0,rm,lum);
-      for(const [se,droite] of[[s0+w,true],[s0,false]]){const d=(droite===(side>0))?'v_retour_d':'v_retour_g';poser(d,mtx(se,side*yF,base,1,1,dp,rot).clone(),T0,rm,lum);}}
+    if(dp>0.05&&!jardin){const mt=mtx(sc,side*yF,base,w,1,dp,rot).clone();poser('v_toit',mt,T0,rm);
+      for(const [se,droite] of[[s0+w,true],[s0,false]]){const d=(droite===(side>0))?'v_retour_d':'v_retour_g';poser(d,mtx(se,side*yF,base,1,1,dp,rot).clone(),T0,rm);}}
     h.cel=cel.id;h.ville=ville;h.jardin=jardin;h.fac=fac;}
+  // immeubles-tours : une façade verticale de n niveaux posée sur la rive du niveau k (plan |y| = TER_C + 3k), qui
+  // enferme les terrasses des niveaux k+1 … k+n−1 en galeries couvertes (on y marche toujours : les garde-corps restent
+  // à la rive de chaque dalle, à l'intérieur) ; joues en gradins aux deux bouts, toit-terrasse au sommet. Ruptures
+  // verticales lisibles de loin (tous les 120 à 260 m de chaque côté), hors des colonnes d'escalier et des lisières.
+  const tours=[];
+  {const {TER_C,NCT,escaliers=[]}=niveaux;
+    for(const side of[1,-1]){const R=hasard(side>0?0x51:0x52);let s=CT0+420+R()*120;
+      while(s<CT1-420){const w=3*(5+Math.floor(R()*6)),k=Math.floor(R()*R()*(NCT-6)),n=Math.min(NCT-k,4+Math.floor(R()*5));
+        const libre=!escaliers.some(c=>s+w>c-15&&s<c+30)&&jardinP(s)<0.05&&jardinP(s+w)<0.05&&niveaux.fin(k+n-1)>s+w+5&&niveaux.debut(k+n-1)<s-5;
+        if(libre){const ville=estVille(s+w/2,R()),rot=side>0?0:Math.PI,yk=TER_C+3*k,rc=hasard(Math.floor(s)*3+(side>0?1:2));
+          const vt=VERRES[Math.floor(rc()*VERRES.length)],ct=CARREAUX[Math.floor(rc()*CARREAUX.length)],tt=TOLES[Math.floor(rc()*TOLES.length)],me=METAUX[choisir(rc(),M_POIDS)];
+          const T0={ville_allege:col(vt[0],vt[1],vt[2]),ville_alu:ville?col(me[0],me[1],me[2]):col(1,1,1),ville_alu_sombre:col(0.95,0.95,0.97),ville_carrelage:col(ct[0],ct[1],ct[2]),ville_tole_ondulee:col(tt[0],tt[1],tt[2]),ville_plastique:col(0.92,0.92,0.9)};
+          const rm=ville?me[3]:null,[fac,haut]=ville?V_STY[[0,1,2,1,2][Math.floor(rc()*5)]]:[null,'g_acrotere'],nu=w/3,fb=Math.floor(rc()*3);
+          for(let j=k+1;j<k+n;j++){const base=6*j;
+            for(let i=0;i<nu;i++){const m=mtx(s+(i+0.5)*3,side*yk,base,1,1,1,rot).clone();poser(fac||B_FAC[(fb+i+j)%3],m,T0,rm);if(j===k+n-1)poser(haut,m,T0,rm);}
+            const d=3*(j-k);for(const [se,droite] of[[s+w,true],[s,false]])poser((droite===(side>0))?'v_retour_d':'v_retour_g',mtx(se,side*(TER_C+3*j),base,1,1,d,rot).clone(),T0,rm);}
+          poser('v_toit',mtx(s+w/2,side*(TER_C+3*(k+n-1)),6*(k+n-1),w,1,3*(n-1),rot).clone(),T0,rm);
+          tours.push([side,Math.round(s),w,k,n]);s+=w+100+R()*120;}
+        else s+=20;}}}
   // refends d'aluminium entre deux immeubles (Ville), à la rive de chaque niveau
   {const par=new Map();for(const h of homes){const key=h.side*100+h.k;(par.get(key)||par.set(key,[]).get(key)).push(h);}
     for(const L of par.values()){L.sort((a,b)=>a.s0-b.s0);
@@ -119,9 +140,9 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
 
   // ---- tronçons : côté × PAS m
   const groupe=new THREE.Group();groupe.name='terrasses';root.add(groupe);
-  const tr=new Map(),_p=new THREE.Vector3();
+  const tr=new Map(),_p=new THREE.Vector3(),PIECES=new Map();
   for(const p of P){_p.setFromMatrixPosition(p.m);let s=Math.atan2(_p.z,_p.x)*niveaux.FLOOR;if(s<0)s+=C;const side=_p.y>0?1:-1,i=Math.floor(s/PAS),key=side*1000+i;
-    let t=tr.get(key);if(!t)tr.set(key,t={side,s0:i*PAS,s1:(i+1)*PAS,P:[],proche:[],loin:[],etat:-1});t.P.push(p);}
+    let t=tr.get(key);if(!t)tr.set(key,t={side,s0:i*PAS,s1:(i+1)*PAS,P:[],loin:[],etat:-1});t.P.push(p);}
   const blanc=new THREE.Color(1,1,1),stats={placements:P.length,troncons:tr.size,proche:{maillages:0,instances:0,tris:0},loin:{maillages:0,tris:0}};
   const triOf=g=>(g.index?g.index.count:g.attributes.position.count)/3;
   const matDe=(m,r)=>r&&r[m.name]?kit.materiaux.get(r[m.name])||m:m;
@@ -129,44 +150,77 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
   const yieldUI=()=>new Promise(r=>setTimeout(r,0));
   const _n=new THREE.Matrix3(),_v=new THREE.Vector3();
   for(const t of tr.values()){
-    // proche : une BatchedMesh par matériau
-    const parMat=new Map();
-    for(const p of t.P)for(const part of geos.get(p.nom)){const mat=matDe(part.materiau,p.r);let e=parMat.get(mat);if(!e)parMat.set(mat,e=[]);e.push({part,p});}
-    for(const [mat,L] of parMat){const ug=new Map();let nv=0,ni=0;for(const {part} of L)if(!ug.has(part.geometrie)){ug.set(part.geometrie,-1);nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index?part.geometrie.index.count:0;}
-      const bm=new THREE.BatchedMesh(L.length,nv,Math.max(ni,1),mat);bm.name=mat.name+':terrasses';
-      for(const g of ug.keys())ug.set(g,bm.addGeometry(g));
-      for(const {part,p} of L){const id=bm.addInstance(ug.get(part.geometrie));bm.setMatrixAt(id,p.m);bm.setColorAt(id,p.t[mat.name]||blanc);stats.proche.tris+=triOf(part.geometrie);}
-      bm.computeBoundingBox();bm.computeBoundingSphere();const k=mat.userData.kit||{};
-      bm.userData.ombre=!k.neon&&!k.fen&&!k.trans&&!mat.transparent&&mat!==feuille;bm.castShadow=false;bm.receiveShadow=true;bm.layers.set(1);bm.visible=false;
-      groupe.add(bm);t.proche.push(bm);stats.proche.maillages++;stats.proche.instances+=L.length;}
+    // proche : instances de chaque pièce (géométrie × matériau) du tronçon, rangées à part ; elles sont recopiées dans
+    // l'InstancedMesh unique de la pièce quand le tronçon devient proche (voir majProches)
+    t.pieces=new Map();
+    for(const p of t.P)for(const part of geos.get(p.nom)){const mat=matDe(part.materiau,p.r),key=part.geometrie.uuid+'|'+mat.uuid;
+      let e=t.pieces.get(key);if(!e)t.pieces.set(key,e={L:[]});e.L.push(p);
+      let g=PIECES.get(key);if(!g)PIECES.set(key,g={geo:part.geometrie,mat,nom:p.nom,total:0});g.total++;}
+    for(const [key,e] of t.pieces){const mat=PIECES.get(key).mat,n=e.L.length,M=new Float32Array(n*16),Cc=new Float32Array(n*3);
+      e.L.forEach((p,i)=>{p.m.toArray(M,i*16);(p.t[mat.name]||blanc).toArray(Cc,i*3);});e.M=M;e.C=Cc;e.n=n;delete e.L;
+      stats.proche.tris+=triOf(PIECES.get(key).geo)*n;stats.proche.instances+=n;}
     // lointaine : géométrie fusionnée par matériau (les vitres allumables gardent un numéro de fenêtre distinct)
     const parMatL=new Map();
     for(const p of t.P){const g=geos.get(p.nom+'_loin');if(!g)continue;for(const part of g){const mat=matLoin(matDe(part.materiau,p.r));if(!mat)continue;let e=parMatL.get(mat);if(!e)parMatL.set(mat,e=[]);e.push({part,p});}}
-    for(const [mat,L] of parMatL){let nv=0,ni=0;for(const {part} of L){nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index.count;}
-      const pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),uv=new Float32Array(nv*2),cl=new Float32Array(nv*3),idx=new Uint32Array(ni);let ov=0,oi=0,num=0;
-      const fen=!!(mat.userData.kit||{}).fen;
-      for(const {part,p} of L){const g=part.geometrie,A=g.attributes,n=A.position.count;_n.getNormalMatrix(p.m);const du=fen?(num++)*8:0;
-        for(let i=0;i<n;i++){_v.fromBufferAttribute(A.position,i).applyMatrix4(p.m);pos.set([_v.x,_v.y,_v.z],(ov+i)*3);
-          _v.fromBufferAttribute(A.normal,i).applyMatrix3(_n).normalize();nor.set([_v.x,_v.y,_v.z],(ov+i)*3);
-          uv[(ov+i)*2]=A.uv.getX(i)+du;uv[(ov+i)*2+1]=A.uv.getY(i);cl[(ov+i)*3]=A.color.getX(i)*p.l;cl[(ov+i)*3+1]=A.color.getY(i);cl[(ov+i)*3+2]=A.color.getZ(i);}
-        const I=g.index.array;for(let j=0;j<I.length;j++)idx[oi+j]=I[j]+ov;ov+=n;oi+=I.length;}
-      const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
-      geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setAttribute('color',new THREE.BufferAttribute(cl,3));geo.setIndex(new THREE.BufferAttribute(idx,1));geo.computeBoundingSphere();
-      const me=new THREE.Mesh(geo,mat);me.name=mat.name+':terrasses_loin';me.castShadow=false;me.receiveShadow=true;me.layers.set(1);me.matrixAutoUpdate=false;
-      groupe.add(me);t.loin.push(me);stats.loin.maillages++;stats.loin.tris+=ni/3;}
-    await yieldUI();}
+    // une géométrie fusionnée par teinte (immeubles de même teinte ensemble), une instance chacune : la teinte d'immeuble
+    // passe par la couleur d'instance, comme de près
+    for(const [mat,L] of parMatL){const fen=!!(mat.userData.kit||{}).fen,parT=new Map();let NV=0,NI=0,num=0;
+      for(const e of L){const c=e.p.t[mat.name],q=x=>Math.round(x*5)/5,key=c?q(c.r)+','+q(c.g)+','+q(c.b):'';let g=parT.get(key);if(!g)parT.set(key,g={c:c||blanc,L:[],nv:0,ni:0});
+        g.L.push(e);g.nv+=e.part.geometrie.attributes.position.count;g.ni+=e.part.geometrie.index.count;NV+=e.part.geometrie.attributes.position.count;NI+=e.part.geometrie.index.count;}
+      const bm=new THREE.BatchedMesh(parT.size,NV,NI,mat);bm.name=mat.name+':terrasses_loin';bm.sortObjects=false;
+      for(const g of parT.values()){
+        const pos=new Float32Array(g.nv*3),nor=new Float32Array(g.nv*3),uv=new Float32Array(g.nv*2),cl=new Float32Array(g.nv*3),idx=new Uint32Array(g.ni);let ov=0,oi=0;
+        for(const {part,p} of g.L){const G=part.geometrie,A=G.attributes,n=A.position.count;_n.getNormalMatrix(p.m);const du=fen?(num++)*8:0;
+          for(let i=0;i<n;i++){_v.fromBufferAttribute(A.position,i).applyMatrix4(p.m);pos.set([_v.x,_v.y,_v.z],(ov+i)*3);
+            _v.fromBufferAttribute(A.normal,i).applyMatrix3(_n).normalize();nor.set([_v.x,_v.y,_v.z],(ov+i)*3);
+            uv[(ov+i)*2]=A.uv.getX(i)+du;uv[(ov+i)*2+1]=A.uv.getY(i);cl[(ov+i)*3]=A.color.getX(i);cl[(ov+i)*3+1]=A.color.getY(i);cl[(ov+i)*3+2]=A.color.getZ(i);}
+          const I=G.index.array;for(let j=0;j<I.length;j++)idx[oi+j]=I[j]+ov;ov+=n;oi+=I.length;}
+        const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));
+        geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));geo.setAttribute('color',new THREE.BufferAttribute(cl,3));geo.setIndex(new THREE.BufferAttribute(idx,1));
+        const id=bm.addInstance(bm.addGeometry(geo));bm.setColorAt(id,g.c);stats.loin.tris+=g.ni/3;}
+      bm.computeBoundingBox();bm.computeBoundingSphere();bm.castShadow=false;bm.receiveShadow=true;bm.layers.set(1);bm.userData.noAO=true;   // pas d'occlusion ambiante au loin
+      groupe.add(bm);t.loin.push(bm);stats.loin.maillages++;stats.loin.instances=(stats.loin.instances||0)+parT.size;}
+    t.P=null;await yieldUI();}
   const TR=[...tr.values()];
+  // version proche : UNE InstancedMesh par pièce pour tout le mur (comme les flottes de la colonie). En WebGPU, three.js
+  // émet un appel de dessin par instance d'une BatchedMesh (≈ 40 000 instances proches : +50 ms de processeur mesurés),
+  // et plusieurs InstancedMesh de même géométrie et de même matériau partageraient le tampon d'instances de la première
+  // construite (état mis en cache par clé de matériau, voir cleUnique dans rendu.js) ; ici, une seule par pièce, dont les
+  // instances des tronçons proches sont recopiées en tête, count = leur nombre
+  // WebGPU : WebGPURenderer met en cache l'état construit par clé de programme du matériau, tampon d'instances compris
+  // (voir cleUnique dans rendu.js, colonnesInstance dans city-tsl.js) : deux InstancedMesh d'un même matériau dessineraient
+  // avec les instances de la première. Chaque pièce a donc son clone du matériau, à clé propre (WebGL n'en a pas besoin).
+  const vues=new Set(),matVu=new Set();
+  for(const g of PIECES.values()){if(vues.has(g.geo))g.geo=g.geo.clone();vues.add(g.geo);
+    if(NOEUDS&&matVu.has(g.mat)){const m2=g.mat.clone(),base=g.mat.customProgramCacheKey?.()||'m';m2.name=g.mat.name;m2.userData=g.mat.userData;m2.customProgramCacheKey=()=>base+':'+m2.uuid;g.mat=m2;}
+    else matVu.add(g.mat);
+    const im=new THREE.InstancedMesh(g.geo,g.mat,g.total);im.name=g.mat.name+':terrasses';im.count=0;
+    for(let i=0;i<g.total;i++)im.setColorAt(i,blanc);   // attribut de couleur créé avant le premier rendu (WebGPU)
+    const k=g.mat.userData.kit||{};im.userData.ombre=!k.neon&&!k.fen&&!k.trans&&!g.mat.transparent&&g.mat!==feuille;
+    // passe d'occlusion ambiante : façades seulement (mobilier, têtes, accessoires, refends : un appel de moins chacun)
+    im.userData.noAO=!/^(v_rideau|v_sombre|v_lames|v_loggia|v_hall|b_cages|b_cage_bas|b_simple|b_boutique|j_mur)$/.test(g.nom);
+    im.frustumCulled=false;im.castShadow=false;im.receiveShadow=true;im.layers.set(1);im.visible=false;groupe.add(im);g.im=im;stats.proche.maillages++;}
+  let cleProches='';
+  function majProches(ombre){const P_=TR.filter(t=>t.etat===1),cle=P_.map(t=>t.side*1000+t.s0).join(',');
+    if(cle!==cleProches){cleProches=cle;
+      for(const [key,g] of PIECES){let o=0;const im=g.im;
+        for(const t of P_){const e=t.pieces.get(key);if(!e)continue;im.instanceMatrix.array.set(e.M,o*16);im.instanceColor.array.set(e.C,o*3);o+=e.n;}
+        im.count=o;im.visible=o>0;if(o){im.instanceMatrix.needsUpdate=true;im.instanceColor.needsUpdate=true;}}}
+    // pas d'ombres portées : dans les passes d'ombre (matériau de profondeur commun), WebGPURenderer lierait le tampon
+    // d'instances d'une seule InstancedMesh à toutes (« Instance range … requires a larger buffer », voir city-tsl.js)
+  }
   // bascule proche ↔ lointaine : distance au tronçon (le long de l'anneau, en travers vers le mur du côté, en hauteur)
-  function update(player){
+  function update(player){let ombre=false;
     for(const t of TR){let n=0;
       if(player&&player.y!=null){const ds=Math.max(0,Math.abs(dS(player.s,(t.s0+t.s1)/2))-PAS/2);
         const dy=Math.max(0,Math.abs(player.y-t.side*165)-25),dh=Math.max(0,(player.alt||0)-95);
         const D=Math.hypot(ds,dy,dh);t.D=D;n=t.etat===1?(D<R_LOIN?1:0):(D<R_PROCHE?1:0);}
       else if(player&&player.s!=null){const D=Math.max(0,Math.abs(dS(player.s,(t.s0+t.s1)/2))-PAS/2);n=D<R_PROCHE?1:0;}
-      if(n!==t.etat){t.etat=n;for(const m of t.proche)m.visible=!!n;for(const m of t.loin)m.visible=!n;}
-      const o=n&&player&&player.y!=null&&t.D<R_OMBRE?1:0;if(o!==t.ombre){t.ombre=o;for(const m of t.proche)m.castShadow=!!o&&m.userData.ombre;}}}
+      if(n!==t.etat){t.etat=n;for(const m of t.loin)m.visible=!n;}
+      if(n&&player&&player.y!=null&&t.D<R_OMBRE)ombre=true;}
+    majProches(ombre);}
   update(null);
-  stats.ms=Math.round(performance.now()-t0);
+  stats.tours=tours.length;stats.ms=Math.round(performance.now()-t0);
   console.info('Terrasses posées',stats);
   return {groupe,update,stats};
 }
