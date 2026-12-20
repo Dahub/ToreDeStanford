@@ -184,7 +184,7 @@ window.addEventListener('error',e=>{const m=document.getElementById('loadMsg');i
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { RENDU, NOEUDS, TSL, appointNoeuds, masquerNonPortes } from './rendu.js';
+import { RENDU, NOEUDS, TSL, appointNoeuds, masquerNonPortes, compilerPour } from './rendu.js';
 import { buildInterior } from './interior.js';
 import { createWalker } from './walker.js';
 import { buildHub, HUB_PROFILE } from './hub.js';
@@ -862,6 +862,8 @@ const envIn=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envAnne
     c=mix(c,vec3(0.16,0.2,0.11),1.0-smoothstep(-0.25,0.02,u));
     gl_FragColor=vec4(c*0.9,1.0);}`})));
   return new THREE.PMREMGenerator(renderer).fromScene(s,0,0.1,1000).texture;})();
+// lumière du jour dans l'anneau : soleil (renvoyé par les miroirs), ciel (hémisphère), environnement, exposition
+const AMB={sun:3.0,hemi:1.1,env:1.0,exp:0.9};
 const hemi=new THREE.HemisphereLight(new THREE.Color(0.6,0.7,0.88),new THREE.Color(0.3,0.34,0.24),0.45);hemi.visible=false;scene.add(hemi);
 const fog=new THREE.FogExp2(new THREE.Color(0.66,0.74,0.83),0.0004);
 // far plane: far enough for the war fleet (~11 km out, ±4 km)
@@ -1058,10 +1060,24 @@ addEventListener('keydown',e=>{if(intro&&(e.key==='Escape'||e.key===' '||e.key==
 const Yax=V3(0,1,0);
 // ---------- environments & modes ----------
 let envKind='space';
+// environnement de l'anneau pris dans la ville même (reflets des murs-rideaux, lumière du ciel) : une caméra cubique, fille
+// de la station, à 140 m au-dessus de la place du rayon de la Ville, une fois le kit assemblé ; ses directions sont celles
+// de la station, d'où environmentRotation = inverse de la rotation de la station (voir la boucle). Sans elle : envIn.
+let envVille=null,envVilleEtat=0;
+async function capturerEnvVille(){if(envVilleEtat)return;envVilleEtat=1;
+  try{await interior.assembler();
+    const rt=new (NOEUDS?THREE.CubeRenderTarget:THREE.WebGLCubeRenderTarget)(256,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+    const cc=new THREE.CubeCamera(1,9000,rt);cc.children.forEach(c=>c.layers.enableAll());
+    const s0=spokeS(0),f=s0/FLOOR;cc.position.set(Math.cos(f)*(FLOOR-140),0,Math.sin(f)*(FLOOR-140));station.add(cc);station.updateMatrixWorld();
+    if(NOEUDS)await compilerPour(renderer,rt,scene,cc.children[0]);
+    cc.update(renderer,scene);station.remove(cc);
+    envVille=new THREE.PMREMGenerator(renderer).fromCubemap(rt.texture).texture;envVilleEtat=2;
+    if(envKind==='ring')scene.environment=envVille;
+  }catch(e){console.warn('environnement de la ville',e);envVilleEtat=3;}}
 function setEnv(kind){
   envKind=kind;const ring=kind==='ring',hb=kind==='hub';
   scene.fog=ring?fog:null;
-  scene.environment=ring?envIn:hb?envHub:envOut;
+  scene.environment=ring?(envVille||envIn):hb?envHub:envOut;if(ring)capturerEnvVille();
   hemi.visible=ring;collarGlow.visible=ring;interior.hullLining.forEach(m=>m.visible=ring); // just under the hull: from outside it would show through it
   // the ships stay visible from inside too (through the windows of the ring and the hub)
   glassMat.opacity=ring?0.16:0.34;
@@ -1293,17 +1309,17 @@ function frame(){
       sunLight.position.copy(_wp).addScaledVector(_ld,700);sunLight.target.position.copy(_wp);sunLight.target.updateMatrixWorld();
       hemi.position.copy(_uw);
       nightK+=(nightT-nightK)*Math.min(1,dt*0.5);const k=nightK;
-      sunLight.intensity=3.0*(1-k)+0.22*k;sunLight.color.setRGB(1-0.45*k,0.92-0.28*k,0.8+0.2*k);
+      sunLight.intensity=AMB.sun*(1-k)+0.22*k;sunLight.color.setRGB(1-0.45*k,0.92-0.28*k,0.8+0.2*k);
       // by night the city's streets catch the glow of its signs and windows: a violet sky and a warm ground in the hemisphere
-      hemi.intensity=0.45*(1-k)+(0.05+0.3*cityK)*k;{const c=cityK*k;hemi.color.setRGB(0.6+(0.5-0.6)*c,0.7+(0.38-0.7)*c,0.88+(0.95-0.88)*c);hemi.groundColor.setRGB(0.3+(0.75-0.3)*c,0.34+(0.42-0.34)*c,0.24+(0.3-0.24)*c);}scene.environmentIntensity=0.5*(1-k)+0.05*k;renderer.toneMappingExposure=0.74*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
+      hemi.intensity=AMB.hemi*(1-k)+(0.05+0.3*cityK)*k;{const c=cityK*k;hemi.color.setRGB(0.6+(0.5-0.6)*c,0.7+(0.38-0.7)*c,0.88+(0.95-0.88)*c);hemi.groundColor.setRGB(0.3+(0.75-0.3)*c,0.34+(0.42-0.34)*c,0.24+(0.3-0.24)*c);}scene.environmentIntensity=AMB.env*(1-k)+0.05*k;renderer.toneMappingExposure=AMB.exp*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
       // urban haze: the city (s from 0 to 2·SEC) is wrapped in a light grey-brown haze by day, violet by night, where the
       // neons bleed; it fades out over 250 m past the city's ends, so the fields and the forest keep the clear air
       {const ws=walker.st.s,ds=Math.min(Math.abs(ws-ZSEC),ZC-Math.abs(ws-ZSEC)),u=Math.max(0,Math.min(1,(ZSEC+250-ds)/250));cityK=u*u*(3-2*u);}
       fog.color.setRGB(0.66*(1-k)+0.035*k,0.74*(1-k)+0.05*k,0.83*(1-k)+0.1*k).lerp(_haze.setRGB(0.6*(1-k)+0.07*k,0.6*(1-k)+0.045*k,0.58*(1-k)+0.11*k),cityK*0.8);
-      fog.density=0.0004+cityK*(0.0009+0.0008*k);
+      fog.density=0.00012+cityK*(0.00016+0.0005*k);
       collarGlow.material.color.setRGB(9*(1-k)+0.7*k,8.3*(1-k)+0.85*k,7.2*(1-k)+1.4*k);
       bloom.threshold=2.6*(1-k)+(1.7-0.25*cityK)*k;bloom.strength=0.55+(0.2+0.15*cityK)*k;bloom.radius=0.55+0.15*cityK*k;interior.setNight(k);life.setNight(k);
-      _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
+      if(envVille&&scene.environment===envVille)_q.copy(station.quaternion).invert();else _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
     }
     walkCam.getWorldQuaternion(farCam.quaternion);
     if((hudT-=dt)<=0){hudT=0.15;const st=walker.st;$('rG').textContent=fmtN(st.g,2)+' g';

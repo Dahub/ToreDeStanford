@@ -140,8 +140,10 @@ function creerMateriau(nom, def, K) {
         // profondeur de la baie (vague 2) : bords et pied de la vitre assombris, comme l'ombre du tableau sur la pièce ;
         // les grandes vitrines ne se lisent plus comme des aplats de couleur
         float vig = smoothstep(0.0, 0.1, luv.x) * smoothstep(1.0, 0.9, luv.x) * smoothstep(0.0, 0.16, luv.y) * smoothstep(1.0, 0.86, luv.y);
-        diffuseColor.rgb = room.rgb * 0.16 * mix(0.45, 1.0, vig);
-        vec3 fenE = room.rgb * (0.3 + 1.6 * room.a) * mix(0.25, 1.0, lit) * mix(0.0, 1.0, lit + 0.12) * mix(0.4, 1.0, vig);`)
+        ${def.reflet ? `float hp = kitH(vec2(wid * 2.31 + 0.7, sd + 3.3));
+        diffuseColor.rgb = diffuseColor.rgb * mix(0.8, 1.12, hp) + room.rgb * 0.05 * vig;   // mur-rideau (reflet), voir kit-tsl.js`
+        : `diffuseColor.rgb = room.rgb * 0.16 * mix(0.45, 1.0, vig);`}
+        vec3 fenE = room.rgb * (0.3 + 1.6 * room.a) * mix(0.25, 1.0, lit) * mix(0.0, 1.0, lit + 0.12) * mix(0.4, 1.0, vig)${def.reflet ? ' * mix(0.4, 1.0, uNuit)' : ''};`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance = fenE * mix(uFenJour, uFenNuit, uNuit);`)
         .replace('#include <color_fragment>', '');
@@ -185,7 +187,7 @@ function creerMateriau(nom, def, K) {
     }
     sh.fragmentShader = frag;
   };
-  m.customProgramCacheKey = () => 'villekit:' + (fen ? 'f' : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
+  m.customProgramCacheKey = () => 'villekit:' + (fen ? (def.reflet ? 'fr' : 'f') : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
   m.userData.kit = { fen, neon, vitre, cut: !!cut, trans };
   return m;
 }

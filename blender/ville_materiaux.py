@@ -670,6 +670,26 @@ def bandes():
 #  rugo : facteur de rugosité (multiplie l'alpha de la carte) · metal · normale : intensité du relief
 #  emission : 'neon' (couleur pleine, réglée par la nuit) | 'fenetre' (atlas de pièces, allumées au hasard)
 #  decoupe : seuil alpha (grilles) · rangs : lignes de l'atlas des fenêtres utilisées [début, nombre]
+# ---------------------------------------------------------------- pilote « ville de métal et de verre » : aluminium brossé
+#  Tôle d'aluminium anodisé : brossage horizontal (stries très étirées), légères ondulations de planéité, voile de
+#  crasse en pied ; rugosité plus faible sur les stries polies. Teintable (anodisation champagne, bronze, graphite).
+def r_alu(N, seed=1200):
+    rs = np.random.default_rng(seed)
+    stri = blur(rs.random((N, N)).astype(np.float32), N / 6, 0.6)          # stries de brossage (le long de x)
+    stri = (stri - stri.mean()) / (stri.std() + 1e-6)
+    fines = blur(rs.random((N, N)).astype(np.float32), N / 20, 0.35); fines = (fines - fines.mean()) / (fines.std() + 1e-6)
+    ond = fbm(N, 3, 3, seed + 1)                                            # planéité de la tôle (reflets ondulés)
+    tache = fbm(N, 6, 4, seed + 2)
+    c = _col(0xc6c8ca) * (0.93 + 0.035 * stri[..., None] + 0.02 * fines[..., None] + 0.05 * (tache[..., None] - 0.5))
+    rough = np.clip(0.42 + 0.06 * stri + 0.04 * fines + 0.12 * np.clip(tache - 0.55, 0, 1), 0.2, 0.8)
+    h = 0.12 * stri + 0.05 * fines + 1.2 * ond
+    return _rgba(c, rough), normal_from_height(blur(h, 0.6), 1.6)
+
+def verre():
+    N = min(1024, TEXMAX)
+    c, n = r_alu(N); save_np(c, 'alu_brosse_c'); save_np(n, 'alu_brosse_n')
+    SOURCES['alu_brosse'] = 'procédural (ville_materiaux.py, r_alu)'
+
 def P(carte, echelle, **k): return dict(carte=carte, echelle=echelle, **k)
 DIMS = {'beton_sale': 2.0, 'beton_panneaux': 8.0, 'beton_strie': 2.0, 'tole_rouillee': 2.0, 'tole_ondulee': 2.7, 'tole_nervuree': 2.0,
         'conteneur': 1.94, 'metal_peint': 2.2, 'metal_rouille': 1.0, 'rideau': 1.9, 'carrelage': 2.0, 'brique': 2.5, 'enduit': 1.8,
@@ -720,13 +740,21 @@ for k, c in {'rouge': '#8a2420', 'bleu': '#24405e', 'blanc': '#c8c6c0', 'noir': 
 NEONS = {'rose': '#ff2d8a', 'cyan': '#18e0ff', 'ambre': '#ffaa22', 'vert': '#36ff7a', 'violet': '#9a4dff', 'rouge': '#ff2a2a',
          'blanc': '#f4f0ff', 'bleu': '#2a6bff', 'jaune': '#ffe83a'}
 for k, c in NEONS.items(): MATERIAUX['ville_neon_' + k] = dict(couleur=c, emission='neon', rugo=0.4, metal=0.0, teinte=0.0)
+# pilote « ville de métal et de verre » (blender/ville_batiments.py, styles verre, exo, lames)
+MATERIAUX['ville_alu'] = P('alu_brosse', 2.0, rugo=0.75, metal=1.0, teinte=0.35, couleur='#c4c8cc')          # meneaux, capots, cassettes
+MATERIAUX['ville_alu_sombre'] = P('alu_brosse', 2.0, rugo=0.7, metal=0.95, teinte=0.15, couleur='#34383c')   # graphite : structure, ailettes
+MATERIAUX['ville_allege'] = dict(couleur='#20272d', rugo=0.1, metal=0.7, teinte=0.25, vitre=True)              # verre émaillé des allèges
+MATERIAUX['ville_granit'] = P('beton_sale', 2.0, rugo=0.55, teinte=0.0, couleur='#4a4a4e')                   # socles
+# mur-rideau : verre à couche réfléchissante (ville/kit.js : reflet), pièces derrière l'atlas des fenêtres de bureau
+MATERIAUX['ville_fenetre_rideau'] = dict(carte='fenetres', echelle=1.0, rangs=[2, 1], emission='fenetre', rugo=0.04, metal=0.88,
+                                         allumees=0.7, couleur='#8c9aa6', reflet=1.0)
 MATERIAUX['ville_neon_affiche'] = dict(carte='affiches', echelle=1.0, emission='affiche', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.45)   # réclames (atlas rendu par ville_rajouts.py)
 MATERIAUX['ville_neon_panneau'] = dict(couleur='#f2ece0', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.32)   # caissons lumineux (grandes surfaces)   # réclames (atlas rendu par ville_rajouts.py)
 
 if __name__ == '__main__':
     t0 = time.time()
     only = os.environ.get('VILLE_MAT_SEUL', '')   # ex. « fenetres,bandes » pour ne refaire que celles-là
-    jobs = {'photos': photos, 'fenetres': fenetres, 'vitrines': vitrines, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes}
+    jobs = {'photos': photos, 'fenetres': fenetres, 'vitrines': vitrines, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes, 'verre': verre}
     for k, f in jobs.items():
         if not only or k in only.split(','): f()
     srcf = os.path.join(OUT, 'materiaux.json')

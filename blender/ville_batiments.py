@@ -1487,7 +1487,268 @@ def fleche_pagode(W, D, loin, seed, toitm):
     M.haut = zs + hs + 0.9
     return M
 
+# ================================================================ pilote « ville de métal et de verre » (secteur Ville)
+#  Trois styles pour remplacer le béton et la brique du secteur Ville : tour en mur-rideau (verre), tour à exosquelette
+#  en treillis diagonal (exo), immeuble à bardage d'aluminium et bandes vitrées (lames). Verre à couche réfléchissante
+#  (ville_fenetre_rideau : reflet de l'anneau capturé par la page, pièces derrière, allumées la nuit), allèges émaillées,
+#  aluminium brossé clair et graphite ; arêtes chanfreinées (meta chanfrein) pour que le métal accroche la lumière.
+#  Cyberpunk par la nuit : filets de LED aux angles et le long des diagonales, enseignes géantes (prises).
+EMPR_TOUR = [(20, 20), (24, 20), (28, 24), (12, 8), (16, 8), (16, 12), (20, 12), (20, 16), (24, 12), (28, 16), (32, 24), (8, 8),
+             (24, 24), (28, 28), (32, 12), (40, 16), (40, 32), (40, 40)]
+GLASS, ALLEGE, ALU, ALUS, GRANIT = 'ville_fenetre_rideau', 'ville_allege', 'ville_alu', 'ville_alu_sombre', 'ville_granit'
+
+def barre(m, F, ua, za, ub, zb, w, d0, d1, mat):
+    """Barre de section w × (d1 − d0) dans le plan de la façade, de (ua, za) à (ub, zb) (diagonales, contreventements)."""
+    du, dz = ub - ua, zb - za; L = math.hypot(du, dz)
+    if L < 1e-6: return
+    nu, nz = -dz / L * w / 2, du / L * w / 2
+    A = [(ua + nu, za + nz), (ub + nu, zb + nz), (ub - nu, zb - nz), (ua - nu, za - nz)]
+    P = lambda q, d: F.p(q[0], q[1], d)
+    m.quad(P(A[3], d1), P(A[2], d1), P(A[1], d1), P(A[0], d1), mat, [(0, 0), (L, 0), (L, w), (0, w)])           # face avant
+    for i in range(4):                                                                                             # flancs
+        a, b = A[i], A[(i + 1) % 4]; l = math.hypot(b[0] - a[0], b[1] - a[1])
+        if i % 2 == 1: continue   # bouts : cachés dans les nœuds
+        m.quad(P(a, d0), P(b, d0), P(b, d1), P(a, d1), mat, [(0, 0), (l, 0), (l, d1 - d0), (0, d1 - d0)])
+
+def mur_rideau(M, F, z0, H, var, loin, alu=ALU, pas=1.5, allege=1.0, d=0.0):
+    """Mur-rideau d'un étage : allège émaillée, vision (une vitre de l'atlas par trame), meneaux à capot, traverses."""
+    m = M.m
+    if loin:
+        k = max(1, int(round(F.L / 4.5))); bb = F.L / k
+        for i in range(k):
+            m.quad(F.p(i * bb, z0, d), F.p((i + 1) * bb, z0, d), F.p((i + 1) * bb, z0 + allege, d), F.p(i * bb, z0 + allege, d), ALLEGE)
+            vitre(m, F, i * bb, (i + 1) * bb, z0 + allege, z0 + H, d, GLASS, M.fen)
+        return
+    n = max(1, int(round(F.L / pas))); b = F.L / n
+    for i in range(n):
+        u0, u1 = i * b, (i + 1) * b
+        m.quad(F.p(u0, z0, d - 0.03), F.p(u1, z0, d - 0.03), F.p(u1, z0 + allege, d - 0.03), F.p(u0, z0 + allege, d - 0.03), ALLEGE)
+        vitre(m, F, u0, u1, z0 + allege, z0 + H, d - 0.03, GLASS, M.fen)
+        if i: boite_facade(m, F, u0 - 0.035, u0 + 0.035, z0, z0 + H, d - 0.03, d + 0.15, alu, skip=('bas', 'haut'))
+        if var == 'c' and i and i % 2 == 0:   # ailettes verticales profondes, une trame sur deux
+            boite_facade(m, F, u0 - 0.03, u0 + 0.03, z0, z0 + H, d + 0.15, d + 0.6, ALUS, skip=('bas', 'haut'))
+    boite_facade(m, F, 0, F.L, z0, z0 + 0.08, d - 0.03, d + 0.1, alu, skip=('bas',))                       # nez de dalle
+    boite_facade(m, F, 0, F.L, z0 + allege - 0.03, z0 + allege + 0.03, d - 0.03, d + 0.07, alu, skip=('bas',))   # pied de vision
+    if var == 'b':   # brise-soleil horizontal en haut de la vision, sur consoles
+        boite_facade(m, F, 0, F.L, z0 + H - 0.42, z0 + H - 0.36, d + 0.15, d + 0.85, alu, skip=())
+        for k in range(1, max(2, int(F.L // 4.5))):
+            u = k * F.L / max(2, int(F.L // 4.5))
+            boite_facade(m, F, u - 0.03, u + 0.03, z0 + H - 0.62, z0 + H - 0.36, d + 0.15, d + 0.8, ALUS, skip=('haut',))
+
+def coin_led(M, F, z0, H, neon, loin):
+    """Arête de façade : poteau graphite et filet de LED vertical (repère de nuit)."""
+    boite_facade(M.m, F, -0.18, 0.18, z0, z0 + H, -0.18, 0.18, ALUS, skip=('bas', 'haut'))
+    if neon and not loin: ligne(M.m, F.p(0, z0, 0.2), F.p(0, z0 + H, 0.2), 0.05, neon)
+
+def hall_vitre(M, W, D, HR, r, loin, neon, retrait=1.5):
+    """Rez-de-chaussée : hall vitré double hauteur en retrait, colonnes rondes, socle de granit, marquise et néon."""
+    m = M.m
+    dalle(m, W, D, HR - 0.6, HR, ALUS, debord=0.0)
+    for F in facades(W, D, retrait):
+        n = max(1, int(round(F.L / 3))); b = F.L / n
+        if loin:
+            vitre(m, F, 0, F.L, 0, HR - 0.6, 0, 'ville_fenetre_boutique', M.fen); continue
+        for i in range(n):
+            vitre(m, F, i * b, (i + 1) * b, 0.25, HR - 0.6, -0.02, 'ville_fenetre_boutique', M.fen)
+            boite_facade(m, F, i * b - 0.05, i * b + 0.05, 0, HR - 0.6, -0.02, 0.12, ALU, skip=('bas', 'haut'))
+        boite_facade(m, F, 0, F.L, 3.2, 3.28, -0.02, 0.1, ALU, skip=('bas',))
+        boite_facade(m, F, 0, F.L, 0, 0.25, -0.02, 0.15, GRANIT, skip=('bas',))
+    m.quad(V3((-W / 2, -D / 2, HR - 0.6)), V3((W / 2, -D / 2, HR - 0.6)), V3((W / 2, D / 2, HR - 0.6)), V3((-W / 2, D / 2, HR - 0.6)), ALUS)   # sous-face
+    for F in facades(W, D):
+        coin_led(M, F, 0, HR, None, loin)
+        if loin: continue
+        k = max(1, int(round(F.L / 6)))
+        for i in range(1, k):
+            c = F.p(i * F.L / k, 0, -retrait / 2)
+            m.cyl((c.x, c.y, 0), 0.32, HR - 0.6, ALUS, n=10, caps=False)
+        M.pts.prise('enseigne_v', F.p(0.9, HR + 0.4, 0.2), F.n, h=8)
+    F0 = facades(W, D)[0]
+    if not loin:   # marquise métal et verre, néon sous la rive
+        mq = min(5.0, F0.L / 2 - 1.0); pr = min(3.5, D * 0.3)
+        boite_facade(m, F0, F0.L / 2 - mq, F0.L / 2 + mq, 4.3, 4.55, 0, pr, ALUS, skip=())
+        ligne(m, F0.p(F0.L / 2 - mq + 0.1, 4.28, pr - 0.1), F0.p(F0.L / 2 + mq - 0.1, 4.28, pr - 0.1), 0.05, neon)
+        M.pts.prise('enseigne_h', F0.p(F0.L / 2, 4.9, pr), F0.n, l=2 * mq - 1.0, h=1.0)
+    for F in facades(W, D): M.pts.ancre(F.p(F.L / 2, HR - 0.6, 0), F.n)
+
+def etage_technique(M, W, D, H, neon, loin):
+    """Étage technique : persiennes graphite à lames horizontales en retrait, filet de LED au sommet."""
+    m = M.m
+    for F in facades(W, D):
+        m.quad(F.p(0, 0, -0.5), F.p(F.L, 0, -0.5), F.p(F.L, H, -0.5), F.p(0, H, -0.5), ALUS)
+        if not loin:
+            for k in range(int(H / 0.35)):
+                z = 0.25 + k * 0.35
+                m.quad(F.p(0, z, -0.45), F.p(F.L, z, -0.45), F.p(F.L, z + 0.2, -0.25), F.p(0, z + 0.2, -0.25), ALU)
+        boite_facade(m, F, 0, F.L, 0, 0.1, -0.5, 0.1, ALU, skip=('bas',))
+        ligne(m, F.p(0, H - 0.1, 0.12), F.p(F.L, H - 0.1, 0.12), 0.07 if not loin else 0.14, neon)
+        coin_led(M, F, 0, H, None, loin)
+        if not loin: M.pts.prise('enseigne_g', F.p(F.L / 2, 0.4, 0.15), F.n, l=F.L * 0.75, h=H - 0.6)
+        M.pts.ancre(F.p(F.L / 2, 0.1, 0.1), F.n)
+    m.quad(V3((-W / 2 + 0.5, -D / 2 + 0.5, H)), V3((W / 2 - 0.5, -D / 2 + 0.5, H)), V3((W / 2 - 0.5, D / 2 - 0.5, H)), V3((-W / 2 + 0.5, D / 2 - 0.5, H)), 'ville_bitume')
+
+def couronne_verre(M, W, D, r, loin, neon, hc=4.0):
+    """Toit : écran de verre émaillé sur ossature, nacelle de nettoyage sur rails, mât à feux rouges, équipements."""
+    m = M.m
+    m.quad(V3((-W / 2, -D / 2, 0)), V3((W / 2, -D / 2, 0)), V3((W / 2, D / 2, 0)), V3((-W / 2, D / 2, 0)), 'ville_bitume')
+    for F in facades(W, D):
+        m.quad(F.p(0, 0, 0), F.p(F.L, 0, 0), F.p(F.L, hc, 0), F.p(0, hc, 0), ALLEGE)
+        m.quad(F.p(F.L, 0, -0.03), F.p(0, 0, -0.03), F.p(0, hc, -0.03), F.p(F.L, hc, -0.03), ALUS)
+        boite_facade(m, F, 0, F.L, hc, hc + 0.25, -0.2, 0.12, ALU, skip=())
+        if not loin:
+            n = max(1, int(round(F.L / 3)))
+            for i in range(1, n): boite_facade(m, F, i * F.L / n - 0.04, i * F.L / n + 0.04, 0, hc, -0.03, 0.12, ALU, skip=('bas', 'haut'))
+            ligne(m, F.p(0, hc + 0.3, 0.05), F.p(F.L, hc + 0.3, 0.05), 0.05, neon)
+            M.pts.prise('enseigne_g', F.p(F.L / 2, 0.4, 0.2), F.n, l=F.L * 0.8, h=hc - 0.8)
+        coin_led(M, F, 0, hc + 0.25, None, loin)
+    ew, ed = max(2.5, min(7, W - 8)), max(2.0, min(5, D - 6))
+    edicule(M, 0, 0, ew, ed, 0, 3.2, mat=ALUS, toit='ville_bitume', porte=False)
+    if not loin:
+        if W >= 16:   # nacelle de nettoyage des façades : deux rails, portique
+            for y in (-D / 2 + 1.2, D / 2 - 1.2): m.box(-W / 2 + 1, y - 0.1, 0, W / 2 - 1, y + 0.1, 0.25, ALUS)
+            x = r.uniform(-W / 4, W / 4)
+            for y in (-D / 2 + 1.2, D / 2 - 1.2): m.box(x - 0.6, y - 0.4, 0.25, x + 0.6, y + 0.4, 2.6, ALU)
+            m.box(x - 0.5, -D / 2 + 0.6, 2.6, x + 0.5, D / 2 - 0.6, 3.3, ALU)
+        h = 10 + r.random() * 12
+        m.cyl((ew / 2 - 0.8, 0, 3.2), 0.3, h, ALUS, n=8, r2=0.12)
+        for k in range(3): ligne(m, (ew / 2 - 0.8, 0.2, 5 + k * h / 3.5), (ew / 2 - 0.8, 0.2, 5.5 + k * h / 3.5), 0.12, 'ville_neon_rouge')
+        prises_toit(M, W, D, 0, r, 3 if W * D >= 300 else 1, marge=2.5, exclus=[(0, 0, max(ew, ed) / 2 + 0.5)])
+    M.haut = hc + 0.3
+
+# ---------------------------------------------------------------- tour de verre (mur-rideau)
+@style(id='verre', nom='Tour de verre', quartier='ville', etage=4.0, rdc=6.5, emprises=EMPR_TOUR, etages=(6, 44), fenetres=GLASS,
+       repere=44, chanfrein=0.03,
+       teintes=['#a9c2d4', '#a6c8bc', '#cbb898', '#c4c8cc', '#8f9cbc', '#b8b0c8'], enseignes=1.2)
+def verre(W, D, loin, seed):
+    H, HR = 4.0, 6.5; mods = []
+    neon = ['ville_neon_cyan', 'ville_neon_blanc', 'ville_neon_violet', 'ville_neon_bleu'][seed % 4]
+    M = Module('rdc', HR); hall_vitre(M, W, D, HR, random.Random(seed), loin, neon); mods.append(M)
+    for var in ('a', 'b', 'c'):
+        M = Module('etage', H, var)
+        for F in facades(W, D):
+            mur_rideau(M, F, 0, H, var, loin)
+            coin_led(M, F, 0, H, None, loin)
+            M.pts.ancre(F.p(F.L / 2, 0, 0.2), F.n)
+            if var == 'a' and not loin: M.pts.prise('enseigne_v', F.p(1.0, 0.5, 0.3), F.n, h=H * 3)
+        mods.append(M)
+    M = Module('trans', H); etage_technique(M, W, D, H, neon, loin); mods.append(M)
+    M = Module('toit', 0.0); couronne_verre(M, W, D, random.Random(seed + 5), loin, neon); mods.append(M)
+    if repere(W, D): mods.append(couronne_corpo(W, D, loin, seed, neon))
+    return mods
+
+# ---------------------------------------------------------------- tour à exosquelette (treillis diagonal)
+#  Un module d'étage = deux niveaux (8,4 m) : un losange complet du treillis par travée, nœuds aux croisements ;
+#  le mur-rideau est en retrait de 0,9 m derrière la structure ; un filet de LED suit chaque diagonale (la nuit).
+@style(id='exo', nom='Tour à exosquelette', quartier='ville', etage=8.4, rdc=8.4, emprises=EMPR_TOUR, etages=(3, 20), fenetres=GLASS,
+       chanfrein=0.04,
+       teintes=['#c4c8cc', '#a9c2d4', '#8f9cbc', '#c8c0b0', '#a0b0a8'], enseignes=1.0)
+def exo(W, D, loin, seed):
+    H, HR, h1 = 8.4, 8.4, 4.2; mods = []
+    neon = ['ville_neon_cyan', 'ville_neon_rose', 'ville_neon_violet', 'ville_neon_ambre'][seed % 4]
+    rec = 0.9
+    def treillis(M, F, z0, Hh, loin, led):
+        m = M.m; k = max(1, int(round(F.L / 8))); w = F.L / k; e = 0.55 if not loin else 0.7
+        zm = z0 + Hh / 2
+        for i in range(k):
+            u0, um, u1 = i * w, i * w + w / 2, (i + 1) * w
+            # un X par travée et par module : Λ dans le niveau bas, V dans le niveau haut ; empilés, ils font les losanges
+            for (a, za, b, zb) in ((u0, z0, um, zm), (u1, z0, um, zm), (um, zm, u0, z0 + Hh), (um, zm, u1, z0 + Hh)):
+                barre(m, F, a, za, b, zb, e, 0.0, 0.5, ALUS)
+                if led: barre(m, F, a, za, b, zb, 0.06, 0.5, 0.56, neon)
+            boite_facade(m, F, um - 0.5, um + 0.5, zm - 0.5, zm + 0.5, -0.05, 0.6, ALUS, skip=())
+        for i in range(k + 1):
+            boite_facade(m, F, i * w - 0.5, i * w + 0.5, z0 - 0.5, z0 + 0.5, -0.05, 0.6, ALUS, skip=())
+    # rez-de-chaussée : hall vitré, le treillis descend jusqu'au sol (pieds en V)
+    M = Module('rdc', HR); r = random.Random(seed)
+    hall_vitre(M, W, D, 6.5, r, loin, neon, retrait=2.0)
+    for F in facades(W, D):
+        if not loin:
+            for z in (6.5,): boite_facade(M.m, F, 0, F.L, z - 0.1, z + 0.1, -2.0, -rec, ALUS, skip=())
+        mur_rideau(M, F, 6.5, HR - 6.5, 'a', loin, alu=ALUS, allege=0.6, d=-rec)
+        treillis(M, F, 0, HR, loin, False)
+    mods.append(M)
+    for var in ('a',):
+        M = Module('etage', H, var)
+        for F in facades(W, D):
+            mur_rideau(M, F, 0, h1, 'a', loin, alu=ALUS, d=-rec)
+            mur_rideau(M, F, h1, h1, 'a', loin, alu=ALUS, d=-rec)
+            if not loin:
+                for z in (0.0, h1): boite_facade(M.m, F, 0, F.L, z - 0.12, z + 0.12, -rec, -0.05, ALU, skip=())   # nez de dalle
+            treillis(M, F, 0, H, loin, not loin)
+            M.pts.ancre(F.p(F.L / 2, h1, 0.6), F.n)
+        mods.append(M)
+    M = Module('toit', 0.0); couronne_verre(M, W, D, random.Random(seed + 5), loin, neon, hc=4.4)
+    for F in facades(W, D):   # le treillis dépasse en couronne ajourée
+        k = max(1, int(round(F.L / 8))); w = F.L / k
+        for i in range(k):
+            for (a, b) in ((i * w, i * w + w / 2), ((i + 1) * w, i * w + w / 2)):
+                barre(M.m, F, a, 0, b, 6.0, 0.5, 0.0, 0.45, ALUS)
+                if not loin: barre(M.m, F, a, 0, b, 6.0, 0.06, 0.45, 0.51, neon)
+    M.haut = 6.0; mods.append(M)
+    return mods
+
+# ---------------------------------------------------------------- immeuble à bardage d'aluminium (bandes vitrées)
+#  Cassettes d'aluminium à joints creux (chaque cassette un peu saillante), bandes vitrées filantes, variante à filets de
+#  LED verticaux et variante à brise-soleil ; rez-de-chaussée commerçant (boutiques, enseignes) sur socle graphite.
+@style(id='lames', nom='Immeuble à bardage métallique', quartier='ville', etage=3.6, rdc=5.0,
+       emprises=[(12, 12), (16, 12), (20, 12), (8, 8), (12, 8), (16, 8), (20, 8), (24, 8), (16, 16), (20, 16), (24, 16), (28, 8),
+                 (28, 12), (28, 20), (32, 8), (32, 12), (40, 8), (40, 20), (24, 12), (32, 16)],
+       etages=(3, 26), fenetres=GLASS, chanfrein=0.02,
+       teintes=['#c8ccd0', '#b8a890', '#8a9098', '#d4ccbc', '#9aa4ac', '#c0b8c8'], enseignes=1.5)
+def lames(W, D, loin, seed):
+    H, HR = 3.6, 5.0; mods = []
+    neon = ['ville_neon_rose', 'ville_neon_cyan', 'ville_neon_ambre', 'ville_neon_vert', 'ville_neon_violet'][seed % 5]
+    M = Module('rdc', HR); r = random.Random(seed)
+    rdc_boutiques(M, W, D, HR, r, loin, mur=ALUS, dalle_mat=ALUS, debord=0.4)
+    mods.append(M)
+    for var in ('a', 'b', 'c'):
+        M = Module('etage', H, var); m = M.m; r = random.Random(seed * 7 + ord(var))
+        for F in facades(W, D):
+            if loin:
+                m.quad(F.p(0, 0, 0), F.p(F.L, 0, 0), F.p(F.L, 1.0, 0), F.p(0, 1.0, 0), ALU)
+                m.quad(F.p(0, 3.1, 0), F.p(F.L, 3.1, 0), F.p(F.L, H, 0), F.p(0, H, 0), ALU)
+                k = max(1, int(round(F.L / 4))); bb = F.L / k
+                for i in range(k): vitre(m, F, i * bb, (i + 1) * bb, 1.0, 3.1, -0.05, GLASS, M.fen)
+            else:
+                k = max(1, int(round(F.L / 1.2))); bb = F.L / k
+                for i in range(k):   # cassettes à joint creux : allège et bandeau
+                    for (z0, z1) in ((0.02, 0.98), (3.12, H - 0.02)):
+                        boite_facade(m, F, i * bb + 0.012, (i + 1) * bb - 0.012, z0, z1, -0.02, 0.05, ALU, skip=('bas', 'haut') if z0 > 3 else ('bas',))
+                m.quad(F.p(0, 0, -0.02), F.p(F.L, 0, -0.02), F.p(F.L, H, -0.02), F.p(0, H, -0.02), ALUS)   # fond des joints
+                n = max(1, int(round(F.L / 1.8))); b = F.L / n
+                for i in range(n):
+                    vitre(m, F, i * b, (i + 1) * b, 1.0, 3.1, -0.06, GLASS, M.fen)
+                    if i: boite_facade(m, F, i * b - 0.03, i * b + 0.03, 1.0, 3.1, -0.06, 0.04, ALUS, skip=('bas', 'haut'))
+                boite_facade(m, F, 0, F.L, 0.96, 1.02, -0.06, 0.1, ALUS, skip=())   # appui filant
+                if var == 'b':   # filets de LED verticaux réguliers
+                    for i in range(1, max(2, int(F.L // 6))):
+                        u = i * F.L / max(2, int(F.L // 6))
+                        boite_facade(m, F, u - 0.04, u + 0.04, 0, H, 0.05, 0.12, neon, skip=('bas', 'haut'))
+                if var == 'c':   # brise-soleil à lames verticales orientées devant la bande vitrée
+                    for i in range(int(F.L / 0.6)):
+                        u = (i + 0.5) * F.L / int(F.L / 0.6)
+                        m.quad(F.p(u - 0.12, 1.0, 0.1), F.p(u + 0.12, 1.0, 0.35), F.p(u + 0.12, 3.1, 0.35), F.p(u - 0.12, 3.1, 0.1), ALU)
+                if var == 'a' and r.random() < 0.7: M.pts.prise('clim', F.p(r.uniform(1, F.L - 1), 0.4, 0.06), F.n)
+            coin_led(M, F, 0, H, None, loin)
+            M.pts.ancre(F.p(F.L / 2, 0, 0.1), F.n)
+            if not loin and var != 'c': M.pts.prise('enseigne_v', F.p(0.6, 0.3, 0.2), F.n, h=H * 2)
+        mods.append(M)
+    M = Module('toit', 0.0); r = random.Random(seed + 9)
+    toit_plat(M, W, D, 0, mat_par=ALU, parapet=1.2, ep=0.3, loin=loin)
+    for F in facades(W, D):
+        if not loin: ligne(M.m, F.p(0, 1.25, 0.03), F.p(F.L, 1.25, 0.03), 0.04, neon)
+    edicule(M, -W / 4 if W > 12 else 0, 0, 2.6, 2.6, 0, 2.8, mat=ALUS)
+    if not loin: prises_toit(M, W, D, 0, r, 3 if W * D >= 200 else 1, marge=2.0, exclus=[(-W / 4 if W > 12 else 0, 0, 2.2)])
+    M.haut = 1.2; mods.append(M)
+    return mods
+
 # ================================================================ génération
+def chanfreiner(o, larg):
+    """Arêtes vives chanfreinées (une facette à 45°, angle > 40°) : le métal accroche la lumière sur ses arêtes."""
+    md = o.modifiers.new('chanfrein', 'BEVEL'); md.width = larg; md.segments = 1; md.limit_method = 'ANGLE'
+    md.angle_limit = math.radians(40); md.miter_outer = 'MITER_ARC'
+    bpy.context.view_layer.objects.active = o
+    with bpy.context.temp_override(object=o, active_object=o): bpy.ops.object.modifier_apply(modifier=md.name)
+
 def generer(sid):
     meta, fn = STYLES[sid]
     t0 = time.time()
@@ -1508,6 +1769,7 @@ def generer(sid):
                     if abs(q['p'].x) > W / 2 + 4.5 or abs(q['p'].y) > D / 2 + 4.5:
                         raise ValueError(f"{M.m.name} : {q['type']} hors de l'emprise en {tuple(round(c, 2) for c in q['p'])}")
                 o = M.m.build(); o['role'] = M.role
+                if meta.get('chanfrein') and not loin: chanfreiner(o, meta['chanfrein'])
                 built.setdefault(M.role, []).append((M, o))
                 (far if loin else near).append(o); objs.append(o)
                 if M.role == 'rdc': pied.append(o)
@@ -1518,7 +1780,7 @@ def generer(sid):
                         prises=[dict({k: (round(v, 2) if isinstance(v, float) else v) for k, v in q.items() if k not in ('p', 'n')}, p=gl(q['p']), n=gl(q['n'])) for q in M.pts.prises],
                         vitres=M.fen.k))
                 VC.creer_ancres(o, M.pts, M.m.name) if not loin else None
-                e['tris'][M.m.name] = M.m.tris()
+                e['tris'][M.m.name] = sum(len(p.vertices) - 2 for p in o.data.polygons)
             # mise en place pour la cuisson : modules espacés, avec étages voisins comme occultants
             y0 = 0 if not loin else 3000
             for k, role in enumerate(['rdc', 'etage', 'trans', 'toit', 'toit_repere']):

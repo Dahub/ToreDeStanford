@@ -107,6 +107,13 @@ const AFF={corpo:{corpo:3,brutal:1,capsules:0.4,galerie:0.3},megabloc:{brutal:3,
   ancien:{ancien:3,conteneurs:0.6,pagode:0.4,hotel:0.3},capsules:{capsules:3,conteneurs:1,brutal:0.6,hotel:0.8},marche:{marche:3,atelier:1,ancien:0.3,galerie:0.4},
   atelier:{atelier:3,marche:0.6,conteneurs:0.6,silo:0.3},antennes:{antennes:3,capsules:0.8,corpo:1,brutal:0.5},pagode:{pagode:3,ancien:0.5},
   silo:{silo:3,brutal:1,atelier:0.5},hotel:{hotel:3,capsules:1,conteneurs:0.5},galerie:{galerie:3,marche:0.5,corpo:0.4}};
+// pilote « ville de métal et de verre » : dans le secteur Ville, les styles verre, exo et lames prennent le pas sur le
+// béton et la brique (les anciens styles n'y gardent qu'un poids résiduel) ; ils ne vont pas dans les Bas-Quartiers
+const NOUVEAUX=new Set(['verre','exo','lames']);
+const AFF_VILLE={corpo:{verre:3,exo:1.4,lames:0.5,corpo:0.2},megabloc:{lames:2.5,verre:1.2,exo:0.6},capsules:{lames:2,verre:0.8},
+  antennes:{exo:1.6,verre:1,lames:0.5,antennes:0.6},silo:{lames:1.6,verre:0.4,silo:0.3},pagode:{verre:1,exo:0.6,pagode:0.3},
+  galerie:{lames:1.5,galerie:0.8,verre:0.5},ancien:{lames:2,verre:0.6},conteneurs:{lames:2,verre:0.4},marche:{lames:1.5,marche:0.5},
+  atelier:{lames:1.5,atelier:0.4},hotel:{lames:1.5,verre:0.5}};
 let KIT=null;
 const mod0=(e,role)=>(e.modules[role]||[])[0]||{h:0,haut:0};
 export function kitStyles(){if(KIT||!CATALOGUE)return KIT;
@@ -122,11 +129,11 @@ function empriseKit(k,ls,ly){let best=null;
   for(const e of k.emp)for(const [W,D] of[[e.W,e.D],[e.D,e.W]]){const mx=ls-W,mz=ly-D;if(mx<-0.01||mz<-0.01||mx>RETRAIT+0.01||mz>RETRAIT+0.01)continue;
     const g=mx+mz;if(!best||g<best.g)best={e,g,taille:[W,D]};}
   return best;}
-function kitPour(b,H,cap,R){const K=kitStyles();if(!K)return null;const [ls,ly]=b.emprise,bas=b.quartier!=='Ville',aff=AFF[b.style]||{};let tot=0;const c=[];
-  for(const k of K){const m=empriseKit(k,ls,ly);if(!m)continue;const e=m.e;
+function kitPour(b,H,cap,R){const K=kitStyles();if(!K)return null;const [ls,ly]=b.emprise,bas=b.quartier!=='Ville',aff=(bas?AFF:AFF_VILLE)[b.style]||{},a0=bas?0.15:0.02;let tot=0;const c=[];
+  for(const k of K){if(bas&&NOUVEAUX.has(k.id))continue;const m=empriseKit(k,ls,ly);if(!m)continue;const e=m.e;
     const h=n=>e.rdc+n*k.et+e.toit.h,top=n=>h(n)+Math.max(0,e.toit.haut-e.toit.h);if(top(k.min)>cap)continue;
     let n=Math.round((H-e.rdc-e.toit.h)/k.et);n=Math.max(k.min,Math.min(e.max,n));while(n>k.min&&top(n)>cap)n--;
-    const miss=Math.abs(h(n)-H)/Math.max(10,H),w=(aff[k.id]??0.15)*((k.q==='tous'||(k.q==='bas')===bas)?1.5:0.6)*Math.exp(-3*miss);
+    const miss=Math.abs(h(n)-H)/Math.max(10,H),w=(aff[k.id]??a0)*((k.q==='tous'||(k.q==='bas')===bas)?1.5:0.6)*Math.exp(-3*miss);
     const wf=w*(m.g?0.35:1);c.push({k,e,n,w:wf,taille:m.taille});tot+=wf;}
   // an exact footprint wins over a smaller one whenever there is one
   if(c.some(o=>o.taille[0]===ls&&o.taille[1]===ly)){for(const o of c)if(o.taille[0]!==ls||o.taille[1]!==ly){tot-=o.w;o.w=0;}}
@@ -222,6 +229,7 @@ export function planCity(){
     else{H=b.mkt&&r()<0.6?8+r()*6:8+40*Math.pow(r(),2.3);if(r()<0.06&&mn>=12)H=45+40*r();H=Math.min(H,5*mn+10);
       style=b.mkt&&H<15?'marche':H>45?W({conteneurs:4,capsules:3,megabloc:2,antennes:mn<=16?1:0,hotel:2}):H>20?W({conteneurs:3,ancien:3.5,capsules:1.5,atelier:1,pagode:1,hotel:1.5}):
         W({marche:2,ancien:3,atelier:2.5,conteneurs:1.5,hotel:0.8});}
+    {const d=Math.min(b.s-CT0,CT1-b.s);if(d<600){const u=Math.max(0,d)/600;H=Math.max(8,H*(0.25+0.75*u*u*(3-2*u)));}}   // lisière : la ville s'abaisse
     const et=STYLES[style].etage;let n=Math.max(2,Math.round(H/et));while(n>2&&n*et>cap)n--;
     batiments.push({s:+b.s.toFixed(2),y:+b.y.toFixed(2),rot:+(((b.rot+Math.PI/2)%Math.PI+Math.PI)%Math.PI-Math.PI/2).toFixed(4),style,emprise:[ls,ly],etages:n,graine:Math.floor(r()*2147483647),
       quartier:QUARTIERS[b.q],hauteur:+(n*et).toFixed(2),etage:et,base:0,sur:null});}
@@ -262,7 +270,7 @@ export function planCity(){
         if(top(n)>Hm||top(n)<150)continue;if(!best||W*D>best.W*best.D)best={e,W,D,n};}
       return best;};
     for(const i of reperes){const b=batiments[i],[ls,ly]=b.emprise,Hm=Math.min(190,0.7*hFree(Math.max(...corners(O[i]).map(c=>Math.abs(c[1]))))),Ht=Math.min(b.Hrep,Hm);
-      const ordre=[...new Set([b.style,'corpo','pagode','antennes'])];let fait=false;
+      const ordre=[...new Set([...(b.quartier==='Ville'?['verre']:[]),b.style,'corpo','pagode','antennes'])];let fait=false;
       for(const id of ordre){const k=kOf(id);if(!k)continue;let best=null;
         for(const e of k.emp){if(!e.rep)continue;for(const [W,D] of[[e.W,e.D],[e.D,e.W]]){const g=(ls-W)+(ly-D);if(W>ls+0.01||D>ly+0.01||g>8.01)continue;
           // the kit sets the setback module in the place of one floor (a landmark always steps back), and most crowned

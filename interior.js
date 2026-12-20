@@ -123,7 +123,7 @@ export function buildInterior(ctx){
         // homes along the level
         let s=CT0+0.3;
         while(s<CT1-1){const w=Math.min(CT1-0.3-s,6+rnd()*9);if(w<3){break;}
-          const st=[1,1,1,1,5,5,4,6,2,3][Math.floor(rnd()*10)],pal=Math.floor(rnd()*8),near=inColumn(s)||inColumn(s+w);
+          const st0=[1,1,1,1,5,5,4,6,2,3][Math.floor(rnd()*10)],st=s<SEC?0:st0,pal=Math.floor(rnd()*8),near=inColumn(s)||inColumn(s+w);
           const dp=near?0:(rnd()<0.35?(k===0?1.5+rnd()*2:0.6+rnd()*0.6):0);
           const yFront=Math.abs(yF)-dp,ya=side>0?yFront:-(Math.abs(yF)+2.9),yb=side>0?Math.abs(yF)+2.9:-yFront;
           terraceHomes.push({s0:s,w:w-0.06,y0:ya,y1:yb,base:h0,top:h0+5.97,st,fl:3,bay:1.5+rnd()*0.9,seed:rnd()*100,tint:rnd(),pal});
@@ -184,11 +184,21 @@ export function buildInterior(ctx){
 
   // ---------- hanging gardens between the walls and the glass ----------
   {
-    const gT=canvasTex(512,256,(x,w,h)=>{x.fillStyle='#2a4724';x.fillRect(0,0,w,h);
-      for(let i=0;i<1000;i++){x.fillStyle=['#3b672d','#4a7b36','#5a8d40','#335826','#6a9c4a'][i%5];const px=rnd()*w,py=rnd()*h;x.beginPath();x.ellipse(px,py,3+rnd()*7,5+rnd()*12,0,0,TAU);x.fill();}
-      for(let i=0;i<60;i++){x.fillStyle=['#e0a0be','#efd77a','#ffffff'][i%3];x.beginPath();x.arc(rnd()*w,rnd()*h,2+rnd()*2.5,0,TAU);x.fill();}});
+    // face intérieure de la coque au-dessus des terrasses : habillage de panneaux métalliques (gris acier, joints, couples
+    // de structure tous les 50 m, rangées de hublots éclairés), à la place des anciennes bandes de gazon
+    let ga=0x5eed;const gRnd=()=>{ga=ga+0x6D2B79F5|0;let t=Math.imul(ga^ga>>>15,1|ga);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+    const gT=canvasTex(1024,256,(x,w,h)=>{x.fillStyle='#5d636a';x.fillRect(0,0,w,h);
+      const pw=w/8,ph=h/4;
+      for(let i=0;i<8;i++)for(let j=0;j<4;j++){const v=0.86+gRnd()*0.22,c=Math.round(93*v),c2=Math.round(99*v),c3=Math.round(106*v);
+        x.fillStyle=`rgb(${c},${c2},${c3})`;x.fillRect(i*pw+2,j*ph+2,pw-4,ph-4);
+        const g=x.createLinearGradient(0,j*ph,0,(j+1)*ph);g.addColorStop(0,'rgba(255,255,255,0.06)');g.addColorStop(1,'rgba(0,0,0,0.08)');x.fillStyle=g;x.fillRect(i*pw+2,j*ph+2,pw-4,ph-4);}
+      x.fillStyle='rgba(20,22,26,0.9)';for(let i=0;i<=8;i++)x.fillRect(i*pw-1,0,2,h);for(let j=0;j<=4;j++)x.fillRect(0,j*ph-1,w,2);
+      x.fillStyle='#2e3238';x.fillRect(0,0,22,h);x.fillStyle='#8a9098';x.fillRect(22,0,3,h);x.fillStyle='#1c1f23';x.fillRect(25,0,4,h);   // couple
+      for(let j=0;j<4;j++)for(let i=0;i<8;i++)if(gRnd()<0.18){x.fillStyle='rgba(255,236,200,0.85)';x.fillRect(i*pw+pw*0.4,j*ph+ph*0.42,pw*0.2,ph*0.16);}
+      for(let k=0;k<200;k++){x.fillStyle=`rgba(0,0,0,${0.03+gRnd()*0.05})`;x.fillRect(gRnd()*w,gRnd()*h,1+gRnd()*30,1+gRnd()*2);}});
+    for(let i=0;i<4180;i++)rnd();   // même consommation du hasard commun que l'ancienne texture de gazon : la suite ne bouge pas
     gT.repeat.set(300,5);
-    const gm=new THREE.MeshStandardMaterial({map:gT,roughness:0.92,side:THREE.DoubleSide});addFill(gm);
+    const gm=new THREE.MeshStandardMaterial({map:gT,roughness:0.55,metalness:0.55,side:THREE.DoubleSide});addFill(gm);
     const glow=new THREE.MeshBasicMaterial({color:new THREE.Color(2.6,2.3,1.9)});
     // these bands lie less than a metre under the hull: seen from kilometres outside, the depth buffer can no longer
     // tell them from it and the green shows through in patches, so they are only drawn from inside the ring (hullLining)

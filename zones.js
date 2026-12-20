@@ -93,7 +93,10 @@ export function forestD(s,y){
   return f*z.n;
 }
 // rare waste lots left to grass and scrub in the dense city
-export function cityPark(s,y){return sm(0.42,0.52,fbm(s,y+40,N(70),30,2));}
+// parcs de la ville ; vers ses deux bouts (lisière, 420 m), ils gagnent par plaques jusqu'à tout couvrir : la ville se
+// défait en jardins et en arbres avant les champs et la forêt au lieu de s'arrêter net (terrain, parcelles, arbres)
+export function cityPark(s,y){const d=Math.min(s,2*SEC-s),e=d<420?1-Math.max(0,d)/420:0,k=0.5*e*e*(3-2*e);
+  return sm(0.42-k,0.52-k,fbm(s,y+40,N(70),30,2));}
 
 // full sample: height, slope, splat weights (8 layers), grass density, crop type/cover, tint
 // layers: 0 grass 1 forest floor 2 rock 3 sand/dirt 4 soil 5 paving 6 riverbed 7 meadow

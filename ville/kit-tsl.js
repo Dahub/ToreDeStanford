@@ -115,6 +115,17 @@ export function creerMateriauTSL(nom, def, K) {
     const vig = smoothstep(0.0, 0.1, luv.x).mul(smoothstep(1.0, 0.9, luv.x)).mul(smoothstep(0.0, 0.16, luv.y)).mul(smoothstep(1.0, 0.86, luv.y)).toVar('kitVig');
     m.colorNode = vec4(room.rgb.mul(0.16).mul(mix(0.45, 1.0, vig)), 1.0);   // color_fragment retiré : pas de teinte
     const fenE = room.rgb.mul(room.a.mul(1.6).add(0.3)).mul(mix(0.25, 1.0, lit)).mul(mix(0.0, 1.0, lit.add(0.12))).mul(mix(0.4, 1.0, vig));
+    if (def.reflet) {
+      // mur-rideau (verre à couche, materiaux.json reflet) : le reflet domine le jour (couleur = teinte de la couche, métal
+      // élevé), la pièce derrière se devine et s'allume la nuit ; chaque vitre a sa teinte et une inclinaison de quelques
+      // milliradians : les vitrages d'un vrai mur-rideau ne sont jamais coplanaires, les reflets se brisent d'une vitre à l'autre
+      const hp = kitH(vec2(wid.mul(2.31).add(0.7), sd.add(3.3))), hq = kitH(vec2(wid.mul(0.73).add(9.1), sd.mul(1.3).add(1.1)));
+      m.colorNode = vec4(couleur.mul(mix(0.8, 1.12, hp)).add(room.rgb.mul(0.05).mul(vig)), 1.0);
+      m.roughnessNode = clamp(materialRoughness.add(hp.mul(0.05)), 0.02, 1.0);
+      m.normalNode = TSL.normalView.add(vec3(hq.sub(0.5), hp.sub(0.5), 0.0).mul(def.reflet * 0.04)).normalize();
+      m.emissiveNode = fenE.mul(mix(uFenJour.mul(0.4), uFenNuit, uNuit));
+      return fini(m, { fen, neon, vitre, cut: !!cut, trans });
+    }
     m.emissiveNode = fenE.mul(mix(uFenJour, uFenNuit, uNuit));
     return fini(m, { fen, neon, vitre, cut: !!cut, trans });
   }
