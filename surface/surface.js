@@ -105,7 +105,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
 
   // ---------------------------------------------------------------- lumières (nombre constant : pas de recompilation)
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
-  const SM = lowEnd ? 1024 : 2048; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+  const SM = lowEnd ? 1024 : 4096; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 6000; scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xd8a27a, 0x4a3022, 0.2); scene.add(hemi);
   const headlamp = new THREE.SpotLight(0xfff1dd, 0, 90, 0.55, 0.7, 1.6); camera.add(headlamp); headlamp.position.set(0.25, -0.2, 0); headlamp.target.position.set(0, -0.6, -6); camera.add(headlamp.target); scene.add(camera);
@@ -169,10 +169,17 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   // ---------------------------------------------------------------- environnement (reflets) : régénéré quand le ciel change
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(sky.mesh.geometry, sky.mat); envSky.frustumCulled = false; envScene.add(envSky);
+  // sol de l'environnement : la moitié basse des reflets et de la lumière ambiante vient du régolithe éclairé (rebond
+  // chaud, plus sombre et plus saturé que la brume de l'horizon), pas du ciel prolongé sous l'horizon
+  const envSol = new THREE.Mesh(new THREE.CircleGeometry(95, 48).rotateX(-Math.PI / 2).translate(0, -1.2, 0), new THREE.MeshBasicMaterial({ color: 0, fog: false }));
+  envScene.add(envSol); own.geo.add(envSol.geometry); own.mat.add(envSol.material);
+  const REGOLITHE = new THREE.Color(0.42, 0.25, 0.15);   // albédo du sol (linéaire)
   let envRT = null, envKey = '';
   function refreshEnv(force) {
     const s = atmo.uSun.value, key = [Math.round(s.x * 40), Math.round(s.y * 40), Math.round(atmo.uStorm.value * 10)].join();
     if (!force && key === envKey) return; envKey = key;
+    const E = sun.intensity * Math.max(0, s.y) + 1.1 * sk.day + 0.015;   // éclairement du sol : soleil + ciel
+    envSol.material.color.copy(REGOLITHE).multiplyScalar(E / Math.PI);
     const tm = renderer.toneMapping; const saved = sky.uni.uSunI.value; sky.uni.uSunI.value = Math.min(saved, 8);
     const r = pmrem.fromScene(envScene, 0, 0.5, 100); sky.uni.uSunI.value = saved; renderer.toneMapping = tm;
     if (envRT) envRT.dispose(); envRT = r; scene.environment = r.texture;
