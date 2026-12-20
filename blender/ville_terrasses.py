@@ -97,14 +97,15 @@ def v_rideau():
     g.box(-u, -0.27, 5.51, u, -0.22, 5.55, 'ville_neon_blanc', skip=('-x', '+x', 'haut', '+y'))
 
 def v_sombre():
-    """Verre fumé graphite, cadres sombres, toute hauteur ; filet cyan sur la main courante."""
+    """Verre fumé graphite, cadres sombres ; une vitre allumable par travée, filet de LED sous le nez de dalle."""
     m = piece(Maillage('v_sombre')); f = F()
-    vitre(m, -u, u, 0.05, 2.8, 0.08, ALL); vitre(m, -u, u, 3.3, 5.5, 0.08, ALL)
+    vitre(m, -u, u, 0.05, 2.8, 0.08, ALL); vitre(m, -u, 0, 3.3, 5.5, 0.08, ALL); vitre(m, 0, u, 3.3, 5.5, 0.08, RID, f)
     traverse(m, 2.8, 3.3, ALUS, sail=0.06)
     meneaux(m, (-u + 0.045, -0.5, 0.5), 0.0, 5.55, ALUS, sail=0.2, ep=0.05)
-    nez_dalle(m, ALUS, ep=0.5, sail=0.35)
+    nez_dalle(m, ALUS, ep=0.5, sail=0.35, led='ville_neon_blanc')
     g = piece(Maillage('v_sombre_loin'), False); f = F()
-    vitre(g, -u, u, 0.0, 3.3, 0.0, ALL); vitre(g, -u, u, 3.3, 5.5, 0.0, ALL)
+    vitre(g, -u, u, 0.0, 3.3, 0.0, ALL); vitre(g, -u, 0, 3.3, 5.5, 0.0, ALL); vitre(g, 0, u, 3.3, 5.5, 0.0, RID, f)
+    g.box(-u, -0.32, 5.46, u, -0.27, 5.5, 'ville_neon_blanc', skip=('-x', '+x', 'haut', '+y'))
     g.box(-u, -0.35, 5.5, u, 0.0, H, ALUS, skip=('-x', '+x', 'bas'))
 
 def v_lames():
@@ -162,6 +163,7 @@ def g_bac():
     m.box(-u, -0.38, H, u, 0.55, H + 0.85, BCL, skip=('-x', '+x', 'bas'))            # bac
     m.quad((-u, -0.3, H + 0.78), (u, -0.3, H + 0.78), (u, 0.47, H + 0.78), (-u, 0.47, H + 0.78), PIE)   # terre
     m.box(-u, -0.4, H + 0.85, u, -0.3, GC, ALU, skip=('-x', '+x'))                   # lisse au-dessus du bac
+    m.box(-u, -0.42, H + 0.02, u, -0.38, H + 0.06, 'ville_neon_blanc', skip=('-x', '+x', 'haut'))   # liseré sous la lèvre du bac
     m.box(-u + 0.025, -0.37, H + 0.85, -u + 0.075, -0.33, GC, ALU, skip=('bas', 'haut'))
     feuillage(m, -u, u, H + 0.7, 3.6, -0.45, n=3)                                     # retombées
     feuillage(m, -u + 0.7, u - 0.4, H + 0.6, 2.2, -0.55, n=2)
