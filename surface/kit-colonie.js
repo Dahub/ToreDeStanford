@@ -31,6 +31,8 @@ const PEINTURE = '../../colonie/materiaux/peinture';
 const EXTRA = {
   hab_peinture: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 1.0, usure: '#77756f' },
   hab_sombre: { carte: PEINTURE, echelle: 3.0, rugo: 0.95, metal: 0.45, teinte: 0.12, couleur: '#45484c', usure: '#8a8880' },
+  voute_regolithe: { carte: '../../colonie/materiaux/voute_regolithe', echelle: 4.0, rugo: 1.0, teinte: 0.6, couleur: '#c08c68', usure: '#9a6a4e' },
+  voute_fritte: { carte: 'beton_strie', echelle: 2.0, rugo: 1.0, teinte: 0.3, couleur: '#cbb4a0', usure: '#8a6a56' },
 };
 
 export async function chargerKitColonie({ THREE, renderer, ANISO = 8, atmo, fichiers = ['habitats.glb'] }) {

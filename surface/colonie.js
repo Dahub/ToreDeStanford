@@ -144,9 +144,51 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
   const nearEdge = (a, b, ra, rb) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); return [a[0] + dx / l * ra, a[1] + dz / l * ra, b[0] - dx / l * rb, b[1] - dz / l * rb]; };
   for (const [i, j] of [[0, 2], [0, 4], [1, 3], [2, 3]]) { const e = nearEdge(domes[i], domes[j], domes[i][2] + 4, domes[j][2] + 4); tube(...e); }
   { const e = nearEdge(domes[0], [0, 0], domes[0][2] + 4, 162); tube(...e); const f = nearEdge(domes[1], [0, 0], domes[1][2] + 4, 162); tube(...f); }
-  // quartiers semi-enterrés : voûtes couvertes de régolithe
+  // quartiers semi-enterrés : voûtes couvertes de régolithe (pièces Blender voute_* si le kit les a, formes simples sinon)
   section(1005);
-  const vaults = (cx, cz, n, L, ang) => {
+  const kitM = (x, y, z, ry) => new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), ry), V3(1, 1, 1));
+  // points éclairés des pièces (repère Blender : x, y, z → page x, z, −y), halos de nuit : colonie_voutes.py, LUMIERES
+  const VOUTE_LUM = {
+    voute_pignon_A: [[0.5, -4.5, 2.3, 0.25], [0.5, 4.5, 2.3, 0.25], [0.5, -2.6, 4.3, 0.25], [0.5, 2.6, 4.3, 0.25], [0.6, 0, 3.85, 0.7], [4.1, 0, 2.74, 0.6]],
+    voute_pignon_B: [[0.5, -4.6, 2.4, 0.25], [0.5, -6.1, 1.2, 0.25], [0.9, 0, 4.4, 1.0], [0.3, 5.0, 2.74, 0.6]],
+    voute_serre_bout: [[3.46, 0, 3.24, 0.6], [0.6, 0, 4.12, 0.7], [1.6, 1.9, 2.2, 0.25]],
+    voute_serre_tech: [[6.15, -1.6, 3.09, 0.7]],
+  };
+  const lampesKit = (piece, m) => { for (const [lx, ly, lz, sz] of VOUTE_LUM[piece] || []) { const p = V3(lx, lz, -ly).applyMatrix4(m); lampPts.push([p.x, p.y, p.z, sz]); } };
+  const TEINTES_V = { talus: [0xffffff, 0xf4eee6, 0xebe3d8, 0xf8f2ea], sas: [0xe4dfd4, 0xdcd6ca, 0xd2ccbf, 0xc0642a, 0xc89a3e, 0xb6bec2] };
+  // version Blender : tronçons de talus de 7 m (A ou B, retournés au hasard), puits de lumière un tronçon sur deux, évents,
+  // pignon (sas piétons A ou porte d'engins B) et mur de sacs aux deux bouts ; longueur ramenée à un nombre de tronçons
+  const vaultsKit = (cx, cz, n, L, ang) => {
+    const c = Math.cos(ang), s = Math.sin(ang), ry = ang - Math.PI / 2, g = 'voute' + cx;   // +X local → axe (sin ang, cos ang)
+    const vr = mulberry32(Math.round(cx * 7 + cz * 13) >>> 0), ns = Math.max(3, Math.round(L / 7)), Lr = ns * 7;
+    const pick = (a) => new THREE.Color(a[Math.floor(vr() * a.length)]);
+    for (let k = 0; k < n; k++) {
+      const off = (k - (n - 1) / 2) * 26, x = cx + c * off, z = cz - s * off, y0 = footY(x, z, 20);
+      const tt = pick(TEINTES_V.talus);
+      for (let i = 0; i < ns; i++) {
+        const r = -Lr / 2 + 7 * (i + 0.5), px = x + s * r, pz = z + c * r;
+        kitPoses.push({ groupe: g, piece: vr() < 0.5 ? 'voute_talus_A' : 'voute_talus_B', matrice: kitM(px, y0, pz, ry + (vr() < 0.5 ? Math.PI : 0)), teinte: tt });
+        if (i === 0 || i === ns - 1) continue;
+        if (i % 2 === 1) kitPoses.push({ groupe: g, piece: 'voute_puits', matrice: kitM(px, y0, pz, ry), teinte: null });
+        else if (vr() < 0.6) kitPoses.push({ groupe: g, piece: 'voute_events', matrice: kitM(px, y0, pz, ry + (vr() < 0.5 ? Math.PI : 0)), teinte: null });
+      }
+      for (const e of [-1, 1]) {
+        const ex = x + s * e * Lr / 2, ez = z + c * e * Lr / 2, m = kitM(ex, y0, ez, ry + (e > 0 ? 0 : Math.PI));
+        const piece = vr() < 0.35 ? 'voute_pignon_B' : 'voute_pignon_A';
+        kitPoses.push({ groupe: g, piece, matrice: m, teinte: pick(TEINTES_V.sas) });
+        kitPoses.push({ groupe: g, piece: 'voute_sacs', matrice: m, teinte: new THREE.Color(0xc9a98c) });
+        lampesKit(piece, m); light(ex + s * e * 8, ez + c * e * 8, 26, 0.6);
+        if (piece === 'voute_pignon_A') {
+          capsule(ex, ez, ex + s * e * 4, ez + c * e * 4, 2.1);
+          if (vr() < 0.5) { const ox = ex + s * e * 5, oz = ez + c * e * 5, a = ang + (e > 0 ? 0 : Math.PI) + (vr() - 0.5) * 1.6; people.push({ a: [ox, oz], b: [ox + Math.sin(a) * 30, oz + Math.cos(a) * 30], suit: true }); }
+        }
+      }
+      capsule(x - s * Lr / 2, z - c * Lr / 2, x + s * Lr / 2, z + c * Lr / 2, 12);
+    }
+    plan.disturb.push({ x: cx, z: cz, rx: n * 18, rz: Lr * 0.8, a: -ang });
+  };
+  const vaults = (cx, cz, n, L, ang) => kit?.a('voute_talus_A') ? vaultsKit(cx, cz, n, L, ang) : vaultsSimples(cx, cz, n, L, ang);
+  const vaultsSimples = (cx, cz, n, L, ang) => {
     const c = Math.cos(ang), s = Math.sin(ang);
     for (let k = 0; k < n; k++) {
       const off = (k - (n - 1) / 2) * 26, x = cx + c * off, z = cz - s * off, y = footY(x, z, 20) - 2.5;
@@ -165,10 +207,35 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     plan.disturb.push({ x: cx, z: cz, rx: n * 18, rz: L * 0.8, a: -ang });
   };
   vaults(-600, -150, 6, 70, 0.6); vaults(470, 130, 4, 50, -0.5); vaults(-1150, 650, 5, 56, 0.9);
-  // serres éclairées (lumière de croissance)
+  // serres éclairées (lumière de croissance) : pièces Blender voute_serre* si le kit les a, formes simples sinon
   section(1006);
   const ribs = [];
-  const greenhouses = (cx, cz, n, L, ang) => {
+  // version Blender : tronçons de 10 m (arceaux, coussins de membrane, socle, conduites), groupe de ventilation sur
+  // certains tronçons, bout à sas d'un côté et bout technique de l'autre ; longueur ramenée à un nombre de tronçons
+  const greenhousesKit = (cx, cz, n, L, ang) => {
+    const c = Math.cos(ang), s = Math.sin(ang), ry = ang - Math.PI / 2, g = 'serre' + cx;
+    const gr = mulberry32(Math.round(cx * 5 + cz * 17) >>> 0), ns = Math.max(2, Math.round(L / 10)), Lr = ns * 10;
+    for (let k = 0; k < n; k++) {
+      const off = (k - (n - 1) / 2) * 22, x = cx + c * off, z = cz - s * off, y = footY(x, z, 12) - 0.5;
+      const t = new THREE.Color(TEINTES_V.sas[Math.floor(gr() * 3)]);
+      for (let i = 0; i < ns; i++) {
+        const r = -Lr / 2 + 10 * (i + 0.5), m = kitM(x + s * r, y, z + c * r, ry);
+        kitPoses.push({ groupe: g, piece: 'voute_serre', matrice: m, teinte: t });
+        if (gr() < 0.3) kitPoses.push({ groupe: g, piece: 'voute_serre_ventil', matrice: m, teinte: t });
+      }
+      const sasPlus = gr() < 0.5;
+      for (const e of [-1, 1]) {
+        const ex = x + s * e * Lr / 2, ez = z + c * e * Lr / 2, m = kitM(ex, y, ez, ry + (e > 0 ? 0 : Math.PI));
+        const piece = (e > 0) === sasPlus ? 'voute_serre_bout' : 'voute_serre_tech';
+        kitPoses.push({ groupe: g, piece, matrice: m, teinte: t }); lampesKit(piece, m);
+        capsule(ex, ez, ex + s * e * (piece === 'voute_serre_tech' ? 5.5 : 3), ez + c * e * (piece === 'voute_serre_tech' ? 5.5 : 3), piece === 'voute_serre_tech' ? 3.8 : 1.9);
+      }
+      capsule(x - s * Lr / 2, z - c * Lr / 2, x + s * Lr / 2, z + c * Lr / 2, 9);
+    }
+    light(cx, cz, n * 20 + 40, 0.45); plan.pads.push({ x: cx, z: cz, w: n * 22 + 20, d: Lr + 30, a: -ang });
+  };
+  const greenhouses = (cx, cz, n, L, ang) => kit?.a('voute_serre') ? greenhousesKit(cx, cz, n, L, ang) : greenhousesSimples(cx, cz, n, L, ang);
+  const greenhousesSimples = (cx, cz, n, L, ang) => {
     const c = Math.cos(ang), s = Math.sin(ang);
     for (let k = 0; k < n; k++) {
       const off = (k - (n - 1) / 2) * 22, x = cx + c * off, z = cz - s * off, y = footY(x, z, 12) - 0.5;
@@ -401,10 +468,12 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     const trees = new THREE.InstancedMesh(tg, M.vegetal, cityVeg.length); const mm = new THREE.Matrix4();
     cityVeg.forEach((v, i) => { mm.compose(V3(v[0], v[1] + v[3], v[2]), new THREE.Quaternion(), V3(v[3], v[3] * 1.3, v[3])); trees.setMatrixAt(i, mm); });
     trees.castShadow = true; trees.name = 'arbres'; trees.computeBoundingSphere(); root.add(trees);
-    const rg = new THREE.TorusGeometry(8.1, 0.22, 4, 14, Math.PI); own.geo.add(rg);
-    const rib = new THREE.InstancedMesh(rg, M.blanc, ribs.length); const e = new THREE.Euler();
-    ribs.forEach((r, i) => { e.set(0, r[3] + Math.PI / 2, 0); mm.compose(V3(r[0], r[1], r[2]), new THREE.Quaternion().setFromEuler(e), V3(1, 1, 1)); rib.setMatrixAt(i, mm); });
-    rib.castShadow = true; rib.name = 'nervures'; rib.computeBoundingSphere(); root.add(rib);
+    if (ribs.length) {   // nervures des serres en formes simples (les arceaux du kit sont dans les pièces voute_serre)
+      const rg = new THREE.TorusGeometry(8.1, 0.22, 4, 14, Math.PI); own.geo.add(rg);
+      const rib = new THREE.InstancedMesh(rg, M.blanc, ribs.length); const e = new THREE.Euler();
+      ribs.forEach((r, i) => { e.set(0, r[3] + Math.PI / 2, 0); mm.compose(V3(r[0], r[1], r[2]), new THREE.Quaternion().setFromEuler(e), V3(1, 1, 1)); rib.setMatrixAt(i, mm); });
+      rib.castShadow = true; rib.name = 'nervures'; rib.computeBoundingSphere(); root.add(rib);
+    }
   }
 
   // ================================================================ centrale à fusion (hélium-3) et radiateurs
