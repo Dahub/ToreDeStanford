@@ -446,6 +446,9 @@ import {cleUnique} from './rendu.js';
 // zebra crossings) and the patches of the Bas-Quartiers are asphalt quads whose vertex colour lightens or darkens the
 // texture (paint: colour > 1), so a stretch costs two draws: asphalt, sidewalk (slabs in the Ville, tiles below).
 export const RUE={PAS:500,HK:0.14,HR:0.05,BORD:0.2};
+// the street furniture of the lot is there (modeles/ville/rue/rue.glb): without it, the city keeps its former lamps and
+// lays neither streets nor furniture (the ground and the edges of the city, which need no file, stay)
+const RUE_OK=await fetch(new URL('./modeles/ville/rue/rue.glb',import.meta.url),{method:'HEAD'}).then(r=>r.ok).catch(()=>false);
 function axesRues(plan){const A=[];
   for(const l of plan.axes.long){const hw=l.largeur/2,f=s=>l.y0+l.amplitude*Math.sin(s/l.periode+l.phase),df=s=>l.amplitude/l.periode*Math.cos(s/l.periode+l.phase);
     A.push({long:true,hw,mono:hw>10,u0:CT0,u1:CT1,f,
@@ -578,7 +581,9 @@ function rues({root,RU,T,addFill}){
 // {nom, s, y, h, rot, c}; trees in pits and planter shrubs go to flora at once; obstacles for the walker
 const TEINTES_SCOOTER=[[0.62,0.1,0.08],[0.95,0.95,0.93],[0.12,0.12,0.13],[0.18,0.3,0.55],[0.7,0.72,0.74],[0.45,0.68,0.58],[0.85,0.66,0.18],[0.95,0.6,0.62]];
 const TEINTES_ETAL=[[0.75,0.14,0.1],[0.2,0.35,0.62],[0.22,0.48,0.3],[0.92,0.55,0.12],[0.85,0.82,0.72],[0.55,0.22,0.42]];
-function mobilierRues({RU,plan,flora,free,addCirc,lampPts}){
+function mobilierRues({RU,plan,flora,free,addCirc:addCirc0,lampPts,jardinieres}){
+  // obstacles kept in MOB.obs: they go (h = −1000) if the furniture cannot be drawn after all (kit unavailable)
+  const obs=[],addCirc=(...a)=>{const o=addCirc0(...a);obs.push(o);return o;};
   const R=rng(7319),{HK,BORD}=RUE,MOB=[],occ=hashGrid(6),pris=[],blanc=new THREE.Color(1,1,1);
   const libre=(s,y,r)=>!occ.each(s-r-2,s+r+2,y-r-2,y+r+2,i=>Math.hypot(pris[i][0]-s,pris[i][1]-y)<pris[i][2]+r);
   const prendre=(s,y,r)=>{pris.push([s,y,r]);occ.add(pris.length-1,s-r,s+r,y-r,y+r);};
@@ -610,7 +615,7 @@ function mobilierRues({RU,plan,flora,free,addCirc,lampPts}){
       // benches facing the street, planters with shrubs on the broad sidewalks
       for(let u=sl.u0+18+R()*20;u<sl.u1-6;u+=34+R()*30){const k=kin+0.5;if(!ok(u,k,1.2))continue;const [s,y]=P(u,k);
         MOB.push({nom:'banc',s,y,h:HK,rot:rotU(u),c:blanc});for(const du of[-0.7,0.7])addCirc(...P(u+du,k),0.35,HK+0.5);prendre(s,y,1.3);}
-      if(larg>=3.0)for(let u=sl.u0+30+R()*30;u<sl.u1-6;u+=45+R()*40){const k=kin+0.75;if(!ok(u,k,1.4))continue;const [s,y]=P(u,k),rt=rotU(u);
+      if(jardinieres&&larg>=3.0)for(let u=sl.u0+30+R()*30;u<sl.u1-6;u+=45+R()*40){const k=kin+0.75;if(!ok(u,k,1.4))continue;const [s,y]=P(u,k),rt=rotU(u);
         MOB.push({nom:'jardiniere',s,y,h:HK,rot:rt,c:blanc});for(const du of[-0.75,0,0.75]){const [s2,y2]=P(u+du,k);flora.add('shrub',s2,y2,0.42+R()*0.18,0.9+R()*0.2,R()*6.28,HK+0.47);}
         for(const du of[-0.8,0.8])addCirc(...P(u+du,k),0.55,HK+0.6);prendre(s,y,1.5);}}
     else{
@@ -622,7 +627,7 @@ function mobilierRues({RU,plan,flora,free,addCirc,lampPts}){
       if(larg>=1.9)for(let u=sl.u0+6+R()*8;u<sl.u1-3;u+=7+R()*12){if(R()>0.22)continue;const k=a.hw+0.8-0.62;if(k-1.1<kin||!ok(u,k,1.1))continue;
         const [s,y]=P(u,k);MOB.push({nom:'etal',s,y,h:HK,rot:rotU(u),c:col(TEINTES_ETAL[Math.floor(R()*TEINTES_ETAL.length)])});addCirc(s,y,0.75,HK+1.0);prendre(s,y,1.2);}}
   }
-  return MOB;}
+  MOB.obs=obs;return MOB;}
 
 // the two ends of the city: groves that thicken towards the countryside (trees on the park ground of the end belt and of
 // the blend band, which the city's own tree loop leaves bare), shrubs along the alleys
@@ -905,18 +910,28 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
 
   // ---------- street lamps along the main axes, a few scraggy trees ----------
   // (lot « sol, rues et lisières ») lamps and furniture stand on the sidewalks of planRues; lampPts: [s, y, rot, piece]
-  const lampPts=[],quay=[],RU=planRues(plan),horsRue=(s,y)=>plan.streetD(s,y)>2.2;   // trees off the streets (same draws of rnd())
+  const lampPts=[],quay=[],RU=RUE_OK?planRues(plan):null;
+  // a park or canal tree that would stand on a street is not planted, but its obstacle is laid all the same until both
+  // loops are done, so that every free() of the loops, hence every draw of the shared rnd(), stays as it was
+  const horsRue=(s,y)=>!RU||plan.streetD(s,y)>2.2,fantomes=[],fantome=(s,y,sc)=>fantomes.push(addCirc(s,y,0.3*sc+0.1,3.5*sc-0.15));
+  if(!RU){   // without the street furniture: the former lamps along the main axes
+    const lampOK=(s,y)=>!reservedAt(s,y,1.5)&&towerD(s,y)>16&&free(s,y,0.5);
+    for(const x of plan.axes.travers){const t=x.pente,nrm=Math.hypot(1,t),nx=1/nrm,ny=-t/nrm,off=x.largeur/2-0.8;
+      for(let y=-YM+6,k=0;y<YM-6;y+=21,k++){const s=x.s0+t*y,e=k%2?1:-1;if(lampOK(s+nx*off*e,y+ny*off*e))lampPts.push([s+nx*off*e,y+ny*off*e]);}}
+    for(const l of plan.axes.long){const off=l.largeur/2-(l.largeur>20?1.5:0.8);
+      for(let s=CT0+10,k=0;s<CT1-10;s+=24,k++){const y=l.y0+l.amplitude*Math.sin(s/l.periode+l.phase)+(k%2?off:-off);if(lampOK(s,y))lampPts.push([s,y]);}}}
   const okCity=(s,y,m)=>{const z=zoneW(s);return z.c>0.9&&Math.abs(y-riverY(s))>riverHalf(z,s)+m;};
   for(let s=CT0+20;s<CT1-20;s+=10){const z=zoneW(s);if(z.c<0.9)continue;const yr=riverY(s),hw=riverHalf(z,s);
-    for(const sg of[-1,1]){const y=yr+sg*(hw+3.2);if(Math.abs(y)>YM+4||towerD(s,y)<22||inEsplanade(s,y,2))continue;if(rnd()<0.3&&free(s,y,1.5)){const sp=rnd()<0.5?'willow':'birch',sc=0.5+rnd()*0.2;if(horsRue(s,y))flora.add(sp,s,y,sc,1);}
+    for(const sg of[-1,1]){const y=yr+sg*(hw+3.2);if(Math.abs(y)>YM+4||towerD(s,y)<22||inEsplanade(s,y,2))continue;if(rnd()<0.3&&free(s,y,1.5)){const sp=rnd()<0.5?'willow':'birch',sc=0.5+rnd()*0.2;if(horsRue(s,y))flora.add(sp,s,y,sc,1);else fantome(s,y,sc);}
       const yl=yr+sg*(hw+1.0);if(Math.abs(s%20)<10&&towerD(s,yl)>16&&!reservedAt(s,yl,-hw+0.5)&&!inEsplanade(s+5,yl,2))lampPts.push([s+5,yl]);}}
   for(let s=CT0;s<CT1;s+=9)for(let y=-YM;y<=YM;y+=9){const ss=s+rnd()*6,yy=y+rnd()*6;if(cityPark(ss,yy)<0.6||rnd()>0.35)continue;
-    if(!okCity(ss,yy,4)||towerD(ss,yy)<20||inEsplanade(ss,yy,3)||!free(ss,yy,3))continue;const sp=rnd()<0.6?'birch':'conifer',sc=0.45+rnd()*0.3,ti=0.95+rnd()*0.1;if(horsRue(ss,yy))flora.add(sp,ss,yy,sc,ti);}
+    if(!okCity(ss,yy,4)||towerD(ss,yy)<20||inEsplanade(ss,yy,3)||!free(ss,yy,3))continue;const sp=rnd()<0.6?'birch':'conifer',sc=0.45+rnd()*0.3,ti=0.95+rnd()*0.1;if(horsRue(ss,yy))flora.add(sp,ss,yy,sc,ti);else fantome(ss,yy,sc);}
+  for(const o of fantomes)o.h=-1e3;
   // quay copings and railings along the canal (open where bridges cross)
   for(let s=CT0+10;s<CT1-10;s+=2){const z=zoneW(s+1);if(z.c<0.95)continue;if(bridgeS.some(b=>Math.abs(b-(s+1))<4.2))continue;if(towerD(s+1,riverY(s+1))<24)continue;
     const hw=riverHalf(z,s+1);for(const sg of[-1,1]){if(canalStairs.some(c=>c.side===sg&&(s+1)>c.s-2.6&&(s+1)<c.s+1.4))continue;const y=riverY(s+1)+sg*(hw+0.25);quay.push([s+1,y,sg]);addRect(s,s+2,y-0.1,y+0.1,1.1);}}
   // ---- (lot « sol, rues et lisières ») after every draw of the shared rnd(): own random numbers from here on
-  const MOB=mobilierRues({RU,plan,flora,free,addCirc,lampPts});
+  const MOB=RU?mobilierRues({RU,plan,flora,free,addCirc,lampPts,jardinieres:!!CATALOGUE}):[];
   lisiereArbres({plan,flora,free});
   {
     const lampMat=new THREE.MeshBasicMaterial({color:new THREE.Color(2.0,2.1,2.3)});
@@ -924,14 +939,14 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     // stand-in lamps until the Blender street furniture (modeles/ville/rue/rue.glb) is in, and for good without it
     const pole=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.06,0.09,6.5,6).translate(0,3.25,0),metal,lampPts.length);
     const head=new THREE.InstancedMesh(new THREE.BoxGeometry(0.25,0.14,1.1),lampMat,lampPts.length);
-    const lampObs=[];lampPts.forEach((p,i)=>{const h=p[4]||0;pole.setMatrixAt(i,mtx(p[0],p[1],h,1,1,1));head.setMatrixAt(i,mtx(p[0],p[1],h+6.5,1,1,1,(p[2]||0)+Math.PI/2));lampObs[i]=addCirc(p[0],p[1],0.14,h+6.5);});
-    rues({root,RU,T,addFill});
+    const lampObs=[];lampPts.forEach((p,i)=>{const h=p[4]||0;pole.setMatrixAt(i,mtx(p[0],p[1],h,1,1,1));head.setMatrixAt(i,mtx(p[0],p[1],h+6.5,1,1,1,p[2]===undefined?0:p[2]+Math.PI/2));lampObs[i]=addCirc(p[0],p[1],0.14,h+6.5);});
+    if(RU)rues({root,RU,T,addFill});
     // pools of light under the lamps at night (additive discs on the sidewalk, one draw): cold white in the Ville, amber
     // in the Bas-Quartiers; the lamps hidden under low decks lose theirs
     const poolTex=canvasTex(128,128,(x,w,h)=>{const g=x.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.35,'rgba(255,255,255,0.55)');
       g.addColorStop(0.7,'rgba(255,255,255,0.16)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,w,h);});
     const poolMat=new THREE.MeshBasicMaterial({map:poolTex,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,fog:true});
-    const flaques=[];lampPts.forEach((p,i)=>{const nom=p[3]||'',bas=nom==='lampadaire_bas'||(!nom&&vil(p[0])>0.5),rot=p[2]??((p[1]-riverY(p[0])>=0)?0:Math.PI),c=bas?[0.62,0.42,0.22]:[0.78,0.86,1.0];
+    const flaques=[];if(RU)lampPts.forEach((p,i)=>{const nom=p[3]||'',bas=nom==='lampadaire_bas'||(!nom&&vil(p[0])>0.5),rot=p[2]??((p[1]-riverY(p[0])>=0)?0:Math.PI),c=bas?[0.62,0.42,0.22]:[0.78,0.86,1.0];
       const bras=nom==='lampadaire_double'?[-2.55,2.55]:[bas?-1.6:-2.0];for(const b of bras)flaques.push({i,s:p[0]+Math.sin(rot)*b*-1,y:p[1]+Math.cos(rot)*b,r:nom==='lampadaire_double'?8:bas?5.5:7,c});});
     const pool=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),poolMat,flaques.length);
     flaques.forEach((f,k)=>{pool.setMatrixAt(k,mtx(f.s,f.y,RUE.HK+0.02,f.r,1,f.r));pool.setColorAt(k,new THREE.Color(...f.c));});
@@ -949,7 +964,9 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     let reg=null,nuitK=0;const regler=()=>{if(!reg)return;const k=nuitK;reg.fenJour.value=0.025;reg.fenNuit.value=1.5;reg.neonJour.value=0.55;reg.neonNuit.value=5.0;reg.sale.value=1.12-0.22*k;};
     const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,onKit:kit=>{reg=kit.reglages;regler();},...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;})
       // street furniture once the kit (its material library) is in and the lamps under low decks are known
-      .then(async r=>{if(r?.kit_)try{r.rue=await poserMobilier({root,kit:r.kit_,mtx,MOB,lampPts,cachees,register:o.register,remplaces:[pole,head]});}catch(e){console.warn('Ville : mobilier urbain indisponible, lampadaires provisoires conservés',e);}return r;}));
+      .then(async r=>{const sans=()=>{for(const x of MOB.obs||[])x.h=-1e3;};if(!RU)return r;
+        if(r?.kit_)try{r.rue=await poserMobilier({root,kit:r.kit_,mtx,MOB,lampPts,cachees,register:o.register,remplaces:[pole,head]});}catch(e){sans();console.warn('Ville : mobilier urbain indisponible, lampadaires provisoires conservés',e);}
+        else sans();return r;}));
     let scene=null;
     return {facadeMesh,loadTextures,U,assembler,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);poolMat.opacity=0.4*sm(0.15,0.8,k);pool.visible=k>0.15;},
       footprints(){return lampPts.map(p=>({s:p[0],y:p[1],r:0.8,k:0.2}));}};

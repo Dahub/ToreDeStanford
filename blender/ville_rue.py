@@ -313,7 +313,7 @@ def abribus():
         m.face(q if sg < 0 else list(reversed(q)), AFF, [(0, 0), (1, 0), (1, 1), (0, 1)])
     for k in range(4):   # banc
         y0 = W / 2 - 0.5 + k * 0.1
-        m.box(-1.0, y0, 0.44, 1.0, y0 + 0.08, 0.48, BOIS)
+        m.box(-1.0, y0, 0.44, 1.0, y0 + 0.08, 0.48, ALUS)                          # banc de lattes métalliques
     for x in (-0.8, 0.8): m.box(x - 0.03, W / 2 - 0.5, 0, x + 0.03, W / 2 - 0.12, 0.44, ALUS)
     f = piece(Maillage('abribus_loin'), False)
     f.box(-L / 2 - 0.15, -W / 2 - 0.2, H, L / 2 + 0.15, W / 2 + 0.1, H + 0.3, ALU)
