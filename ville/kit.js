@@ -188,7 +188,7 @@ function creerMateriau(nom, def, K) {
     sh.fragmentShader = frag;
   };
   m.customProgramCacheKey = () => 'villekit:' + (fen ? (def.reflet ? 'fr' : 'f') : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
-  m.userData.kit = { fen, neon, vitre, cut: !!cut, trans };
+  m.userData.kit = { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false };
   return m;
 }
 
@@ -444,7 +444,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
           }
         }
         for (const o of objs) {
-          o.castShadow = ombres && !k.cut && !k.fen && !k.neon && !k.trans && niv === 'proche'; o.receiveShadow = ombres;
+          o.castShadow = ombres && !k.sansOmbre && !k.cut && !k.fen && !k.neon && !k.trans && niv === 'proche'; o.receiveShadow = ombres;
           o.visible = niv === 'proche' || !proche;   // proche: false → la version lointaine est visible d'emblée
           t[niv].push(o); groupe.add(o);
         }

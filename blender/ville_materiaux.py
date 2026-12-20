@@ -852,7 +852,7 @@ def bas_quartiers():
     for k in ('mosaique', 'inox', 'toile'): SOURCES[k] = 'procédural (ville_materiaux.py, Bas-Quartiers)'
 
 MATERIAUX['ville_mosaique'] = P('mosaique', 2.0, rugo=1.0, teinte=0.85, normale=1.0)   # façades : mosaïque de 5 cm
-MATERIAUX['ville_inox'] = P('inox', 1.0, rugo=1.0, metal=1.0, teinte=0.0)                # cages de fenêtre
+MATERIAUX['ville_inox'] = P('inox', 1.0, rugo=1.0, metal=1.0, teinte=0.0, ombre=False)   # cages de fenêtre (barreaux fins : pas d'ombre portée, coûteuse surtout en WebGL)
 MATERIAUX['ville_toile'] = P('toile', 1.0, rugo=1.0, teinte=0.0)                         # auvents de toile (4 toiles)
 MATERIAUX['ville_or'] = dict(couleur='#c9a04c', rugo=0.32, metal=1.0, teinte=0.0)       # lettres dorées des enseignes noires
 MATERIAUX['ville_laque_noire'] = dict(couleur='#141416', rugo=0.25, metal=0.0, teinte=0.0)   # fonds d'enseignes laqués

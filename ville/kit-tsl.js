@@ -124,10 +124,10 @@ export function creerMateriauTSL(nom, def, K) {
       m.roughnessNode = clamp(materialRoughness.add(hp.mul(0.05)), 0.02, 1.0);
       m.normalNode = TSL.normalView.add(vec3(hq.sub(0.5), hp.sub(0.5), 0.0).mul(def.reflet * 0.04)).normalize();
       m.emissiveNode = fenE.mul(mix(uFenJour.mul(0.4), uFenNuit, uNuit));
-      return fini(m, { fen, neon, vitre, cut: !!cut, trans });
+      return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
     }
     m.emissiveNode = fenE.mul(mix(uFenJour, uFenNuit, uNuit));
-    return fini(m, { fen, neon, vitre, cut: !!cut, trans });
+    return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
   }
 
   const sale = !neon && !vitre, pous = sale && K.poussiere != null;
@@ -163,7 +163,7 @@ export function creerMateriauTSL(nom, def, K) {
   m.roughnessNode = clamp(materialRoughness.mul(rA), 0.04, 1.0);
   m.emissiveNode = neon ? materialEmissive.mul(mix(uNeonJour, uNeonNuit, uNuit).mul(uIntens))
     : materialEmissive.add(kitBase.mul(uFill));   // même lumière d'appoint que addFill (index.html)
-  return fini(m, { fen, neon, vitre, cut: !!cut, trans });
+  return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
 }
 
 // un programme par matériau : uTeinte, uIntens, uAllumees, uRangs… lui sont propres (WebGPURenderer partagerait sinon

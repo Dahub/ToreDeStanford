@@ -670,7 +670,7 @@ function batcherRue(geos,poses,nom){const parMat=new Map(),out=[],blanc=new THRE
   for(const [mat,liste] of parMat){let nv=0,ni=0,nI=0;for(const {part,L} of liste){nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index?part.geometrie.index.count:0;nI+=L.length;}
     const bm=new THREE.BatchedMesh(nI,nv,Math.max(ni,1),mat);bm.name=mat.name+':'+nom;bm.sortObjects=false;const teint=/carrosserie|bache/.test(mat.name);
     for(const {part,L} of liste){const gid=bm.addGeometry(part.geometrie);for(const x of L){const id=bm.addInstance(gid);bm.setMatrixAt(id,x.m);bm.setColorAt(id,teint?x.c:blanc);}}
-    bm.computeBoundingBox();bm.computeBoundingSphere();const k=mat.userData.kit||{};bm.castShadow=!k.neon&&!mat.transparent;bm.receiveShadow=true;out.push(bm);}
+    bm.computeBoundingBox();bm.computeBoundingSphere();const k=mat.userData.kit||{};bm.castShadow=!k.sansOmbre&&!k.neon&&!mat.transparent;bm.receiveShadow=true;out.push(bm);}
   return out;}
 async function poserMobilier({root,kit,mtx,MOB,lampPts,cachees,register,remplaces}){
   const geos=await chargerPieces(kit,new URL('./modeles/ville/rue/rue.glb',import.meta.url).href);
@@ -1083,7 +1083,7 @@ function batcher(geos,poses,nom,shadow){const parMat=new Map(),out=[];
   for(const [mat,liste] of parMat){let nv=0,ni=0,nI=0;for(const {part,L} of liste){nv+=part.geometrie.attributes.position.count;ni+=part.geometrie.index?part.geometrie.index.count:0;nI+=L.length;}
     const bm=new THREE.BatchedMesh(nI,nv,Math.max(ni,1),mat);bm.name=mat.name+':'+nom;bm.sortObjects=false;
     for(const {part,L} of liste){const gid=bm.addGeometry(part.geometrie);for(const x of L){const id=bm.addInstance(gid);bm.setMatrixAt(id,x.m);bm.setColorAt(id,x.c);}}
-    bm.computeBoundingBox();bm.computeBoundingSphere();const k=mat.userData.kit||{};bm.castShadow=shadow&&!k.cut&&!k.neon&&!k.fen&&!mat.transparent;bm.receiveShadow=true;out.push(bm);}
+    bm.computeBoundingBox();bm.computeBoundingSphere();const k=mat.userData.kit||{};bm.castShadow=shadow&&!k.sansOmbre&&!k.cut&&!k.neon&&!k.fen&&!mat.transparent;bm.receiveShadow=true;out.push(bm);}
   return out;}
 
 // a far BatchedMesh covering the whole city: its instances are sorted into the stretches of PAS m (by the building they

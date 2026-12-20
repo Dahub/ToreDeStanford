@@ -49,10 +49,27 @@ des murs qui ne vont pas avec la ville.
   - `AFF_VILLE` donne la Ville aux nouveaux styles ;
   - `NOUVEAUX` les tient hors des Bas-Quartiers ;
   - les tours repères de la Ville sont des tours de verre.
-- **Murs** (`interior.js`) : habillage de panneaux métalliques sous la coque à la place du gazon. Les terrasses
-  murales du secteur Ville sont en façades de verre provisoires.
+- **Murs** (`interior.js`) : habillage de panneaux métalliques sous la coque à la place du gazon.
 - **Lisière** (`zones.js` `cityPark`, `city.js`) : les parcs gagnent sur les 420 derniers mètres de la ville, et
   les hauteurs baissent sur 600 m.
+
+### Après les quatre lots (fusionnés dans `pilote-ville-verre`)
+
+- **Ville · bâtiments** : plus aucun ancien style dans la Ville. Quatre styles de plus : `podium` (socle commerçant
+  à écrans), `halle` (halle technique), `resille` (parking-silo à résille d'aluminium), `temple` (tour-temple de
+  néon). Rez-de-chaussée `vitrines_alu`, passerelles en métal et verre, matériaux `granit`, `resille`,
+  `ville_tole_alu`, option `usure=` (couleur d'usure par matériau). `NOUVEAUX` liste sept styles.
+- **Bas-Quartiers** : styles `bq_cages`, `bq_balcons`, `bq_haut` (mosaïque, cages d'inox dessinées dans les
+  modules) ; rajouts `enseigne_caisson`, `enseigne_doree`, `enseigne_lanterne`, `bq_cables`, `bq_scooters`,
+  `bq_plantes`, `bq_linge` ; matériaux mosaïque, inox, toile. `AFF` vaut `AFF_BQ` quand le catalogue a ces
+  styles, sinon `AFF_ANCIENNE` ; `kitPour` tient les styles `bq_*` hors de la Ville.
+- **Murs en terrasses** : modules Blender (`terrasses.js`, `modeles/ville/terrasses/`), immeubles de 2 à 4
+  niveaux, 40 immeubles-tours, fin en gradins sur 350 m, toits-jardins, couples de coque. `?terrasses=0` rend
+  l'état d'avant.
+- **Sol, rues et lisières** : chaussées, bordures de granit, trottoirs, marquages (`planRues`), mobilier Blender
+  (`modeles/ville/rue/`), flaques de lumière la nuit, ceinture de jardins et bosquets aux deux bouts.
+- **Pilotage** : option `ombre: false` d'un matériau (`materiaux.json`), lue par le kit et les lots de pièces :
+  l'inox des cages ne projette pas d'ombre.
 
 ## 3. Pipeline, budgets, outils
 
@@ -73,6 +90,9 @@ des murs qui ne vont pas avec la ville.
   - Itérer en basse qualité.
   - Le panneau du navigateur caché ralentit la page : un temps d'image ne vaut que mesuré panneau visible, à
     1280 × 760, et comparé à une référence prise dans les mêmes conditions.
+- **WebGPU (three r187)** : une `BatchedMesh` coûte un appel de dessin par instance ; des `InstancedMesh` qui
+  partagent un matériau partagent aussi son tampon d'instances. Une `InstancedMesh` par pièce, et en WebGPU un
+  clone de matériau par maillage (voir `terrasses.js`).
 - Serveur : `python -m http.server <port>` à la racine du worktree. Prendre un port libre (8740 et plus), ne pas
   modifier `.claude/launch.json` de façon durable.
 
@@ -89,15 +109,43 @@ window.__tore.night(0);   // 1 pour la nuit
 
 Vues de référence `[s, y, yaw, h, pitch]` :
 
-| Vue | Paramètres | ms avant le pilote (WebGPU, jour) |
+Temps d'image médians, panneau visible, 1280 × 760, de jour. « Avant » : `main` avant le pilote (WebGPU) ;
+« après » : les quatre lots fusionnés (`pilote-ville-verre`).
+
+| Vue | Paramètres | WebGPU avant | WebGPU après | WebGL après |
+|---|---|---|---|---|
+| `rue_longue` | `[1100, 40, 0, 0, 0.08]` | 32,3 | 35,4 | 43,9 |
+| `rue_travers` | `[1033.4, 10, 1.5708, 0, 0.08]` | 28,3 | 22,4 | |
+| `place_rayon` | `[1229.5, 0.6, 0, 0, 0.05]` | 48,6 | 43,5 | |
+| `survol_ville` | `[900, 0, 3.1416, 90, -0.25]` | 27,5 | 22,2 | 31,6 |
+| `lisiere_champs` | `[5300, 0, 3.1416, 160, -0.3]` | 25,4 | 25,2 | |
+| `lisiere_foret` | `[15000, 0, 0, 160, -0.3]` | 24,1 | 21,0 | |
+| `bas_quartiers` | `[3764, 0.6, 0, 0, 0.05]` | 48,2 | 44,9 | 64,2 |
+
+En WebGL, les Bas-Quartiers sont plus lents qu'avant les lots (`28d6c8c`, mêmes conditions) : `bas_quartiers`
+44,5 → 64,2 ms, `bq_facade` 37,0 → 59,1 ms. La Ville ne bouge pas (`rue_longue` 45,9 → 43,9, `survol_ville`
+31,8 → 31,6). Les ombres de l'inox ne sont pas en cause (les retirer ne change rien).
+
+Vues des lots :
+
+| Vue | Paramètres | Lot |
 |---|---|---|
-| `rue_longue` | `[1100, 40, 0, 0, 0.08]` | 32,3 |
-| `rue_travers` | `[1033.4, 10, 1.5708, 0, 0.08]` | 28,3 |
-| `place_rayon` | `[1229.5, 0.6, 0, 0, 0.05]` | 48,6 |
-| `survol_ville` | `[900, 0, 3.1416, 90, -0.25]` | 27,5 |
-| `lisiere_champs` | `[5300, 0, 3.1416, 160, -0.3]` | 25,4 |
-| `lisiere_foret` | `[15000, 0, 0, 160, -0.3]` | 24,1 |
-| `bas_quartiers` | `[3764, 0.6, 0, 0, 0.05]` | 48,2 |
+| `sol_podium` | `[1060, 44, 1.5708, 0, 0.2]` | Ville |
+| `sol_resille` | `[1099, -45, 1.5708, 0, 0.25]` | Ville |
+| `sol_temple` | `[1128, -40, -1.5708, 0, 0.45]` | Ville |
+| `sol_lames` | `[1088, -2, -0.9, 0, 0.12]` | Ville |
+| `vol_centre` | `[1100, -130, 1.5708, 60, -0.25]` | Ville |
+| `vol_bas` | `[1150, -40, 2.6, 25, -0.15]` | Ville |
+| `bq_facade` | `[3359.5, -92, 1.5708, 0, 0.38]` | Bas-Quartiers (cadrée comme la photo) |
+| `bq_carrefour` | `[3052.8, -37.2, -1.336, 0, 0.2]` | Bas-Quartiers |
+| `bq_rue` | `[3366, 32, -1.5708, 0, 0.3]` | Bas-Quartiers |
+| `bq_rue_longue` | `[3366, 32, 0, 0, 0.1]` | Bas-Quartiers |
+| `bq_survol` | `[3900, 0, 3.1416, 70, -0.3]` | Bas-Quartiers |
+| `sol_ville` | `[877.2, -20, 1.784, 0, 0.04]` | Sol |
+| `sol_bas` | `[3303.6, -60, 1.738, 0, 0.04]` | Sol |
+| `rue_bas` | `[3290.1, 20, 1.738, 0, 0.04]` | Sol |
+| `sol_champs` | `[5120, 12, 3.1416, 0, 0.03]` | Sol |
+| `sol_foret` | `[15120, 12, 0, 0, 0.03]` | Sol |
 
 Chaque lot ajoute ses propres vues, au sol et en survol. Il livre des captures avant/après de jour et de nuit, en
 WebGPU et en `?rendu=webgl`, et une console sans erreur nouvelle. Le repli doit marcher : sans les nouveaux
@@ -114,6 +162,6 @@ générés, se règlent à la fusion.
 |---|---|
 | **Ville · bâtiments** | `blender/ville_batiments.py`, section « pilote ville de métal et de verre » (styles `verre`, `exo`, `lames` et nouveaux styles du secteur Ville, ajoutés dans cette section) ; ses `.glb` dans `modeles/ville/batiments/` ; dans `blender/ville_materiaux.py`, le bloc `# pilote « ville de métal et de verre »` et le job `verre` ; dans `city.js`, `AFF_VILLE`, `NOUVEAUX` et la ligne des styles de la Ville (`style=H>70?…`, branche `b.q===0`) ; `blender/ville_passerelles.py` et `modeles/ville/passerelles/**` |
 | **Bas-Quartiers** | nouvelle section `# ==== Bas-Quartiers (photo de référence)` dans `blender/ville_batiments.py`, juste avant `# ==== STYLES DE LA VAGUE 2` ; ses `.glb` ; `blender/ville_rajouts.py` et `modeles/ville/batiments/rajouts.glb` (cages, caissons, auvents, climatiseurs) ; dans `blender/ville_materiaux.py`, un bloc `# Bas-Quartiers` placé juste avant `if __name__` et un job à lui ; dans `city.js`, `AFF` (affinités hors Ville) et la ligne des styles des Bas-Quartiers (branche `else` de `b.q===0`) |
-| **Murs en terrasses** | `interior.js`, sections « city: residential terraces on the walls » et le dessin des terrasses (`terraceHomes`, `terraceProps`, `city.facadeMesh(terraceHomes)`), ainsi que l'habillage sous la coque ; nouveau `blender/ville_terrasses.py`, `modeles/ville/terrasses/**` |
-| **Sol, rues et lisières** | `zones.js` (`cityPark`, couche de pavage de `sample`), `terrain.js` (sol de la ville seulement), dans `city.js` : `cityGround` et la section « street lamps along the main axes » ; nouveau `blender/ville_rue.py`, `modeles/ville/rue/**` |
+| **Murs en terrasses** | `interior.js`, sections « city: residential terraces on the walls » et le dessin des terrasses (`terraceHomes`, `terraceProps`, `city.facadeMesh(terraceHomes)`), ainsi que l'habillage sous la coque ; nouveau `blender/ville_terrasses.py`, `modeles/ville/terrasses/**`, `terrasses.js` |
+| **Sol, rues et lisières** | `zones.js` (`cityPark`, couche de pavage de `sample`), `terrain.js` (sol de la ville seulement), dans `city.js` : `cityGround` et la section « street lamps along the main axes », les fonctions placées après `cityGround` (`planRues`, `rues`, `mobilierRues`, `lisiereArbres`, `batcherRue`, `poserMobilier`) ; nouveau `blender/ville_rue.py`, `modeles/ville/rue/**` |
 | **Pilotage** (pas une session de lot) | `index.html`, `ville/kit.js`, `ville/kit-tsl.js`, `rendu.js`, `docs/`, `README.md` |
