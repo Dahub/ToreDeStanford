@@ -31,6 +31,7 @@ const PEINTURE = '../../colonie/materiaux/peinture';
 const EXTRA = {
   hab_peinture: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 1.0, usure: '#77756f' },
   hab_sombre: { carte: PEINTURE, echelle: 3.0, rugo: 0.95, metal: 0.45, teinte: 0.12, couleur: '#45484c', usure: '#8a8880' },
+  port_orange: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 0.0, couleur: '#c0642a', usure: '#77756f' },   // livrée des navettes, bornes
 };
 
 export async function chargerKitColonie({ THREE, renderer, ANISO = 8, atmo, fichiers = ['habitats.glb'] }) {
