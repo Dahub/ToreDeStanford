@@ -1260,10 +1260,14 @@ addEventListener('resize',resize);
 // ---------- loop ----------
 const clock={last:performance.now(),getDelta(){const n=performance.now(),d=(n-this.last)/1000;this.last=n;return d;}}; // THREE.Clock is deprecated (r183)
 let t=0,first=true,doorCur=0,rideSpd=0;const _pe=V3(),_fcp=V3();
+// the loading screen goes with the first image: the station's, or the colony's when a place was picked while the page was loading.
+// The intro starts then, unless a place was already picked (or the arrival skipped): restarting it would put the station back
+// in 'intro' and close the colony being built
+function firstImage(){first=false;$('load').style.opacity=0;setTimeout(()=>$('load').remove(),1100);if(intro)startIntro();setTimeout(buildWarFleet,300);}
 function frame(){
   nav.setCurrent(navCurrent());
   // on the colony's ground, the surface module draws in its own loop: the station pauses
-  if(window.__surfaceOn){clock.getDelta();requestAnimationFrame(frame);return;}
+  if(window.__surfaceOn){clock.getDelta();if(first)firstImage();requestAnimationFrame(frame);return;}
   if(surfaceHandler&&mode!=='descent')dropSurface();
   const dt=Math.min(clock.getDelta(),0.1);t+=dt;
   if(rotOn)stationAngle+=dt*OMEGA;
@@ -1343,7 +1347,7 @@ function frame(){
   renderReflection(dt);
   if(NOEUDS&&(first||(t%1)<dt))masquerNonPortes(scene,farScene); // migration: unported shaders are hidden (rendu.js)
   post.render();
-  if(first){first=false;$('load').style.opacity=0;setTimeout(()=>$('load').remove(),1100);startIntro();setTimeout(buildWarFleet,300);}
+  if(first)firstImage();
   requestAnimationFrame(frame);
 }
 // ---------- navigation by place and sub-place (nav.js): Station · extérieur, Station · intérieur, Flotte, Ascenseur, Colonie ----------

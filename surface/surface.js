@@ -50,6 +50,10 @@ import { makeAtmo, buildSky, skyState } from './ciel.js';
 import { buildSiteMaps, buildTerrain, buildRocks } from './terrain.js';
 import { loadTextures, makeMaterials } from './materiaux.js';
 import { buildColony } from './colonie.js';
+import { chargerKitColonie } from './kit-colonie.js';
+// modèles Blender de la colonie (modeles/colonie/, un par lot, docs/colonie-realiste.md), chargés ensemble ; un lot pas
+// encore modélisé n'a pas de fichier : il est sauté et sa section garde ses formes simples
+const KIT_COLONIE = ['habitats.glb', 'domes.glb', 'voutes.glb', 'urbain.glb', 'industrie.glb', 'astroport.glb', 'engins.glb'];
 import { buildAnchor, ANCH, PAX_R, BAYS, PAX_BAY } from './ancrage.js';
 import { createControls } from './controles.js';
 
@@ -74,10 +78,11 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   await tick();
   prog(0.15, 'Colonie');
   const plan = { lights: [], pads: [], marks: [], disturb: [], tracks: [], obst: [] };
+  const kitP = chargerKitColonie({ THREE, renderer, ANISO, atmo, fichiers: KIT_COLONIE });   // modèles Blender, chargés pendant l'ancrage
   const anc = buildAnchor(THREE, M, own, lowEnd, plan, heightAt, atmo); scene.add(anc.group);
   // le grimpeur passagers détaillé doit être en place avant l'arrivée (la caméra s'y assoit) ; 8 s au plus
   await Promise.race([anc.paxReady, new Promise(r => setTimeout(r, 8000))]);
-  const colony = buildColony(THREE, M, own, lowEnd, plan); scene.add(colony.group);
+  const colony = buildColony(THREE, M, own, lowEnd, plan, await kitP); scene.add(colony.group);
   await tick();
   prog(0.35, 'Carte du site');
   const maps = buildSiteMaps(THREE, colony.plan, ANISO, lowEnd); own.tex.add(maps.site); own.tex.add(maps.glow);
@@ -102,7 +107,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
 
   // ---------------------------------------------------------------- lumières (nombre constant : pas de recompilation)
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
-  const SM = lowEnd ? 1024 : 2048; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
+  const SM = lowEnd ? 1024 : 4096; sun.shadow.mapSize.set(SM, SM); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.6;
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 6000; scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xd8a27a, 0x4a3022, 0.2); scene.add(hemi);
   const headlamp = new THREE.SpotLight(0xfff1dd, 0, 90, 0.55, 0.7, 1.6); camera.add(headlamp); headlamp.position.set(0.25, -0.2, 0); headlamp.target.position.set(0, -0.6, -6); camera.add(headlamp.target); scene.add(camera);
@@ -166,10 +171,17 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   // ---------------------------------------------------------------- environnement (reflets) : régénéré quand le ciel change
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); const envSky = new THREE.Mesh(sky.mesh.geometry, sky.mat); envSky.frustumCulled = false; envScene.add(envSky);
+  // sol de l'environnement : la moitié basse des reflets et de la lumière ambiante vient du régolithe éclairé (rebond
+  // chaud, plus sombre et plus saturé que la brume de l'horizon), pas du ciel prolongé sous l'horizon
+  const envSol = new THREE.Mesh(new THREE.CircleGeometry(95, 48).rotateX(-Math.PI / 2).translate(0, -1.2, 0), new THREE.MeshBasicMaterial({ color: 0, fog: false }));
+  envScene.add(envSol); own.geo.add(envSol.geometry); own.mat.add(envSol.material);
+  const REGOLITHE = new THREE.Color(0.42, 0.25, 0.15);   // albédo du sol (linéaire)
   let envRT = null, envKey = '';
   function refreshEnv(force) {
     const s = atmo.uSun.value, key = [Math.round(s.x * 40), Math.round(s.y * 40), Math.round(atmo.uStorm.value * 10)].join();
     if (!force && key === envKey) return; envKey = key;
+    const E = sun.intensity * Math.max(0, s.y) + 1.1 * sk.day + 0.015;   // éclairement du sol : soleil + ciel
+    envSol.material.color.copy(REGOLITHE).multiplyScalar(E / Math.PI);
     const tm = renderer.toneMapping; const saved = sky.uni.uSunI.value; sky.uni.uSunI.value = Math.min(saved, 8);
     const r = pmrem.fromScene(envScene, 0, 0.5, 100); sky.uni.uSunI.value = saved; renderer.toneMapping = tm;
     if (envRT) envRT.dispose(); envRT = r; scene.environment = r.texture;
@@ -286,7 +298,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     M.fenetresB.emissiveIntensity = M.fenetres.emissiveIntensity; M.puits.emissiveIntensity = 0.15 + 3.2 * night; M.hublot.emissiveIntensity = 0.15 + 5 * night; M.cultures.emissiveIntensity = 0.3 + 1.4 * night;
     M.visiere.emissiveIntensity = 0.2 + 1.6 * night; M.verre.emissiveIntensity = 0.2 * night; M.signes.emissiveIntensity = 0.25 + 2.2 * night;
     const blink = (Math.sin(t * 2.4) > 0.55 ? 1 : 0.08); for (const b of BLINK) b.emissiveIntensity = (2 + 6 * night) * blink;
-    for (const f of colony.anim) f(t, simT, night, dt);
+    for (const f of colony.anim) f(t, simT, night, dt, camera);
     // arrivée
     let arrY = null;
     if (arrival) {

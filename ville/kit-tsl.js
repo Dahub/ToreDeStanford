@@ -99,7 +99,7 @@ export function creerMateriauTSL(nom, def, K) {
   const uNeonJour = r(K.reglages.neonJour), uNeonNuit = r(K.reglages.neonNuit), uFenJour = r(K.reglages.fenJour), uFenNuit = r(K.reglages.fenNuit);
   const uTeinte = uniform(def.teinte ?? 0), uIntens = uniform(def.intensite ?? 1), uAllumees = uniform(def.allumees ?? 0.55);
   const uRangs = uniform(new THREE.Vector2(...(def.rangs || [0, 4])));
-  const uUsure = uniform(new THREE.Color(def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6));
+  const uUsure = uniform(new THREE.Color(def.usure ?? (def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6)));
   const vUs = attribut('color', 'vec3'), vUvM = uv();
   const couleur = uniform(m.color);   // couleur seule (materialColor y ajoute la carte)
 
@@ -119,8 +119,9 @@ export function creerMateriauTSL(nom, def, K) {
     return fini(m, { fen, neon, vitre, cut: !!cut, trans });
   }
 
-  const sale = !neon && !vitre;
-  let rgb = couleur, a = float(1), rA = float(1);
+  const sale = !neon && !vitre, pous = sale && K.poussiere != null;
+  const uPous = uniform(new THREE.Color(K.poussiere ?? 0));
+  let rgb = couleur, a = float(1), rA = float(1), kitPou = null, kitCl = null;
   if (m.map) {
     const sDC = texture(m.map).toVar('kitSDC');   // uv transformée (répétition de la carte), comme vMapUv
     rgb = rgb.mul(sDC.rgb);
@@ -131,10 +132,11 @@ export function creerMateriauTSL(nom, def, K) {
     const ao = mix(1.0, vUs.r, 0.82);
     const sl = clamp(vUs.g.mul(cl.r.mul(1.2).add(0.3)).add(cl.g.mul(0.18)), 0.0, 1.0).mul(uSale).toVar('kitSl');
     rgb = rgb.mul(ao);
-    rgb = mix(rgb, rgb.mul(vec3(0.36, 0.32, 0.27)), sl);
+    if (pous) { kitCl = cl; kitPou = clamp(vUs.g.mul(cl.g.mul(0.7).add(0.5)).add(cl.b.mul(0.06)), 0.0, 1.0).mul(uSale).mul(0.85).toVar('kitPou'); }
+    else rgb = mix(rgb, rgb.mul(vec3(0.36, 0.32, 0.27)), sl);
     const w = vUs.b.mul(smoothstep(0.35, 0.75, cl.b));
     rgb = mix(rgb, uUsure, w.mul(0.5));
-    rA = mix(rA, 1.0, sl.mul(0.4));
+    rA = mix(rA, 1.0, pous ? kitPou.mul(0.7) : sl.mul(0.4));
   } else rgb = rgb.mul(mix(1.0, vUs.r, 0.6));
   const base = rgb.toVar('kitRgb');
   // teinte : mix(1, couleur d'instance, uTeinte), comme le rend WebGL. En r170 le préfixe du vertex shader ne définit
@@ -142,7 +144,10 @@ export function creerMateriauTSL(nom, def, K) {
   // donc compilé hors du vertex shader et vColor = couleur d'instance seule (vérifié en lisant vColor à l'écran).
   m.colorNode = Fn((x, y) => {
     const ci = couleurInstance((y ?? x).object);
-    return vec4(ci ? base.mul(mix(vec3(1.0), ci, uTeinte)) : base, a);
+    let t = ci ? base.mul(mix(vec3(1.0), ci, uTeinte)) : base;
+    // poussière (chargerKit({ poussiere })) : posée après la teinte, comme en WebGL
+    if (pous) t = mix(t, uPous.mul(kitCl.g.mul(0.4).add(0.75)).mul(mix(1.0, vUs.r, 0.5)), kitPou);
+    return vec4(t, a);
   })();
   m.roughnessNode = clamp(materialRoughness.mul(rA), 0.04, 1.0);
   m.emissiveNode = neon ? materialEmissive.mul(mix(uNeonJour, uNeonNuit, uNuit).mul(uIntens))

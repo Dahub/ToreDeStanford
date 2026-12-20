@@ -38,6 +38,37 @@ export function cleUnique(m, prefixe = 'm') {
   return m;
 }
 
+// Compilations asynchrones pour une cible de rendu (passes, cubes des PMREM) : l'une après l'autre, et la cible remise même
+// en cas d'échec. Deux défauts de three r187 se combinaient quand la colonie se construisait deux fois à la fois (surface
+// préconstruite et colonie demandée par le menu, page lente ou en arrière-plan) :
+//  · deux renderer.compileAsync qui se chevauchent échouent (un seul état de précompilation : « Cannot destructure property
+//    'useFrameBufferTarget' of 'this._precompilationState' as it is null ») ;
+//  · PassNode.compileAsync règle sa cible au début, la remet à la fin, mais pas si la compilation échoue : le renderer
+//    restait sur la texture « output » de la passe. Les images suivantes s'y dessinaient au lieu du canevas (écran noir,
+//    station figée) et la chaîne de la colonie, qui lit cette texture, déclenchait « [Texture "output"] usage
+//    (TextureBinding|RenderAttachment) includes writable usage and another usage in the same synchronization scope ».
+// La cible reste réglée pendant toute l'attente : renderer.compileAsync la relit à chaque reprise (yieldPreCompile).
+const files = new WeakMap();
+function enFile(renderer, f) {
+  const p = (files.get(renderer) || Promise.resolve()).then(f);
+  files.set(renderer, p.catch(() => {}));
+  return p;
+}
+export function compilerPour(renderer, cible, scene, camera) {
+  return enFile(renderer, async () => {
+    const rt = renderer.getRenderTarget();
+    renderer.setRenderTarget(cible);
+    try { await renderer.compileAsync(scene, camera); } finally { renderer.setRenderTarget(rt); }
+  });
+}
+// pareil pour une passe (PassNode) : sa compileAsync règle sa cible (taille, MSAA), sa MRT et son contexte
+export function compilerPasse(renderer, passe) {
+  return enFile(renderer, async () => {
+    const rt = renderer.getRenderTarget(), m = renderer.getMRT(), c = renderer.contextNode;
+    try { await passe.compileAsync(renderer); } finally { renderer.setRenderTarget(rt); renderer.setMRT(m); renderer.contextNode = c; }
+  });
+}
+
 // ---- migration : inventaire de ce qui n'est pas encore porté (voie WebGPU) ----
 // Un ShaderMaterial ne se dessine pas en WebGPU : l'objet est masqué et noté ; un onBeforeCompile est ignoré sans erreur
 // (l'objet se dessine avec le matériau de base) : il est seulement noté. window.__nonPortes liste les deux.

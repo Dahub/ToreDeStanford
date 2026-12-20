@@ -29,6 +29,13 @@
 //  matériaux en TSL (ville/kit-tsl.js, même rendu, mêmes réglages) au lieu des onBeforeCompile ; la page doit alors
 //  faire pointer 'three' sur build/three.webgpu.js (voir ville/apercu.html). Rien ne change en WebGLRenderer.
 //
+//  Options ajoutées pour la colonie d'Ashar IV (surface/kit-colonie.js ; rien ne change sans elles) :
+//  · chargerKit({ materiaux: ['ville_metal_peint', …] }) ne crée que ces matériaux (et ne charge que leurs textures) ;
+//  · chargerKit({ extra: { nom: def } }) : matériaux en plus de materiaux.json (même format ; `carte` est relative à
+//    materiaux/, '../../colonie/materiaux/peinture' par exemple) ; def.usure : couleur des éclats d'usure (tout matériau) ;
+//  · chargerKit({ poussiere: 0xb27a55 }) : la crasse cuite (vert de COLOR_0) devient une poussière de cette couleur,
+//    posée après la teinte d'instance (au lieu d'assombrir), et rend la surface plus mate.
+//
 //  Ajouts de la vague 2 (rien de l'existant ne change) :
 //  · el.style est cherché par id puis par alias du catalogue (`alias: ['megabloc']`) ;
 //  · el.quartier accepte aussi les valeurs du plan, 'Ville' et 'Bas-Quartiers' (tout ce qui commence par « bas ») ;
@@ -97,7 +104,8 @@ function creerMateriau(nom, def, K) {
   if (trans) Object.assign(m, { transparent: true, opacity: def.transparence, depthWrite: false, side: THREE.DoubleSide });
   const U = {
     uNuit: K.nuit, uFill: K.fill, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale,
-    uUsure: { value: new THREE.Color(def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6) },
+    uUsure: { value: new THREE.Color(def.usure ?? (def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6)) },
+    uPous: { value: new THREE.Color(K.poussiere ?? 0) },
     uNeonJour: K.reglages.neonJour, uNeonNuit: K.reglages.neonNuit, uFenJour: K.reglages.fenJour, uFenNuit: K.reglages.fenNuit,
     uRangs: { value: new THREE.Vector2(...(def.rangs || [0, 4])) }, uAllumees: { value: def.allumees ?? 0.55 }, uIntens: { value: def.intensite ?? 1 },
   };
@@ -117,7 +125,7 @@ function creerMateriau(nom, def, K) {
         #endif`);
     let frag = sh.fragmentShader.replace('#include <common>', `#include <common>
         uniform float uNuit, uFill, uTeinte, uSale, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
-        uniform vec3 uUsure; uniform vec2 uRangs; uniform sampler2D tCoul;
+        uniform vec3 uUsure, uPous; uniform vec2 uRangs; uniform sampler2D tCoul;
         varying vec3 vUs; varying vec2 vUvM; flat varying float vSeed;
         ${GLSL_HASH}`);
     if (fen) {
@@ -138,9 +146,9 @@ function creerMateriau(nom, def, K) {
         totalEmissiveRadiance = fenE * mix(uFenJour, uFenNuit, uNuit);`)
         .replace('#include <color_fragment>', '');
     } else {
-      const sale = !neon && !vitre;
+      const sale = !neon && !vitre, pous = sale && K.poussiere != null;
       frag = frag.replace('#include <map_fragment>', `
-        float rA = 1.0;
+        float rA = 1.0, kitPou = 0.0; vec3 kitCl = vec3(0.0);
         #ifdef USE_MAP
           vec4 sDC = texture2D(map, vMapUv);
           diffuseColor.rgb *= sDC.rgb;
@@ -151,15 +159,17 @@ function creerMateriau(nom, def, K) {
           float ao = mix(1.0, vUs.r, 0.82);
           float sl = clamp(vUs.g * (0.3 + 1.2 * cl.r) + 0.18 * cl.g, 0.0, 1.0) * uSale;
           diffuseColor.rgb *= ao;
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.32, 0.27), sl);
+          ${pous ? `kitCl = cl; kitPou = clamp(vUs.g * (0.5 + 0.7 * cl.g) + 0.06 * cl.b, 0.0, 1.0) * uSale * 0.85;`
+            : `diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.32, 0.27), sl);`}
           float w = vUs.b * smoothstep(0.35, 0.75, cl.b);
           diffuseColor.rgb = mix(diffuseColor.rgb, uUsure, w * 0.5);
-          rA = mix(rA, 1.0, sl * 0.4);
+          rA = mix(rA, 1.0, ${pous ? 'kitPou * 0.7' : 'sl * 0.4'});
         }` : `diffuseColor.rgb *= mix(1.0, vUs.r, 0.6);`}`)
         .replace('#include <color_fragment>', `
         #if defined( USE_INSTANCING_COLOR ) || defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
           diffuseColor.rgb *= mix(vec3(1.0), vColor.rgb, uTeinte);   // r171+ : vColor est un vec4, USE_COLOR_ALPHA pour une BatchedMesh
-        #endif`)
+        #endif
+        ${pous ? 'diffuseColor.rgb = mix(diffuseColor.rgb, uPous * (0.75 + 0.4 * kitCl.g) * mix(1.0, vUs.r, 0.5), kitPou);' : ''}`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor * rA, 0.04, 1.0);`);
       if (neon) frag = frag.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -175,13 +185,14 @@ function creerMateriau(nom, def, K) {
     }
     sh.fragmentShader = frag;
   };
-  m.customProgramCacheKey = () => 'villekit:' + (fen ? 'f' : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's');
+  m.customProgramCacheKey = () => 'villekit:' + (fen ? 'f' : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
   m.userData.kit = { fen, neon, vitre, cut: !!cut, trans };
   return m;
 }
 
 // ---------------------------------------------------------------- chargement
-export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = { value: 0 }, anisotropie = 8, styles = null, rajouts = true, base = BASE, onEtape = null } = {}) {
+export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = { value: 0 }, anisotropie = 8, styles = null, rajouts = true, base = BASE, onEtape = null,
+  materiaux: garder = null, poussiere = null, extra = null } = {}) {
   const t0 = performance.now();
   const url = (p) => new URL(p, base).href;
   const json = async (p) => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`kit : ${p} (${r.status})`); return r.json(); };
@@ -206,11 +217,12 @@ export async function chargerKit({ renderer = null, nuit = { value: 0 }, fill = 
     return t;
   }
   const reglages = { neonJour: { value: 1.4 }, neonNuit: { value: 7.0 }, fenJour: { value: 0.06 }, fenNuit: { value: 2.4 }, sale: { value: 1.0 } };
-  const K = { nuit, fill, reglages, texture, coulures: null };
+  const K = { nuit, fill, reglages, texture, coulures: null, poussiere };
   K.coulures = texture('coulures', false, 1);
   const materiaux = new Map();
-  for (const [nom, def] of Object.entries(mats.materiaux)) materiaux.set(nom, creer(nom, def, K));
-  const repli = materiaux.get('ville_beton_sale');
+  for (const [nom, def] of Object.entries(mats.materiaux)) if (!garder || garder.includes(nom)) materiaux.set(nom, creer(nom, def, K));
+  for (const [nom, def] of Object.entries(extra || {})) materiaux.set(nom, creer(nom, def, K));
+  const repli = materiaux.get('ville_beton_sale') ?? materiaux.values().next().value;
 
   // modèles
   const draco = new DRACOLoader().setDecoderPath(DRACO);

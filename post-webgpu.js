@@ -15,6 +15,7 @@ import {
   pass, uniform, screenUV, vec2, vec3, vec4, float, dot, mix, smoothstep, max, abs, exp, length, cos, sin, Fn, If, Loop,
 } from 'three/tsl';
 import { bloomR170, occlusion, tonalite, finitionStation } from './post-tsl.js';
+import { compilerPasse } from './rendu.js';
 
 // les réglages d'une passe GLSL ({ value }) branchés sur des uniformes TSL
 const reglages = (o) => {
@@ -97,6 +98,6 @@ export function creerPost({ renderer, scene, farScene, cam, farCam, walkCam }) {
   return { composer: null, farPass, skyGrade, nearPass, ao, bloom, flarePass, finish, pipeline,
     render: () => { T.maj(); pipeline.render(); },
     // pipelines des passes pour leurs propres cibles (MSAA ×4 pour la proche), avant la première image
-    compile: async () => { await farPass.compileAsync(renderer); await nearPass.compileAsync(renderer); },
+    compile: async () => { await compilerPasse(renderer, farPass); await compilerPasse(renderer, nearPass); },   // voir rendu.js
     setSize: () => {} };
 }
