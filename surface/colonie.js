@@ -857,34 +857,92 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     for (let s = 0; s < 10; s++) { pts.push([x, z]); h += (rnd() - 0.5) * 0.5; x += Math.cos(h) * 50; z += Math.sin(h) * 50; } plan.tracks.push({ pts, w: 3, a: 0.22 }); }
 
   // ================================================================ astroport
+  // version Blender (blender/colonie_astroport.py → modeles/colonie/astroport.glb, pièces port_*) : murs pare-souffle en
+  // panneaux préfabriqués, équipement des aires, terminal en travées avec passerelles, tour de contrôle, hangars en arche,
+  // réservoirs sphériques, feux de piste ; chaque pièce absente du kit garde sa forme simple d'origine (repli).
+  // Repère des pièces : Blender (x, y, z) → page (x, z, −y) ; une rotation ry envoie le +X local vers (cos ry, 0, −sin ry).
   section(1017);
   const portPads = [];
+  const portKit = (nom) => !!kit?.a(nom);
+  const poseM = (x, y, z, ry = 0) => new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromAxisAngle(V3(0, 1, 0), ry), V3(1, 1, 1));
   {
     const b = new Batch(THREE, M, own), P = SITE.port;
     plan.pads.push({ x: P.x, z: P.z - 250, w: 760, d: 260 }); plan.pads.push({ x: -2700, z: 2500, w: 3000, d: 70 });
     plan.marks.push({ x: -2700, z: 2500, dash: 30, len: 2900, lw: 1.2 });
     for (const s of [-1, 1]) plan.marks.push({ x: -2700, z: 2500 + s * 31, w: 2960, d: 1.2 });
     for (let k = 0; k < 6; k++) { plan.marks.push({ x: -2700 - 1440, z: 2500 - 25 + k * 10, w: 40, d: 3 }); plan.marks.push({ x: -2700 + 1440, z: 2500 - 25 + k * 10, w: 40, d: 3 }); }
+    // aires de posé : mur pare-souffle de 54 m de rayon ouvert vers −x (angles −2,458 → 2,542 rad), feux à 38 m
+    const kMur = portKit('port_mur') && portKit('port_aire');
     for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
       const x = P.x - 350 + c * 350, z = P.z + 50 + r * 250, y = H(x, z); portPads.push([x, y, z]);
       plan.pads.push({ x, z, r: 44 }); plan.marks.push({ x, z, ring: 36, lw: 2.2, cross: true }); plan.marks.push({ x, z, ring: 41, lw: 0.8 });
-      const wall = new THREE.CylinderGeometry(54, 54, 8, 40, 1, true, 0.6, 5.0); b.add('beton', wall, x, y + 3.5, z, -Math.PI / 2); wall.dispose();
-      for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; b.add(k % 2 ? 'lampeB' : 'vert', G.lamp, x + Math.cos(a) * 38, y + 0.4, z + Math.sin(a) * 38, 0, 0, 0, 0.5, 0.3, 0.5); }
-      light(x, z, 70, 0.45); circle(x, z, 4);
+      if (kMur) {
+        const groupe = 'port_aire' + portPads.length, beton = new THREE.Color(0xd2b49a);
+        for (let j = 0; j < 40; j++) {
+          const f = -2.458 + (j + 0.5) * 0.125, px = x + Math.cos(f) * 54, pz = z + Math.sin(f) * 54;
+          kitPoses.push({ groupe, piece: 'port_mur', matrice: poseM(px, Math.min(y, H(px, pz)), pz, Math.PI / 2 - f), teinte: beton });
+        }
+        for (let j = 0; j < 10; j++) { const f0 = -2.458 + j * 0.5, f1 = f0 + 0.5; capsule(x + Math.cos(f0) * 54.5, z + Math.sin(f0) * 54.5, x + Math.cos(f1) * 54.5, z + Math.sin(f1) * 54.5, 2.6); }
+        kitPoses.push({ groupe, piece: 'port_aire', matrice: poseM(x, y, z), teinte: new THREE.Color(0xe2ddd2) });
+        for (const a of [0, 2.1, -2.1]) { lampPts.push([x + Math.cos(a) * 46.6, y + 15.6, z - Math.sin(a) * 46.6, 1.6]); circle(x + Math.cos(a) * 47, z - Math.sin(a) * 47, 1.2); }
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; lampPts.push([x + Math.cos(a) * 38, y + 0.3, z + Math.sin(a) * 38, 0.35]); }
+        circle(x - 22, z, 2.5);
+      } else {
+        const wall = new THREE.CylinderGeometry(54, 54, 8, 40, 1, true, 0.6, 5.0); b.add('beton', wall, x, y + 3.5, z, -Math.PI / 2); wall.dispose();
+        for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; b.add(k % 2 ? 'lampeB' : 'vert', G.lamp, x + Math.cos(a) * 38, y + 0.4, z + Math.sin(a) * 38, 0, 0, 0, 0.5, 0.3, 0.5); }
+      }
+      light(x, z, 70, kMur ? 0.55 : 0.45); circle(x, z, 4);
     }
-    facade(b, P.x, H(P.x, P.z - 330), P.z - 330, 170, 16, 40); box(b, 'vitre', P.x, H(P.x, P.z - 330) + 16.5, P.z - 330, 172, 1, 42);
-    circle(P.x - 40, P.z - 330, 50); circle(P.x + 40, P.z - 330, 50);
-    { const x = P.x + 330, z = P.z - 300, y = H(x, z); cyl(b, 'blanc', x, y + 20, z, 5, 40, 16); cyl(b, 'vitre', x, y + 43, z, 9, 6, 16); cyl(b, 'blanc', x, y + 46.5, z, 10, 1.2, 16); b.add('rouge', G.lamp, x, y + 50, z, 0, 0, 0, 0.9, 0.9, 0.9); circle(x, z, 10); }
-    for (let k = 0; k < 3; k++) { const x = P.x - 520, z = P.z - 380 + k * 60, y = H(x, z); const hg = new THREE.CylinderGeometry(24, 24, 70, 24, 1, false, 0, Math.PI); hg.rotateZ(Math.PI / 2); b.add('tole', hg, x, y, z); hg.dispose(); capsule(x - 35, z, x + 35, z, 25); }
-    for (let k = 0; k < 4; k++) { const x = P.x + 420 + (k % 2) * 26, z = P.z - 420 + Math.floor(k / 2) * 26, y = H(x, z); b.add('blanc', G.sph, x, y + 12, z, 0, 0, 0, 10, 10, 10); cyl(b, 'gris', x, y + 2, z, 6, 4, 16); circle(x, z, 11); }
-    for (let x = -4180; x <= -1220; x += 74) for (const s of [-1, 1]) { const z = 2500 + s * 38; b.add('lampeB', G.lamp, x, H(x, z) + 0.4, z, 0, 0, 0, 0.45, 0.35, 0.45); light(x, z, 9, 0.5); }
-    for (let k = -6; k <= 6; k++) for (const [ex, key] of [[-4205, 'vert'], [-1195, 'rouge']]) { const z = 2500 + k * 5.5; b.add(key, G.lamp, ex, H(ex, z) + 0.4, z, 0, 0, 0, 0.5, 0.35, 0.5); }
+    // terminal : 8 travées de 20 m entre deux pignons (170 m), verrière vers les aires (+z), trois passerelles
+    { const zc = P.z - 330, y = H(P.x, zc);
+      if (portKit('port_terminal')) {
+        const groupe = 'port_terminal', t = new THREE.Color(0xe0dbd0);
+        for (let k = 0; k < 8; k++) kitPoses.push({ groupe, piece: 'port_terminal', matrice: poseM(P.x - 70 + k * 20, y, zc), teinte: t });
+        kitPoses.push({ groupe, piece: 'port_terminal_o', matrice: poseM(P.x - 80, y, zc), teinte: t });
+        kitPoses.push({ groupe, piece: 'port_terminal_e', matrice: poseM(P.x + 80, y, zc), teinte: t });
+        for (const dx of [-50, -10, 30]) {
+          kitPoses.push({ groupe, piece: 'port_passerelle', matrice: poseM(P.x + dx, y, zc + 16), teinte: new THREE.Color(0xd8d3c8) });
+          capsule(P.x + dx, zc + 18, P.x + dx, zc + 52, 2.4); lampPts.push([P.x + dx - 1, y + 7.7, zc + 52.5, 0.7]);
+        }
+        for (let k = 0; k < 9; k++) lampPts.push([P.x - 80 + k * 20, y + 14.9, zc + 17.6, 0.5]);
+        for (const s of [-1, 1]) lampPts.push([P.x + s * 85.2, y + 5.6, zc - 4, 0.8]);
+        light(P.x, zc + 30, 130, 0.35);
+      } else { facade(b, P.x, y, zc, 170, 16, 40); box(b, 'vitre', P.x, y + 16.5, zc, 172, 1, 42); }
+      circle(P.x - 40, zc, 50); circle(P.x + 40, zc, 50); }
+    // tour de contrôle
+    { const x = P.x + 330, z = P.z - 300, y = H(x, z);
+      if (portKit('port_tour')) {
+        kitPoses.push({ groupe: 'port_tour', piece: 'port_tour', matrice: poseM(x, y, z), teinte: new THREE.Color(0xe4e0d6) });
+        lampPts.push([x - 1.5, y + 55.35, z - 1, 1.0]); for (const s of [-1, 1]) lampPts.push([x + s * 7.5, y + 45.75, z, 0.6]);
+        capsule(x - 7, z - 7, x + 7, z - 7, 5);
+      } else { cyl(b, 'blanc', x, y + 20, z, 5, 40, 16); cyl(b, 'vitre', x, y + 43, z, 9, 6, 16); cyl(b, 'blanc', x, y + 46.5, z, 10, 1.2, 16); b.add('rouge', G.lamp, x, y + 50, z, 0, 0, 0, 0.9, 0.9, 0.9); }
+      circle(x, z, 10); }
+    // hangars en arche (axe le long de x, portes aux deux bouts)
+    for (let k = 0; k < 3; k++) { const x = P.x - 520, z = P.z - 380 + k * 60, y = H(x, z);
+      if (portKit('port_hangar')) {
+        kitPoses.push({ groupe: 'port_hangars', piece: 'port_hangar', matrice: poseM(x, y, z), teinte: new THREE.Color([0xd8d4ca, 0xcfcac0, 0xdcd8ce][k]) });
+        for (const s of [-1, 1]) for (const w of [-12, 12]) lampPts.push([x + s * 35.9, y + 18.4, z + w, 0.7]);
+        light(x, z, 60, 0.3);
+      } else { const hg = new THREE.CylinderGeometry(24, 24, 70, 24, 1, false, 0, Math.PI); hg.rotateZ(Math.PI / 2); b.add('tole', hg, x, y, z); hg.dispose(); }
+      capsule(x - 35, z, x + 35, z, 25); }
+    // réservoirs sphériques
+    for (let k = 0; k < 4; k++) { const x = P.x + 420 + (k % 2) * 26, z = P.z - 420 + Math.floor(k / 2) * 26, y = H(x, z);
+      if (portKit('port_reservoir')) kitPoses.push({ groupe: 'port_reservoirs', piece: 'port_reservoir', matrice: poseM(x, y, z), teinte: new THREE.Color(0xe6e2da) });
+      else { b.add('blanc', G.sph, x, y + 12, z, 0, 0, 0, 10, 10, 10); cyl(b, 'gris', x, y + 2, z, 6, 4, 16); }
+      circle(x, z, 11); }
+    // balisage de la piste : feux de bord (blanc-bleu), de seuil (vert, ouest) et de fin (rouge, est)
+    const kFeux = portKit('port_feu_b') && portKit('port_feu_v') && portKit('port_feu_r');
+    const feu = (piece, x, z, cle) => kFeux ? (kitPoses.push({ groupe: 'port_piste' + Math.floor((x + 4205) / 600), piece, matrice: poseM(x, H(x, z), z), teinte: null }), lampPts.push([x, H(x, z) + 0.85, z, 0.3]))
+      : b.add(cle, G.lamp, x, H(x, z) + 0.4, z, 0, 0, 0, cle === 'lampeB' ? 0.45 : 0.5, 0.35, cle === 'lampeB' ? 0.45 : 0.5);
+    for (let x = -4180; x <= -1220; x += 74) for (const s of [-1, 1]) { const z = 2500 + s * 38; feu('port_feu_b', x, z, 'lampeB'); light(x, z, 9, 0.5); }
+    for (let k = -6; k <= 6; k++) for (const [ex, key, piece] of [[-4205, 'vert', 'port_feu_v'], [-1195, 'rouge', 'port_feu_r']]) feu(piece, ex, 2500 + k * 5.5, key);
     root.add(b.build('astroport', tiles));
     light(P.x, P.z - 300, 380, 0.35); plan.disturb.push({ x: P.x, z: P.z, rx: 720, rz: 520 });
   }
-  // navettes (posées + une qui se pose et repart)
+  // navettes (posées + une qui se pose et repart) ; version Blender : port_navette (sortie des tuyères à 3 m du sol)
   section(1018);
-  const shuttleModel = (() => {
+  const navKit = portKit('port_navette');
+  const shuttleModel = navKit ? null : (() => {
     const b = new Batch(THREE, M, own);
     cyl(b, 'blanc', 0, 13, 0, 6, 14, 24); b.add('blanc', G.cone, 0, 24, 0, 0, 0, 0, 6, 8, 6); cyl(b, 'vitre', 0, 18.5, 0, 6.05, 1.4, 24);
     cyl(b, 'orange', 0, 8, 0, 6.08, 2, 24); b.add('sombre', G.cone, 0, 4, 0, 0, Math.PI, 0, 4, 4, 4);
@@ -894,19 +952,42 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     return b.build('navette', tiles);
   })();
   const shuttles = new THREE.Group(); shuttles.name = 'navettes'; root.add(shuttles);
-  for (const i of [0, 2, 4]) { const s = shuttleModel.clone(); s.position.set(...portPads[i]); s.rotation.y = i; shuttles.add(s); circle(portPads[i][0], portPads[i][2], 12); }
-  const active = shuttleModel.clone(); shuttles.add(active);
+  const navTeintes = [0xe6e2d8, 0xdcd8cc, 0xe2ddd0];
+  for (const i of [0, 2, 4]) {
+    if (navKit) kitPoses.push({ groupe: 'port_aire' + (i + 1), piece: 'port_navette', matrice: poseM(portPads[i][0], portPads[i][1], portPads[i][2], i), teinte: new THREE.Color(navTeintes[i / 2]) });
+    else { const s = shuttleModel.clone(); s.position.set(...portPads[i]); s.rotation.y = i; shuttles.add(s); }
+    circle(portPads[i][0], portPads[i][2], 12);
+  }
+  // navette active : pas instanciée avec les autres (elle bouge) ; avec le kit, un groupe de maillages à une instance
+  // (même chemin de shader que les pièces posées), version proche à moins de 700 m, lointaine au-delà
+  const navVersions = [];
+  const active = navKit ? (() => {
+    const g = new THREE.Group(), id = new THREE.Matrix4(), teinte = new THREE.Color(0xe8e4da);
+    for (const nom of ['port_navette', 'port_navette__loin']) {
+      const v = new THREE.Group(); v.name = nom; g.add(v); navVersions.push(v);
+      for (const { geometrie, materiau } of kit.pieces.get(nom) || []) {
+        const col = materiau.startsWith('col_'), mat = col ? M[materiau.slice(4)] : kit.kit.materiaux.get(materiau);
+        if (!mat) continue;
+        const im = new THREE.InstancedMesh(geometrie, mat, 1); im.name = `navette:${materiau}`; im.setMatrixAt(0, id);
+        if (!col) im.setColorAt(0, teinte);
+        im.computeBoundingSphere(); const lum = col && materiau !== 'col_hublot'; im.castShadow = !lum; im.receiveShadow = !lum; v.add(im);
+      }
+    }
+    return g;
+  })() : shuttleModel.clone();
+  active.name = 'navette-active'; shuttles.add(active);
   const flameG = new THREE.ConeGeometry(3.2, 26, 16, 1, true); flameG.rotateX(Math.PI); flameG.translate(0, -13, 0); own.geo.add(flameG);
-  const flame = new THREE.Mesh(flameG, M.flamme); flame.position.y = 2; flame.userData.noAO = true; active.add(flame);
+  const flame = new THREE.Mesh(flameG, M.flamme); flame.position.y = navKit ? 3.0 : 2; flame.userData.noAO = true; active.add(flame);
   const shuttleLight = new THREE.PointLight(0xffc890, 0, 260, 1.6); root.add(shuttleLight); // hors du groupe : une lumière masquée recompilerait les shaders
   const padA = portPads[5];
-  anim.push((t) => {
+  anim.push((t, simT, night, dt, cam) => {
     const T = 170, u = (t % T) / T; let alt, thrust;
     if (u < 0.3) { const k = u / 0.3; alt = 2600 * Math.pow(1 - k, 2.4); thrust = 0.6 + 0.4 * (1 - k); }       // descente propulsée
     else if (u < 0.6) { alt = 0; thrust = 0; }                                                                   // au sol
     else if (u < 0.92) { const k = (u - 0.6) / 0.32; alt = 2600 * Math.pow(k, 2.2); thrust = 1; }               // décollage
     else { alt = 1e5; thrust = 0; }
     active.visible = alt < 5e4; active.position.set(padA[0], padA[1] + alt, padA[2]); active.rotation.y = 1;
+    if (navVersions.length === 2 && cam) { const pres = cam.position.distanceTo(active.position) < 700; navVersions[0].visible = pres; navVersions[1].visible = !pres; }
     const on = thrust > 0 && active.visible; flame.visible = on; flame.scale.set(1, on ? thrust * (0.9 + 0.1 * Math.sin(t * 40)) : 1, 1);
     shuttleLight.position.set(padA[0], padA[1] + alt - 4, padA[2]); shuttleLight.intensity = on ? 9000 * thrust * (alt < 300 ? 1 : 0.4) : 0;
   });

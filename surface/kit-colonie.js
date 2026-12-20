@@ -42,6 +42,7 @@ const EXTRA = {
   ind_orange: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 0.08, couleur: '#b85c26', usure: '#77756f' },
   ind_minerai: { carte: '../../colonie/materiaux/ind_minerai', echelle: 2.0, rugo: 1.0, metal: 0.0, teinte: 0.7 },
   ind_radiateur: { carte: 'tole_nervuree', echelle: 1.2, rugo: 0.55, metal: 0.75, teinte: 0.0, couleur: '#3a3f45', usure: '#8a8880' },
+  port_orange: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 0.0, couleur: '#c0642a', usure: '#77756f' },   // livrée des navettes, bornes
 };
 
 export async function chargerKitColonie({ THREE, renderer, ANISO = 8, atmo, fichiers = ['habitats.glb'] }) {
