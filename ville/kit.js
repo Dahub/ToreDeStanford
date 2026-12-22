@@ -64,6 +64,10 @@
 //    `etages_max_repere` (catalogue) a ce budget de triangles (au lieu de l'option budget s'il est plus grand) et ce nombre
 //    d'étages au plus, et son toit est le module toit_repere de l'emprise (flèche, épi, pylône) ; il se retire toujours
 //    (au lieu d'une fois sur deux) mais seulement vers une emprise qui a aussi un toit_repere ; v.batiments[i].repere = true dans ce cas. catalogue.budget_triangles_repere documente ce budget.
+//
+//  Tronçons à la demande : option construire(…, { differe: true }) : la version proche n'est pas bâtie. Chaque tronçon
+//  porte t.taches = [{ materiau, liste: [{ part, L: [{ m, c }] }], fabriquer() → [BatchedMesh] }], une par matériau ;
+//  L'appelant ajoute lui-même les objets à la scène.
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -295,7 +299,7 @@ function choisirEmprise(sd, ls, ly) {
   return best;
 }
 
-function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, proche = true, batch = true, budget: budgetOpt = 60000, empiler = false } = {}) {
+function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, proche = true, batch = true, budget: budgetOpt = 60000, empiler = false, differe = false } = {}) {
   const dalleToit = new Map();   // indice dans bats → hauteur absolue de la dalle de toit (empilements)
   const groupe = new THREE.Group(); groupe.name = 'ville-kit';
   const raj = kit.catalogue.rajouts?.modeles?.filter(r => kit.geometries.has(r.nom)) || [];
@@ -415,7 +419,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
   const troncons = [];
   let appelsP = 0, appelsL = 0, triP = 0, triL = 0, inst = 0;
   for (const [ch, C] of [...chunks.entries()].sort((a, b) => a[0] - b[0])) {
-    const t = { s: (ch + 0.5) * troncon, demi: troncon / 2, proche: [], loin: [] };
+    const t = { s: (ch + 0.5) * troncon, demi: troncon / 2, proche: [], loin: [], taches: [] };
     for (const niv of [...(proche ? ['proche'] : []), ...(loin ? ['loin'] : [])]) {
       const parMat = new Map();   // matériau → [{ part, L }]
       for (const [nom, L] of C[niv]) for (const part of kit.geometries.get(nom)) {
@@ -424,6 +428,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
       }
       for (const [mat, liste] of parMat) {
         const k = mat.userData.kit || {};
+        const fabriquer = () => {
         let objs = [];
         if (batch) {
           let nv = 0, ni = 0, nInst = 0;
@@ -446,8 +451,11 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
         for (const o of objs) {
           o.castShadow = ombres && !k.sansOmbre && !k.cut && !k.fen && !k.neon && !k.trans && niv === 'proche'; o.receiveShadow = ombres;
           o.visible = niv === 'proche' || !proche;   // proche: false → la version lointaine est visible d'emblée
-          t[niv].push(o); groupe.add(o);
         }
+        return objs; };
+        const tard = differe && niv === 'proche', objs = tard ? { length: batch ? 1 : liste.length } : fabriquer();
+        if (tard) t.taches.push({ materiau: mat, liste, fabriquer });
+        else for (const o of objs) { t[niv].push(o); groupe.add(o); }
         const tri = liste.reduce((a, { part, L }) => a + part.tris * L.length, 0), n = liste.reduce((a, { L }) => a + L.length, 0);
         if (niv === 'proche') { appelsP += objs.length; triP += tri; inst += n; } else { appelsL += objs.length; triL += tri; }
       }

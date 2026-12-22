@@ -35,7 +35,12 @@ des murs qui ne vont pas avec la ville.
 - **Lumière et environnement** (`index.html`, pilotage) :
   - l'environnement de l'anneau est capturé dans la ville une fois le kit assemblé (`capturerEnvVille`) ;
   - la brume de la ville est allégée ;
-  - la lumière du jour est réglée par `AMB` : soleil 3,0, ciel 1,1, environnement 1,0, exposition 0,9.
+  - la lumière est réglée par `AMB` (soleil, hémisphère, reflets de la ville et de la nature, exposition) ;
+  - le jour, une nappe de ciel (`ciel`) derrière la verrière cache l'espace noir et remplit les reflets ; elle s'efface
+    la nuit ;
+  - l'environnement a deux prises : une de jour à 140 m (deux rebonds), une de nuit dans la rue, faite à la première nuit ;
+  - la nuit, `lueur.js` dépose la couleur de chaque enseigne et vitrine dans une carte vue de dessus, que relisent
+    le sol, la végétation, le mobilier et le kit (sauf ses fenêtres et ses néons) (WebGPU seulement ; ni ombre ni direction ; rien sur les murs en terrasses).
 - **Matériaux** (`blender/ville_materiaux.py`, job `verre`) :
   - `ville_alu` et `ville_alu_sombre` (aluminium brossé teintable) ;
   - `ville_allege` (verre émaillé), `ville_granit` ;
@@ -50,6 +55,14 @@ des murs qui ne vont pas avec la ville.
   - `NOUVEAUX` les tient hors des Bas-Quartiers ;
   - les tours repères de la Ville sont des tours de verre.
 - **Murs** (`interior.js`) : habillage de panneaux métalliques sous la coque à la place du gazon.
+- **Végétation** (`feuillage.js`, `flora.js`, `terrain.js`, `anneau-tsl.js`) :
+  - les feuillages sont des planches dessinées par `blender/feuillages.py` (Python seul, sans Blender) dans `tex/v/` :
+    couleur en haut, découpe en bas ; `feuillage.js` calcule les réductions pour que les arbres ne se dégarnissent
+    pas au loin. Tout feuillage nouveau passe par `textureFeuillage` et `SEUIL` ;
+  - l'herbe pousse en touffes de 6 brins, en deux nappes (26 m dense, 100 m plus large) autour du visiteur. Les formules
+    existent en double : `terrain.js` (GLSL) et `herbeNoeuds` (TSL) ;
+  - le lierre (`ruban`, `voile` dans `interior.js`) couvre les bouts des murs en terrasses, les crêtes cultivées et le
+    joint entre la roche et l'habillage de métal ; des arbres cachent le pied des bouts (`boutsPlantes`).
 - **Lisière** (`zones.js` `cityPark`, `city.js`) : les parcs gagnent sur les 420 derniers mètres de la ville, et
   les hauteurs baissent sur 600 m.
 
@@ -90,7 +103,24 @@ des murs qui ne vont pas avec la ville.
   - Itérer en basse qualité.
   - Le panneau du navigateur caché ralentit la page : un temps d'image ne vaut que mesuré panneau visible, à
     1280 × 760, et comparé à une référence prise dans les mêmes conditions.
-- **WebGPU (three r187)** : une `BatchedMesh` coûte un appel de dessin par instance ; des `InstancedMesh` qui
+- **WebGPU (three r187), ce qui coûte au processeur** : le nombre d'objets dessinés, à chaque passe (≈ 13 µs l'un),
+  presque pas le nombre d'appels : 11 000 appels de moins sur 12 700 (render bundles) n'ont rien fait gagner. Une
+  `BatchedMesh` regroupe ses instances consécutives de même géométrie. Pièces fixes : `fusionner()` de `fusion.js`.
+- **WebGPU, textures** : une texture déjà envoyée à la carte graphique n'est jamais redimensionnée. Une texture d'attente
+  se crée à la taille et aux réglages définitifs (`tableauVide`), sinon le sol reste blanc un chargement sur plusieurs.
+- **WebGPU, mémoire des textures** (`textures-gpu.js`, `bc7.js`) : Three.js envoie une copie de l'image par objet
+  `Texture`, `clone()` compris. Les textures de même image et de même format partagent donc une seule texture sur la
+  carte, et les couleurs (sRVB) y sont compressées en BC7 à l'envoi. Les cartes de relief et de rugosité ne le sont
+  pas : la perte s'y voit. `?bc7=0` coupe la compression, pour comparer. Mesuré en rue : 2 519 → 1 236 Mo.
+- **WebGPU, environnement** : ne pas écrire `scene.environment` seul dans `index.html`, passer par `poserEnv()`. Une
+  nouvelle texture d'environnement faisait reconstruire tous les matériaux (2,5 s d'image figée à chaque capture).
+  L'environnement choisi est copié dans une texture fixe ; tous doivent sortir d'un cube de 256 px (même taille). Les voies WebGL gardent
+  l'échange simple.
+- **Tronçons proches à la demande** (`city.js`, option `differe` du kit) : le plan de toute la ville est posé à
+  l'entrée, mais les bâtiments détaillés d'un tronçon ne sont bâtis qu'à moins de 520 m du marcheur, quelques
+  millisecondes par image, puis gardés (les libérer figeait l'image 0,5 à 0,8 s au retour). La version lointaine reste affichée en attendant. Qui a besoin
+  de tout le détail (capture de lumière) attend `interior.prochesPrets(s)`.
+- **WebGPU, instances** : des `InstancedMesh` qui
   partagent un matériau partagent aussi son tampon d'instances. Une `InstancedMesh` par pièce, et en WebGPU un
   clone de matériau par maillage (voir `terrasses.js`).
 - Serveur : `python -m http.server <port>` à la racine du worktree. Prendre un port libre (8740 et plus), ne pas

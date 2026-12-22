@@ -3,6 +3,7 @@
 // niveau de détail lointain) et les modèles Blender de blender/monorail.py (modeles/ville/monorail/*.glb),
 // chargés à la demande quand la caméra entre dans l'anneau, et substitués de près.
 import * as THREE from 'three';
+import { fusionner } from './fusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
@@ -91,7 +92,7 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
      add(box,strip,0,top+4.75,0,62,0.04,0.3,false);
      // access tower with glass lift down to the ground
      const gx=34,gh=heightAt(s0+gx,yM-6.5);add(box,steel,gx,gh,-6.5,3.2,top-gh+5,3.2);add(box,glass,gx,gh,-6.5,3.5,top-gh+5.2,3.5,false);
-     add(box,floorM,gx-1.5,top-0.1,-5,3,0.35,4);addCirc(s0+gx,yM-6.5,2.2,top+6);}}
+     add(box,floorM,gx-1.5,top-0.1,-5,3,0.35,4);addCirc(s0+gx,yM-6.5,2.2,top+6);fusionner(g);}}
 
   // ---------- trains ----------
   const prof=carProfile();const LC=13.2,NOSE=3.4;

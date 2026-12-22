@@ -52,7 +52,7 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
   // matériaux de la page : feuillage des jardins suspendus, pierre sèche des lisières (comme les terrasses agricoles)
   const feuille=addFill(new THREE.MeshStandardMaterial({map:T('tex/leaf_broad.png',true),alphaTest:0.45,side:THREE.DoubleSide,roughness:0.85,color:0xc8d8b8}));
   feuille.name='terrasse_feuillage';
-  const pierre=addFill(new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,1/2.6,1/1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,1/2.6,1/1.4),color:0xe6ddd0,roughness:0.95}));
+  const pierre=addFill(new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,1/2.6,1/1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,1/2.6,1/1.4),color:new THREE.Color(1.35,1.75,2.2),roughness:0.95}));
   pierre.name='terrasse_pierre';
   const geos=await charger(new URL('terrasses.glb',BASE).href,kit,{terrasse_feuillage:feuille,terrasse_pierre:pierre});
   const has=n=>geos.has(n);

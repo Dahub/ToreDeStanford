@@ -1,6 +1,6 @@
 // Terrain de l'anneau : maillage en relief texturé (8 matériaux PBR mélangés), eau, herbe et cultures en 3D.
 import * as THREE from 'three';
-import {FLOOR,FLOOR_W,C,WATER,sample,NS,NY,HALF} from './zones.js';
+import {FLOOR,FLOOR_W,C,WATER,sample,NS,NY,HALF,wallH} from './zones.js';
 import {register as lodRegister} from './lod.js';
 import {NOEUDS} from './rendu.js';
 const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: terrain, water and grass shaders in TSL
@@ -14,11 +14,15 @@ export async function loadLayerArray(suffix,srgb,ANISO,onStep){
   const S=1024,n=LAYERS.length,data=new Uint8Array(S*S*4*n);
   const cv=document.createElement('canvas');cv.width=cv.height=S;const cx=cv.getContext('2d',{willReadFrequently:true});
   for(let i=0;i<n;i++){const img=await loadImg(`tex/g/${LAYERS[i]}_${suffix}.jpg`);cx.setTransform(1,0,0,-1,0,S);cx.drawImage(img,0,0,S,S);data.set(cx.getImageData(0,0,S,S).data,i*S*S*4);onStep&&onStep();}
-  const t=new THREE.DataArrayTexture(data,S,S,n);
-  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=ANISO;
-  if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;
+  return tableau(data,S,n,srgb,ANISO);
 }
-function placeholder(rgba){const n=LAYERS.length,d=new Uint8Array(4*n);for(let i=0;i<n;i++)d.set(rgba,i*4);const t=new THREE.DataArrayTexture(d,1,1,n);t.needsUpdate=true;return t;}
+function tableau(data,S,n,srgb,ANISO){const t=new THREE.DataArrayTexture(data,S,S,n);
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=ANISO;
+  if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;return t;}
+// waiting colour of a texture array (n layers of S × S). WebGPU: made at its final size and settings at once, because the
+// renderer never resizes a texture it has already sent (the ground stayed white whenever the images came after the first frame)
+export function tableauVide(rgba,S,n,srgb,ANISO){if(!NOEUDS)S=1;const d=new Uint8Array(4*S*S*n);
+  new Uint32Array(d.buffer).fill((rgba[3]<<24|rgba[2]<<16|rgba[1]<<8|rgba[0])>>>0);return tableau(d,S,n,srgb,ANISO);}
 
 const SPLAT_HEAD=`
 precision highp sampler2DArray;
@@ -56,7 +60,8 @@ if(vCrop.y>0.01){
   if(ct==1)cc=vec3(0.80,0.62,0.30)*dl;
   else if(ct==2){cc=vec3(0.15,0.29,0.09)*dl;pat=smoothstep(0.12,0.3,abs(fract(vM.y/0.9)-0.5));}
   else if(ct==3)cc=vec3(0.88,0.78,0.16)*dl;
-  else if(ct==4){vec2 c=floor(vM*3.1);float f=step(0.95,th(c));cc=mix(alb,mix(vec3(0.9,0.78,0.3),vec3(0.78,0.42,0.62),th(c+3.)),f*0.45);}
+  else if(ct==4){vec2 q=vM*7.0,c=floor(q);float d4=length(fract(q)-0.5-vec2(th(c+7.)-0.5,th(c+13.)-0.5)*0.5);
+    float f=step(0.86,th(c))*(1.0-smoothstep(0.1,0.24,d4))*(1.0-smoothstep(0.02,0.09,length(gx)+length(gy)));cc=mix(alb,mix(vec3(0.75,0.63,0.22),vec3(0.62,0.33,0.5),step(0.6,th(c+3.))),f*0.8);}
   alb=mix(alb,cc,vCrop.y*pat);
 }
 diffuseColor.rgb*=alb;
@@ -76,10 +81,18 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
     H[k]=o.h;W8.set(o.w,k*NL);CR[k*3]=o.crop;CR[k*3+1]=o.cover;CR[k*3+2]=o.h;TI.set(o.tint,k*3);
     const d=(j*NS+i)*4;data[d]=o.h;data[d+1]=o.grass;data[d+2]=o.crop;data[d+3]=o.cover;
   }
+  // texture coordinate across the ring: metres on the floor, then along the slope of the wall (not stretched on the rock)
+  const ARC=new Float32Array(NY);{const m=HALF;for(let j=1;j<=m;j++){const d=Math.min(6,Math.hypot(1,wallH(j)-wallH(j-1)));ARC[m+j]=ARC[m+j-1]+d;ARC[m-j]=-ARC[m+j];}}
   const P=(i,j,out)=>{const ii=((i%NS)+NS)%NS,jj=Math.min(NY-1,Math.max(0,j)),h=H[ii*NY+jj],phi=i*ds/FLOOR,r=FLOOR-h;out[0]=Math.cos(phi)*r;out[1]=jj-HALF;out[2]=Math.sin(phi)*r;return out;};
+  // the crop type is interpolated between grid points: bare points next to a crop take its number, otherwise the types in
+  // between (rapeseed between reeds and lawn) show up as yellow dashes along every edge; their cover stays 0
+  {const T0=new Uint8Array(N);for(let k=0;k<N;k++)T0[k]=CR[k*3];
+    for(let i=0;i<NS;i++)for(let j=0;j<NY;j++){const k=i*NY+j;if(T0[k])continue;
+      let t=0;for(let di=-1;di<=1&&!t;di++)for(let dj=-1;dj<=1&&!t;dj++){const jj=j+dj;if(jj>=0&&jj<NY)t=T0[((i+di+NS)%NS)*NY+jj];}
+      if(t){CR[k*3]=t;data[(j*NS+i)*4+2]=t;}}}
   const a=[0,0,0],b=[0,0,0],c=[0,0,0],d=[0,0,0];
   // shared splat material
-  const U={tAlb:{value:placeholder([128,128,128,255])},tNor:{value:placeholder([128,128,255,255])}};
+  const U={tAlb:{value:tableauVide([128,128,128,255],1024,NL,true,ANISO)},tNor:{value:tableauVide([128,128,255,255],1024,NL,false,ANISO)}};
   const dummy=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);dummy.needsUpdate=true;
   const mat=new THREE.MeshStandardMaterial({map:dummy,normalMap:dummy,vertexColors:true,roughness:1,metalness:0});
   if(NOEUDS)AT.terrainNoeuds(mat,U,fillU,{SC:[2.6,3.2,7.0,3.4,3.0,2.6,2.4,3.4,2.4,1.8].map(fit),M1:fit(41),P1:Math.round(C/41),M2:fit(13),P2:Math.round(C/13),
@@ -105,7 +118,7 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
       let nx=ey[1]*ex[2]-ey[2]*ex[1],ny=ey[2]*ex[0]-ey[0]*ex[2],nz=ey[0]*ex[1]-ey[1]*ex[0];
       const rr=Math.hypot(a[0],a[2]);if(nx*(-a[0]/rr)+nz*(-a[2]/rr)<0){nx=-nx;ny=-ny;nz=-nz;}
       const l=Math.hypot(nx,ny,nz)||1;nor[v*3]=nx/l;nor[v*3+1]=ny/l;nor[v*3+2]=nz/l;
-      uv[v*2]=i*ds;uv[v*2+1]=j-HALF;
+      uv[v*2]=i*ds;uv[v*2+1]=ARC[j];
       for(let q=0;q<4;q++){aw[v*4+q]=W8[k*NL+q];aw2[v*4+q]=W8[k*NL+4+q];}aw3[v*2]=W8[k*NL+8];aw3[v*2+1]=W8[k*NL+9];
       acr.set(CR.subarray(k*3,k*3+3),v*3);col.set(TI.subarray(k*3,k*3+3),v*3);
     }}
@@ -165,52 +178,74 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
   water.receiveShadow=true;water.renderOrder=1;parent.add(water);
 
   // ---------- grass & crops (GPU, around the player) ----------
-  const PATCH=56,NB=230000;
-  const bl=new THREE.InstancedBufferGeometry();
-  const bp=[],bi=[];const segs=4;for(let k=0;k<=segs;k++){const t=k/segs,w=(1-t*0.92)*0.5;bp.push(-w,t,0,w,t,0);}for(let k=0;k<segs;k++){const a0=k*2;bi.push(a0,a0+1,a0+2,a0+1,a0+3,a0+2);}
-  bl.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));bl.setIndex(bi);
-  // normals are computed in the vertex shader; the attribute only keeps three r171+ from switching to flat shading (no normal attribute)
-  bl.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(bp.length),3));
-  const off=new Float32Array(NB*2),rn=new Float32Array(NB*4);
-  for(let i=0;i<NB;i++){off[i*2]=Math.random()*PATCH;off[i*2+1]=Math.random()*PATCH;rn[i*4]=Math.random();rn[i*4+1]=Math.random();rn[i*4+2]=Math.random();rn[i*4+3]=Math.random();}
-  bl.setAttribute('aOff',new THREE.InstancedBufferAttribute(off,2));bl.setAttribute('aRnd',new THREE.InstancedBufferAttribute(rn,4));bl.instanceCount=NB;
-  const GU={uData:{value:dataTex},uCenter:{value:new THREE.Vector2()},uTime:{value:0},uC:{value:C},uFloor:{value:FLOOR},uP:{value:PATCH},uNS:{value:NS}};
-  const gm=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.82,side:THREE.DoubleSide});
-  if(NOEUDS)AT.herbeNoeuds(gm,GU,{HALF,NY,eauHerbe:WATER+0.25,eauJonc:WATER-0.45});
-  else gm.onBeforeCompile=sh=>{
-    Object.assign(sh.uniforms,GU);
-    sh.vertexShader=`uniform sampler2D uData;uniform vec2 uCenter;uniform float uTime,uC,uFloor,uP,uNS;attribute vec2 aOff;attribute vec4 aRnd;varying vec3 vGCol;varying float vGt;\n`+sh.vertexShader
-      .replace('#include <beginnormal_vertex>',`
+  // tufts of six thin curved blades: a dense layer around the viewer and a sparser, wider one out to 48 m. aB (blade within its
+  // tuft): foot (x, z), direction, random number; aOff/aRnd: the tuft. Blades widen with distance, to stay above a pixel.
+  const GU0={uData:{value:dataTex},uCenter:{value:new THREE.Vector2()},uTime:{value:0},uC:{value:C},uFloor:{value:FLOOR},uNS:{value:NS}};
+  const rg=(a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;})(0x9a55);
+  function couche({P,NB,segs,ray,wd0,wdD}){
+    const bl=new THREE.InstancedBufferGeometry(),bp=[],bi=[],ab=[],NT=6;
+    for(let b=0;b<NT;b++){const a=(b+rg()*0.8)/NT*6.2832,q=Math.sqrt((b+0.5)/NT),A=[Math.cos(a)*q*ray,Math.sin(a)*q*ray,rg()*6.2832,rg()],v0=bp.length/3;
+      for(let k=0;k<=segs;k++){const t=k/segs,w=(1-0.93*Math.pow(t,1.6))*0.5;bp.push(-w,t,0,w,t,0);ab.push(...A,...A);}
+      for(let k=0;k<segs;k++){const o=v0+k*2;bi.push(o,o+1,o+2,o+1,o+3,o+2);}}
+    bl.setAttribute('position',new THREE.Float32BufferAttribute(bp,3));bl.setAttribute('aB',new THREE.Float32BufferAttribute(ab,4));bl.setIndex(bi);
+    // normals are computed in the vertex shader; the attribute only keeps three r171+ from switching to flat shading (no normal attribute)
+    bl.setAttribute('normal',new THREE.Float32BufferAttribute(new Float32Array(bp.length),3));
+    const off=new Float32Array(NB*2),rn=new Float32Array(NB*4);
+    for(let i=0;i<NB;i++){off[i*2]=rg()*P;off[i*2+1]=rg()*P;for(let k=0;k<4;k++)rn[i*4+k]=rg();}
+    bl.setAttribute('aOff',new THREE.InstancedBufferAttribute(off,2));bl.setAttribute('aRnd',new THREE.InstancedBufferAttribute(rn,4));bl.instanceCount=NB;
+    const GU={...GU0,uP:{value:P}},gm=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.92,side:THREE.DoubleSide});
+    if(NOEUDS)AT.herbeNoeuds(gm,GU,{HALF,NY,eauHerbe:WATER+0.25,eauJonc:WATER-0.45,wd0,wdD});
+    else gm.onBeforeCompile=sh=>{
+      Object.assign(sh.uniforms,GU);
+      sh.vertexShader=`uniform sampler2D uData;uniform vec2 uCenter;uniform float uTime,uC,uFloor,uP,uNS;attribute vec2 aOff;attribute vec4 aRnd;attribute vec4 aB;varying vec3 vGCol;\n`+sh.vertexShader
+        .replace('#include <beginnormal_vertex>',`
         float gS=aOff.x+uP*floor((uCenter.x-aOff.x)/uP+0.5);float gY=aOff.y+uP*floor((uCenter.y-aOff.y)/uP+0.5);
-        vec4 dat=textureLod(uData,vec2((gS/uC*uNS)/uNS+0.5/uNS,(gY+${HALF}.0+0.5)/${NY}.0),0.0);
-        float gh=dat.x,dens=dat.y,ct=dat.z,cov=dat.w;
-        float dist=length(vec2(gS,gY)-uCenter);float fade=1.0-smoothstep(uP*0.32,uP*0.5,dist);
-        float ht=0.0,wd=0.07,keep=dens;vec3 cB=vec3(0.07,0.14,0.035),cT=vec3(0.42,0.56,0.2);
-        if(ct>0.5&&ct<1.5){keep=cov;ht=0.95;wd=0.018;cB=vec3(0.36,0.30,0.12);cT=vec3(0.95,0.80,0.44);}
-        else if(ct>1.5&&ct<2.5){keep=cov*step(0.42,abs(fract(gY/0.9)-0.5)*2.0);ht=0.34;wd=0.13;cB=vec3(0.05,0.14,0.04);cT=vec3(0.22,0.42,0.14);}
-        else if(ct>2.5&&ct<3.5){keep=cov;ht=1.05;wd=0.03;cB=vec3(0.12,0.24,0.06);cT=vec3(0.98,0.85,0.12);}
-        else if(ct>4.5&&ct<5.5){keep=cov;ht=1.75;wd=0.03;cB=vec3(0.14,0.19,0.07);cT=vec3(0.56,0.53,0.32);}
-        else{ht=0.2+0.22*aRnd.y;if(ct>3.5&&aRnd.x>0.92){cT=mix(vec3(0.98,0.9,0.4),vec3(0.9,0.45,0.75),aRnd.z);ht+=0.12;}}
+        vec4 dat=textureLod(uData,vec2(gS/uC+0.5/uNS,(gY+${HALF}.0+0.5)/${NY}.0),0.0);
+        vec2 tx=vec2(uNS,${NY}.0);
+        float ct=textureLod(uData,(floor(vec2(gS/uC*uNS+0.5,gY+${HALF}.0+0.5))+0.5)/tx,0.0).z;   // the type is read at the nearest point: 5 next to 1 must not give 3
+        float gh=dat.x,dens=dat.y,cov=dat.w;
+        float dist=length(vec2(gS,gY)-uCenter);float fade=1.0-smoothstep(uP*0.3,uP*0.48,dist);
+        float large=1.0+dist*${wdD.toFixed(3)};
+        float tache=0.5+0.25*sin(gS*0.21+gY*0.13)+0.25*sin(gY*0.29-gS*0.09+1.7);
+        float ht=0.0,wd=${wd0.toFixed(4)},keep=dens,pli=0.55;vec3 cB=vec3(0.05,0.075,0.02),cT=mix(vec3(0.15,0.25,0.06),vec3(0.27,0.31,0.095),tache*0.7+aB.w*0.3);
+        if(ct>0.5&&ct<1.5){keep=cov*0.55;ht=0.95;wd*=0.75;pli=0.16;cB=vec3(0.16,0.12,0.04);cT=mix(vec3(0.42,0.32,0.13),vec3(0.62,0.48,0.22),aRnd.y);}
+        else if(ct>1.5&&ct<2.5){keep=cov*step(0.42,abs(fract(gY/0.9)-0.5)*2.0);ht=0.30;wd*=4.5;pli=0.8;cB=vec3(0.04,0.09,0.025);cT=vec3(0.17,0.30,0.09);}
+        else if(ct>2.5&&ct<3.5){keep=cov*0.7;ht=1.05;wd*=1.5;pli=0.2;cB=vec3(0.05,0.10,0.025);cT=mix(vec3(0.17,0.27,0.07),vec3(0.66,0.55,0.08),smoothstep(0.3,0.65,aB.w));}
+        else if(ct>4.5&&ct<5.5){keep=cov*0.5;ht=1.75;wd*=1.6;pli=0.25;cB=vec3(0.12,0.15,0.055);cT=vec3(0.46,0.42,0.24);}
+        else{ht=mix(0.16,0.4,aRnd.y*0.6+tache*0.4);if(ct>3.5&&aRnd.x>0.9&&aB.w>0.6){cT=mix(vec3(0.9,0.78,0.25),vec3(0.75,0.36,0.6),step(0.5,aRnd.z));ht+=0.08;wd*=1.6;}}
         float alive=step(aRnd.w,keep*fade)*step((ct>4.5&&ct<5.5)?${(WATER-0.45).toFixed(2)}:${(WATER+0.25).toFixed(2)},gh);
-        ht*=(0.72+0.56*aRnd.y)*alive;
+        ht*=(0.6+0.6*aB.w)*alive*(0.55+0.45*fade);wd*=large*alive;
         float phi=gS/uFloor;vec3 radial=vec3(cos(phi),0.,sin(phi));vec3 Uu=-radial;vec3 Tt=vec3(-sin(phi),0.,cos(phi));vec3 Aa=vec3(0.,1.,0.);
-        float ang=aRnd.x*6.2831;vec3 side=Tt*cos(ang)+Aa*sin(ang);vec3 face=normalize(cross(side,Uu));
+        float ang=aB.z+aRnd.x*6.2831;vec3 side=Tt*cos(ang)+Aa*sin(ang);vec3 face=Aa*cos(ang)-Tt*sin(ang);
         float t=position.y;
-        vec2 wind=vec2(sin(uTime*1.7+gS*0.33+gY*0.21),cos(uTime*1.3+gS*0.19-gY*0.27))*0.16+(aRnd.zw-0.5)*0.35;
-        vec3 gpos=radial*(uFloor-gh)+Aa*gY+side*position.x*wd+Uu*(t*ht)+(Tt*wind.x+Aa*wind.y)*t*t*ht;
-        vec3 objectNormal=normalize(Uu*0.92+face*0.2);
-        vGCol=mix(cB,cT,smoothstep(0.0,0.9,t))*(0.78+0.44*aRnd.z);vGt=t;`)
-      .replace('#include <begin_vertex>','vec3 transformed=gpos;');
-    sh.fragmentShader='varying vec3 vGCol;varying float vGt;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vGCol;');
-  };
-  gm.customProgramCacheKey=()=>'grass';
-  const grass=new THREE.Mesh(bl,gm);grass.userData.noAO=true;grass.frustumCulled=false;grass.receiveShadow=true;grass.visible=false;parent.add(grass);
+        vec2 wind=vec2(sin(uTime*1.7+gS*0.33+gY*0.21),cos(uTime*1.3+gS*0.19-gY*0.27))*0.13;
+        float ca=cos(aRnd.z*6.2831),sa=sin(aRnd.z*6.2831);vec2 pied=mat2(ca,sa,-sa,ca)*aB.xy;
+        vec3 gpos=radial*(uFloor-gh)+Aa*(gY+pied.y)+Tt*pied.x+side*position.x*wd+Uu*(t*ht*(1.0-0.3*pli*t))+(face*pli*(0.5+aB.w)*0.8+Tt*wind.x+Aa*wind.y)*t*t*ht;
+        vec3 objectNormal=normalize(Uu+face*0.25);
+        float loin=smoothstep(uP*0.12,uP*0.4,dist)*${P>50?'0.75':'0.0'};
+        vGCol=mix(cB,cT,smoothstep(0.0,0.85,t))*(0.75+0.5*aB.w);if(ct<0.5||(ct>3.5&&ct<4.5))vGCol=mix(vGCol,vec3(0.19,0.215,0.07),loin);`)
+        .replace('#include <begin_vertex>','vec3 transformed=gpos;');
+      sh.fragmentShader='varying vec3 vGCol;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vGCol;')
+        .replace('#include <normal_fragment_begin>','float faceDirection=1.0;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');   // both faces of a blade are lit alike
+    };
+    gm.customProgramCacheKey=()=>'grass'+P;
+    const m=new THREE.Mesh(bl,gm);m.userData.noAO=true;m.frustumCulled=false;m.receiveShadow=true;return m;
+  }
+  const grass=new THREE.Group();grass.visible=false;parent.add(grass);
+  const pres=couche({P:26,NB:46000,segs:3,ray:0.075,wd0:0.0105,wdD:0.09}),large=couche({P:100,NB:50000,segs:2,ray:0.24,wd0:0.021,wdD:0.07});
+  grass.add(pres,large);
+  // no blade is computed where nothing grows around the viewer (city streets)
+  let vuS=1e9,vuY=1e9;
+  function pousse(s,y){if(Math.abs(s-vuS)<4&&Math.abs(y-vuY)<4)return;vuS=s;vuY=y;
+    for(const [m,r] of[[pres,17],[large,52]]){let v=false;
+      for(let a=-r;a<=r&&!v;a+=ds)for(let b=-r;b<=r;b+=2){const j=Math.round(y+b+HALF);if(j<0||j>=NY)continue;const i=((Math.round((s+a)/ds)%NS)+NS)%NS,k=(j*NS+i)*4;if(data[k+1]>0.02||data[k+3]>0.02){v=true;break;}}
+      m.visible=v;}}
 
   let wt=0;
   function update(dt,t,player){
     wt+=dt;wn1.offset.set(wt*0.05,wt*0.012);wn2.offset.set(-wt*0.03,wt*0.02);wU.uWT.value=wt;
-    GU.uTime.value=t;
-    if(player){GU.uCenter.value.set(player.s,player.y);grass.visible=player.alt<26;}else grass.visible=false;
+    GU0.uTime.value=t;
+    if(player){GU0.uCenter.value.set(player.s,player.y);grass.visible=player.alt<26;if(grass.visible)pousse(player.s,player.y);}else grass.visible=false;
   }
   async function loadTextures(ANISO,onStep){
     // WebGPU: loaded into the placeholder texture itself (its texture nodes, and their .sample() clones, keep pointing at it)
@@ -218,5 +253,5 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
     put(U.tAlb,await loadLayerArray('diff',true,ANISO,onStep));
     put(U.tNor,await loadLayerArray('nor_gl',false,ANISO,onStep));
   }
-  return {meshes,water,grass,update,loadTextures,dataTex,darken,waterU:wU,waterMat};
+  return {meshes,water,WY,grass,update,loadTextures,dataTex,darken,waterU:wU,waterMat};
 }

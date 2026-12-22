@@ -2,10 +2,12 @@
 // les terrasses, les tours d'ascenseur et le monde de collisions.
 import * as THREE from 'three';
 import { update as lodUpdate, chunkify, register as lodRegister } from './lod.js';
+import { fusionner } from './fusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm} from './zones.js';
 import {buildTerrain} from './terrain.js';
 import {createFlora} from './flora.js';
+import {textureFeuillage,SEUIL} from './feuillage.js';
 import {planCity,cityGround,buildCity,cityCollide,GARES} from './city.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
@@ -110,13 +112,25 @@ export function buildInterior(ctx){
   const CT0=55,CT1=2*SEC-55;let NCT=0,NAT=0;while(hullY(6*NCT+6)-(TER_C+3*NCT+3)>=2.5)NCT++;while(hullY(3.5*NAT+3.5)-(TER_A+2.4*(NAT+1))>=-1)NAT++;
   const cityStairs=[],farmStairs=[];for(let s=CT0+170;s<CT1-170;s+=330)if(towerD(s,0)>60)cityStairs.push(s);
   const nearStair=(L,s,m)=>L.some(c=>s>c-m&&s<c+m);
-  const murCaps=[],murPierre=addFill(new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,1/2.6,1/1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,1/2.6,1/1.4),color:0xe6ddd0,roughness:0.95,side:THREE.DoubleSide})),murRails=[];
+  const murCaps=[],murPierre=addFill(new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,1/2.6,1/1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,1/2.6,1/1.4),color:new THREE.Color(1.35,1.75,2.2),roughness:0.95,side:THREE.DoubleSide})),murRails=[];
+  // ivy: hanging strips of leaves (tex/v/lierre.webp) along the crests of the dry-stone walls and over the stone ends of the
+  // terraces, all in one mesh. ruban: strip along the ring over the crest of a wall; voile: strip across the ring at s
+  const lierres=[];
+  const quads=(n,f)=>{const pos=[],uv=[],idx=[];for(let i=0;i<=n;i++){const L=f(i/n),m=L.length;L.forEach((p,j)=>{pos.push(p[0],p[1],p[2]);uv.push(p[3],p[4]);if(i<n&&j<m-1){const v=i*m+j;idx.push(v,v+m,v+1,v+1,v+m,v+m+1);}});}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();lierres.push(g);};
+  const ptR=(s,y,h,u,v)=>{const p=s/FLOOR;return [Math.cos(p)*(FLOOR-h),y,Math.sin(p)*(FLOOR-h),u,v];};
+  // crest at (|y| = yc, h), wall leaning back by pente metres per metre; H: length of the hanging leaves
+  const ruban=(a,b,side,yc,h,pente,H,ph,ep=0.12)=>quads(Math.max(1,Math.round((b-a)/10)),t=>{const s=a+(b-a)*t,u=(s-a)/(2*H)+ph,w=ep+0.07*Math.sin(s*0.7+ph*9);
+    return [ptR(s,side*(yc-pente*H*0.86-w),h-H*0.86,u,0),ptR(s,side*(yc-w),h+0.05,u,0.86),ptR(s,side*(yc+0.22),h+0.09,u,1)];});
+  const voile=(s,dir,side,y0,y1,h,H,ph)=>{if(y1-y0<0.5)return;quads(Math.max(1,Math.round((y1-y0)/4)),t=>{const y=y0+(y1-y0)*t,u=(y-y0)/(2*H)+ph;
+    return [ptR(s+dir*0.3,side*y,h-H*0.9,u,0),ptR(s+dir*0.22,side*y,h+0.06,u,0.9),ptR(s-dir*0.25,side*y,h+0.1,u,1)];});};
   const terraceHomes=[],terraceProps={wall:[],glass:[],cap:[],planter:[],parasol:[],parasolC:[],lounger:[]};
   // murs en terrasses (terrasses.js) : ?terrasses=0 garde l'état d'avant (niveaux pleine longueur, façades provisoires) ;
   // sinon les niveaux finissent en gradins aux deux bouts de la ville (TAP m de moins par niveau, le niveau du dessus
   // devient un jardin jusqu'à la coque) et les modules Blender remplacent les façades une fois le kit chargé
   const MURS=new URLSearchParams(location.search).get('terrasses')!=='0',TAP=MURS?25:0;
   const lvS=k=>CT0+TAP*k,lvE=k=>CT1-TAP*k;
+  const boutsPlantes=[];   // foot of each stone end: {s, side, y0 … y1, h}
   const murProv=new THREE.Group();murProv.name='terrasses-provisoires';root.add(murProv);   // retiré quand les modules sont posés
   const murMob={bac:[],transat:[],parasol:[]};
   {
@@ -179,6 +193,7 @@ export function buildInterior(ctx){
         for(let k=0;k<NCT;k++){const yF=TER_C+3*k,h0=6*k,pl=[[FLOOR-h0,side*yF],[FLOOR-h0-6,side*yF]];
           for(let i=0;i<=6;i++){const hh=h0+6-i;pl.push([FLOOR-hh,side*(hullY(hh)-0.3)]);}
           murCaps.push(capGeo(pl,lvS(k)),capGeo(pl,lvE(k)));
+          for(const [se,dir] of[[lvS(k),-1],[lvE(k),1]]){voile(se,dir,side,yF-0.1,hullY(h0+6)-0.6,h0+6,3.4,k*0.37+(side>0?0:0.5));boutsPlantes.push({s:se+dir*3,dir,side,y0:yF+4,y1:hullY(h0)-2,h:h0});}
           addRect(lvS(k),lvE(k),side>0?yF:-(TER_C+3*NCT+12),side>0?TER_C+3*NCT+12:-yF,h0+6);
           for(const [se,dir] of[[lvS(k),1],[lvE(k),-1]]){const y0=yF,y1=hullY(h0+6)-0.6,yc=side*(y0+y1)/2,sx=se+dir*0.06;
             addRect(sx-0.06,sx+0.06,Math.min(side*y0,side*y1),Math.max(side*y0,side*y1),h0+7.1,h0+6);murRails.push(mtx(sx,yc,h0+6,y1-y0,1.05,0.05,Math.PI/2).clone());}}}
@@ -204,9 +219,9 @@ export function buildInterior(ctx){
   // ---------- agriculture: terraced fields on the walls ----------
   const AT0=2*SEC+55,AT1=4*SEC-55;for(let s=AT0+140;s<AT1-140;s+=290)if(towerD(s,0)>60)farmStairs.push(s);
   {
-    // dry-stone retaining walls and tilled soil on the field terraces
-    const stoneM=new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,Math.round((AT1-AT0)/2.6),1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,Math.round((AT1-AT0)/2.6),1.4),color:0xe6ddd0,roughness:0.95,side:THREE.DoubleSide});addFill(stoneM);
-    const soilM=addFill(new THREE.MeshStandardMaterial({map:T('tex/g/farm_soil_diff.jpg',true,Math.round((AT1-AT0)/2.5),0.55),normalMap:T('tex/g/farm_soil_nor_gl.jpg',false,Math.round((AT1-AT0)/2.5),0.55),roughness:0.95,side:THREE.DoubleSide}));
+    // dry-stone retaining walls and grassed field terraces
+    const stoneM=new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,Math.round((AT1-AT0)/2.6),1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,Math.round((AT1-AT0)/2.6),1.4),color:new THREE.Color(1.35,1.75,2.2),roughness:0.95,side:THREE.DoubleSide});addFill(stoneM);
+    const soilM=addFill(new THREE.MeshStandardMaterial({map:T('tex/g/grass_ground_diff.jpg',true,Math.round((AT1-AT0)/2.5),0.55),normalMap:T('tex/g/grass_ground_nor_gl.jpg',false,Math.round((AT1-AT0)/2.5),0.55),color:new THREE.Color(0.8,1.05,0.6),roughness:0.95,side:THREE.DoubleSide}));
     const segs=Math.round((AT1-AT0)/8);
     for(const side of[1,-1]){
       const poly=[];
@@ -214,6 +229,8 @@ export function buildInterior(ctx){
         const yF=side*(TER_A+2.4*k),yT=side*(TER_A+2.4*k+1.1),h0=3.5*k,yD=side*Math.min(TER_A+2.4*(k+1)+(k===NAT-1?3:0),hullY(h0+3.5));
         poly.push([FLOOR-h0,yF],[FLOOR-h0-3.5,yT]);if(k===NAT-1)poly.push([FLOOR-3.5*NAT,yD]);
         const f=new THREE.Mesh(lathe([[FLOOR-h0,yF],[FLOOR-h0-3.5,yT]],segs,AT0,AT1),stoneM);f.castShadow=f.receiveShadow=true;root.add(f);
+        ruban(AT0,AT1,side,TER_A+2.4*k+1.1,h0+3.5,1.1/3.5,1.7+0.5*Math.sin(k*2.1),k*0.31+(side>0?0:0.5));
+        for(const [se,dir] of[[AT0,-1],[AT1,1]])voile(se,dir,side,TER_A+2.4*k+0.9,hullY(h0+3.5)-0.3,h0+3.5,3.4,k*0.43);
         const d=new THREE.Mesh(lathe([[FLOOR-h0-3.5,yT],[FLOOR-h0-3.5,yD]],segs,AT0,AT1),soilM);d.receiveShadow=true;root.add(d);
         // each terrace is planted in plots: vines on posts, lavender, olive trees, cypress windbreaks, vegetable rows
         const yc=side*(TER_A+2.4*k+1.75),hp=h0+3.5-0.05;let s=AT0+2;
@@ -247,12 +264,13 @@ export function buildInterior(ctx){
       for(let j=0;j<4;j++)for(let i=0;i<8;i++)if(gRnd()<0.18){x.fillStyle='rgba(255,236,200,0.85)';x.fillRect(i*pw+pw*0.4,j*ph+ph*0.42,pw*0.2,ph*0.16);}
       for(let k=0;k<200;k++){x.fillStyle=`rgba(0,0,0,${0.03+gRnd()*0.05})`;x.fillRect(gRnd()*w,gRnd()*h,1+gRnd()*30,1+gRnd()*2);}});
     for(let i=0;i<4180;i++)rnd();   // même consommation du hasard commun que l'ancienne texture de gazon : la suite ne bouge pas
-    gT.repeat.set(300,5);
-    const gm=new THREE.MeshStandardMaterial({map:gT,roughness:0.55,metalness:0.55,side:THREE.DoubleSide});addFill(gm);
+    const gm=new THREE.MeshStandardMaterial({color:new THREE.Color(1.8,1.78,1.72),map:gT,roughness:0.55,metalness:0.55,side:THREE.DoubleSide});addFill(gm);
     const glow=new THREE.MeshBasicMaterial({color:new THREE.Color(2.6,2.3,1.9)});
     // these bands lie less than a metre under the hull: seen from kilometres outside, the depth buffer can no longer
     // tell them from it and the green shows through in patches, so they are only drawn from inside the ring (hullLining)
-    const g0=Math.acos((OFF-3.5*NAT)/TUBE)*180/Math.PI-5,gr=TUBE-0.9,gl=TUBE-1.1;
+    // the lining starts below the upper edge of the terrain (|y| = HALF): no bare strip of hull between the two
+    const g0=Math.acos((OFF-28.5)/TUBE)*180/Math.PI,gH=Math.acos((OFF-3.5*NAT)/TUBE)*180/Math.PI-5,gr=TUBE-0.9,gl=TUBE-1.1;
+    gT.repeat.set(300,5*(108.5-g0)/(108.5-gH));   // same panel size
     for(const side of[1,-1]){const pts=[];for(let a=g0;a<=108.5;a+=1.5){const ar=a*Math.PI/180;pts.push([R+gr*Math.cos(ar),side*gr*Math.sin(ar)]);}
       const band=new THREE.Mesh(lathe(pts,960),gm);root.add(band);const ar=108.8*Math.PI/180;
       const strip=new THREE.Mesh(lathe([[R+gl*Math.cos(ar),side*gl*Math.sin(ar)],[R+gl*Math.cos(ar+0.006),side*gl*Math.sin(ar+0.006)]],960),glow);root.add(strip);
@@ -276,7 +294,7 @@ export function buildInterior(ctx){
   }
 
   // ---------- city ----------
-  const city=buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd});
+  const city=buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd,ANISO});
   buildCanal({root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,rnd});
   city.facadeMesh(terraceHomes,murProv);
   {const box=new THREE.BoxGeometry(1,1,1).translate(0,0.5,0),propMeshes=[];
@@ -306,12 +324,13 @@ export function buildInterior(ctx){
     for(let s=CT0+70;s<CT1-40;s+=118)list.push([s,6,stone]);
     for(const o of[0.25,0.65,1.1,1.55])list.push([2*SEC+o*SEC,3.4,wood]);
     for(const o of[0.2,1.27,1.86])list.push([4*SEC+o*SEC,2.6,wood]);
-    const box=new THREE.BoxGeometry(1,1,1);
+    const box=new THREE.BoxGeometry(1,1,1),km=new Map(),lot=s=>{const k=Math.floor(s/1000);let g=km.get(k);if(!g){km.set(k,g=new THREE.Group());root.add(g);}return g;}; // merged per km (fusion.js)
     for(const [s,w,mat] of list){const z=zoneW(s),yr=riverY(s),span=riverHalf(z,s)*2+3;if(towerD(s,yr)<30)continue;
-      const deck=new THREE.Mesh(box,mat);deck.matrixAutoUpdate=false;deck.matrix.copy(mtx(s,yr,-0.15,w,0.6,span));deck.receiveShadow=deck.castShadow=true;root.add(deck);
-      for(const e of[-1,1]){const rl=new THREE.Mesh(box,mat);rl.matrixAutoUpdate=false;rl.matrix.copy(mtx(s+e*(w/2-0.1),yr,0.6,0.12,0.9,span));rl.castShadow=true;root.add(rl);
+      const deck=new THREE.Mesh(box,mat);deck.matrixAutoUpdate=false;deck.matrix.copy(mtx(s,yr,-0.15,w,0.6,span));deck.receiveShadow=deck.castShadow=true;lot(s).add(deck);
+      for(const e of[-1,1]){const rl=new THREE.Mesh(box,mat);rl.matrixAutoUpdate=false;rl.matrix.copy(mtx(s+e*(w/2-0.1),yr,0.6,0.12,0.9,span));rl.castShadow=true;lot(s).add(rl);
         addRect(s+e*(w/2-0.1)-0.12,s+e*(w/2-0.1)+0.12,yr-span/2,yr+span/2,1.15,-0.2);}
       addRect(s-w/2,s+w/2,yr-span/2,yr+span/2,0.15,-3);}
+    for(const g of km.values())fusionner(g);
   }
 
   // ---------- agriculture: greenhouses, barns ----------
@@ -398,16 +417,18 @@ export function buildInterior(ctx){
     const DOOR_A=0.21;
     const lobbyG=mergeGeometries([new THREE.CylinderGeometry(8,8,6.4,40,1,true,DOOR_A,Math.PI-2*DOOR_A),new THREE.CylinderGeometry(8,8,6.4,40,1,true,Math.PI+DOOR_A,Math.PI-2*DOOR_A)]);
     // a sliding leaf: glass pane in a thin steel frame, or a solid brushed-steel panel
+    const R_DETAILS=700;
     function leaf(parent,w,h,glass){const g=new THREE.Group();parent.add(g);
       const p=(mat,x,y,a,b,d)=>{const m=new THREE.Mesh(box,mat);m.position.set(x,y,0);m.scale.set(a,b,d);g.add(m);};
       if(glass){p(doorGlass,0,h/2,w-0.06,h-0.06,0.02);p(steelM,0,0.03,w,0.06,0.05);p(steelM,0,h-0.03,w,0.06,0.05);p(steelM,-w/2+0.02,h/2,0.04,h,0.05);p(steelM,w/2-0.02,h/2,0.04,h,0.05);p(steelM,w/2-0.06,1.05,0.03,0.5,0.07);}
       else{p(brushM,0,h/2,w,h,0.04);p(darkM,w/2-0.01,h/2,0.02,h,0.045);}
-      return g;}
+      return fusionner(g);}
     // pair of leaves centred on (x,z) in the group, sliding along x; open(o) moves them apart
     function doorPair(parent,x,y,z,w,h,glass,travel){const L=leaf(parent,w/2,h,glass),Rl=leaf(parent,w/2,h,glass);L.position.set(x-w/4,y,z);Rl.position.set(x+w/4,y,z);
       return o=>{L.position.x=x-w/4-o*travel;Rl.position.x=x+w/4+o*travel;};}
     for(let k=0;k<6;k++){
       const s=spokeS(k),gT=new THREE.Group();gT.matrixAutoUpdate=false;gT.matrix.copy(frameAt(s,0,0));root.add(gT);
+      const det=new THREE.Group();gT.add(det);lodRegister(s,10,R_DETAILS,[det]); // sliding doors and cabins: nothing to see of them from afar
       const add=(geo,mat,x,y,z,sx=1,sy=1,sz=1,sh=true)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=sh;m.receiveShadow=true;gT.add(m);return m;};
       // lobby: glass drum with two entrances, floor, ceiling lights, canopy
       add(lobbyG,glassM,0,3.2,0,1,1,1,false);
@@ -425,7 +446,7 @@ export function buildInterior(ctx){
       const lobbyDoors=[];
       for(const zs of[1,-1]){const zz=zs*7.93;
         for(const e of[-1,1])add(box,steelM,e*1.62,3.2,zz,0.14,6.4,0.18);add(box,steelM,0,2.72,zz,3.4,0.16,0.18);add(box,clearM,0,4.6,zz,3.1,3.6,0.03,false);
-        lobbyDoors.push({set:doorPair(gT,0,0,zz,3.0,2.64,true,1.45),pos:{s,y:-zs*8}});}
+        lobbyDoors.push({set:doorPair(det,0,0,zz,3.0,2.64,true,1.45),pos:{s,y:-zs*8}});}
       // core: base inside the lobby (stairs / services) and white shaft with fins above
       add(new THREE.CylinderGeometry(3.3,3.3,7,48),coreM,0,3.5,0);
       for(const zs of[1,-1])add(box,screenM,0,1.75,zs*3.31,1.6,0.8,0.02,false);
@@ -441,12 +462,12 @@ export function buildInterior(ctx){
         for(const zs of[1,-1]){const zz=zs*1.56;
           bars.push([sx-0.72,1.25,zz,0.14,2.5,0.12],[sx+0.72,1.25,zz,0.14,2.5,0.12],[sx,2.55,zz,1.58,0.2,0.12],[sx,0.02,zz,1.6,0.04,0.3]);
           add(box,cyanL,sx+0.95,1.25,zz+zs*0.05,0.05,0.18,0.02,false);
-          sets.push(doorPair(gT,sx,0,zz+zs*0.04,1.3,2.42,false,0.62));}
+          sets.push(doorPair(det,sx,0,zz+zs*0.04,1.3,2.42,false,0.62));}
         landings.push(o=>sets.forEach(f=>f(o)));}
       const bm=new THREE.InstancedMesh(box,steelM,bars.length);bars.forEach((b,i)=>bm.setMatrixAt(i,new THREE.Matrix4().compose(new THREE.Vector3(b[0],b[1],b[2]),new THREE.Quaternion(),new THREE.Vector3(b[3],b[4],b[5]))));bm.castShadow=true;gT.add(bm);
       // cabins: floor, ceiling light, glass side walls, sliding glass doors on both faces
       const cabs=[];
-      for(const sx of[6.4,-6.4]){const c=new THREE.Group();c.position.set(sx,CAB_Y0,0);gT.add(c);
+      for(const sx of[6.4,-6.4]){const c=new THREE.Group();c.position.set(sx,CAB_Y0,0);det.add(c);
         const cp=(geo,mat,x,y,z,a,b,d,sh=true)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.scale.set(a,b,d);m.castShadow=sh;c.add(m);};
         cp(box,darkM,0,0,0,2.7,0.18,2.7);cp(box,whiteM,0,2.75,0,2.7,0.22,2.7);cp(box,warmL,0,2.62,0,1.6,0.03,1.6,false);
         for(const e of[-1,1]){cp(box,clearM,e*1.33,1.37,0,0.03,2.56,2.66,false);cp(box,steelM,e*1.3,1.0,0,0.05,0.05,2.5,false);}
@@ -454,9 +475,10 @@ export function buildInterior(ctx){
         const sets=[];
         for(const zs of[1,-1]){const zz=zs*1.3;for(const e of[-1,1])cp(box,clearM,e*1.0,1.37,zz,0.6,2.56,0.03,false);
           sets.push(doorPair(c,0,0.09,zz-zs*0.04,1.3,2.45,true,0.62));}
-        cabs.push({g:c,doors:o=>sets.forEach(f=>f(o)),sx,door:0});}
+        fusionner(c);cabs.push({g:c,doors:o=>sets.forEach(f=>f(o)),sx,door:0});}
       add(new THREE.CylinderGeometry(9,5.4,6,48),whiteM,0,shaftH-3,0);
       add(new THREE.TorusGeometry(8.9,0.12,6,96).rotateX(Math.PI/2),cyanL,0,shaftH-0.4,0,1,1,1,false);
+      fusionner(gT);
       towers.push({s,cabs,landings,lobbyDoors,k,ride:false,rideY:CAB_Y0,rideDoor:1,rideCab:0});
       // collisions: core, shafts, glass drum (left open at the two entrances)
       addCirc(s,0,3.7,999);for(const sx of[-6.4,6.4])addRect(s+sx-1.58,s+sx+1.58,-1.62,1.62,999);
@@ -468,6 +490,16 @@ export function buildInterior(ctx){
   // ---------- natural vegetation ----------
   flora.populate();
   const shores=buildShores({root,mtx,T,addFill,addCirc,addRect,addRamp,rnd,canvasTex});
+  // trees at the foot of the stone ends of the city terraces, groves on the rock walls (own random numbers, planted last)
+  {let ga=0xb0b7;const r=()=>{ga=ga+0x6D2B79F5|0;let t=Math.imul(ga^ga>>>15,1|ga);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+    for(const b of boutsPlantes)for(let y=b.y0;y<b.y1;y+=3){const q=r(),e=r(),ds=r()*5,t=0.85+r()*0.3;const s=b.s+b.dir*ds;
+      flora.add(q<0.3?'cypress':q<0.55?'conifer':q<0.75?'birch':q<0.9?'maple':'olive',s,b.side*(y+r()*1.5),0.42+e*0.22,t,undefined,Math.max(b.h-0.05,heightAt(s,b.side*y)-0.15));}}
+  flora.boiserParois();
+  // ivy over the seam between the rock and the metal lining, along the nature zone and the gaps between terraces
+  for(const side of[1,-1])for(const [a,b] of[[CT1-60,AT0+2],[AT1-2,C+CT0+60]])for(let s=a,i=0;s<b;s+=60,i++)
+    ruban(s,Math.min(b,s+60),side,Math.sqrt((TUBE-1.6)**2-(OFF-30.5)**2),30.5,0.5,4.6,0);
+  if(lierres.length){const m=addFill(new THREE.MeshStandardMaterial({map:textureFeuillage('lierre',1024,512,ANISO),alphaTest:SEUIL,side:THREE.DoubleSide,roughness:0.9}));m.name='lierre';
+    const o=new THREE.Mesh(mergeGeometries(lierres),m);o.name='lierre';o.receiveShadow=true;o.userData.noAO=true;root.add(o);}
   const stats=flora.finalize(root);
   terrain.darken([...flora.footprints(),...city.footprints(),...farmProps]);
 
@@ -480,6 +512,11 @@ export function buildInterior(ctx){
       murProv.removeFromParent();murProv.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
       catch(e){console.warn('Terrasses : modules indisponibles, façades provisoires conservées',e);murs=null;}}
     return r;}));
+  // seen from space a texel of the station's shadow map is over a metre: trees, rocks and fences cast nothing visible there
+  let sansOmbre=null;
+  function ombres(on){
+    if(on){for(const o of sansOmbre||[])o.castShadow=true;sansOmbre=null;}
+    else if(!sansOmbre){sansOmbre=[];root.traverse(o=>{if(o.isInstancedMesh&&o.castShadow){o.castShadow=false;sansOmbre.push(o);}});}}
   function update(t,dt,player,rider){
     if(player)assembler();
     terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);shores.update(t);
@@ -496,5 +533,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {root,world,update,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }

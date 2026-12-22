@@ -15,9 +15,11 @@
 //     de, vers  indices dans batiments (null pour un pied d'escalier posé au sol)
 //   axes : grands axes (rues larges) ; dist, NS, NY, ds : distance de chaque case du sol au bâti le plus proche.
 import * as THREE from 'three';
-import { chunkify } from './lod.js';
+import { chunkify, preparer } from './lod.js';
+import {semer,semerPoses,finirLueur} from './lueur.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NOEUDS } from './rendu.js';
+import {tableauVide} from './terrain.js';
 const CT=NOEUDS?await import('./city-tsl.js'):null; // WebGPU: the facade and sign shaders in TSL
 import {canalStairs,bridgeS} from './canal.js';
 import {C,FLOOR,SEC,OFF,TUBE,MONO_Y,zoneW,riverY,riverHalf,towerD,cityPark,fbm,sm,wrapS,NS,NY,HALF,TER_C,spokeS} from './zones.js';
@@ -803,9 +805,9 @@ const NEON=[0xff2a8a,0x22e0ff,0xffd23a,0x3aff7a,0x9a4dff,0xff3b2f,0xf4f4ff,0xff8
 const FABRIC=[0xc23b2e,0x2f6d8a,0xd9a43a,0x3d6e3a,0x7a3a6b,0xd8d2c4,0x1f2a33].map(c=>new THREE.Color(c));
 const TINTS={Ville:[[0.62,0.66,0.72],[0.52,0.56,0.6],[0.7,0.68,0.66],[0.46,0.52,0.6],[0.6,0.6,0.62]],
   'Bas-Quartiers':[[0.82,0.64,0.5],[0.72,0.6,0.5],[0.58,0.66,0.6],[0.8,0.52,0.42],[0.66,0.62,0.56],[0.5,0.6,0.66]]};
-export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd}){
+export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd,ANISO=8}){
   const FAC=['red_brick_03','brick_wall_001','white_stucco','painted_plaster_wall','hinoki_planks','large_sandstone_blocks','concrete_wall_008','rectangular_facade_tiles','white_sandstone_blocks_02'];
-  const ph=new THREE.DataArrayTexture(new Uint8Array(4*FAC.length).fill(170),1,1,FAC.length);ph.needsUpdate=true;
+  const ph=tableauVide([170,170,170,170],512,FAC.length,true,ANISO);
   const U={uNight:{value:0},tWall:{value:T('tex/g/grey_plaster_02_diff.jpg',true)},tFac:{value:ph}};
   async function loadTextures(ANISO,onStep){const S=512,data=new Uint8Array(S*S*4*FAC.length),cv=document.createElement('canvas');cv.width=cv.height=S;const cx=cv.getContext('2d',{willReadFrequently:true});
     for(let i=0;i<FAC.length;i++){const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('texture '+FAC[i]));im.src='tex/f/'+FAC[i]+'.jpg';});
@@ -988,7 +990,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
         if(r?.kit_)try{r.rue=await poserMobilier({root,kit:r.kit_,mtx,MOB,lampPts,cachees,register:o.register,remplaces:[pole,head]});}catch(e){sans();console.warn('Ville : mobilier urbain indisponible, lampadaires provisoires conservés',e);}
         else sans();return r;}));
     let scene=null;
-    return {facadeMesh,loadTextures,U,assembler,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);poolMat.opacity=0.4*sm(0.15,0.8,k);pool.visible=k>0.15;},
+    return {facadeMesh,loadTextures,U,assembler,prochesPrets,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);poolMat.opacity=0.4*sm(0.15,0.8,k);pool.visible=k>0.15;},
       footprints(){return lampPts.map(p=>({s:p[0],y:p[1],r:0.8,k:0.2}));}};
   }
 }
@@ -1002,11 +1004,14 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
 // use them (decks as stepped strips, railings as rows of posts).
 // near versions within R_PROCHE m of the walker (beyond, the far ones; 420 m in wave 2: each near stretch costs its
 // instances in every pass, view, shadow and mirror, measured ≈ 8 ms of main thread more at 420 than at 250)
-const PAS=250,PAS_LOIN=1000,R_PROCHE=250,R_PASS=250;
+// far versions: one BatchedMesh per material and per sector (≈ 2.5 km). What the main thread pays is the object (≈ 13 µs per
+// pass in WebGPU), hardly its number of draw calls: render bundles removed 11 000 calls out of 12 700 for no gain at all
+const PAS=250,PAS_LOIN=2600,R_PROCHE=250,R_PASS=250;
 // far BatchedMeshes and the stretch of ring each one covers [s0, s1]: drawn only by the cameras of layer 1 (not by the
 // mirror of the canal) and hidden beyond the reach of the haze (majLoin)
 const LOINS=[];
-function suiviLoin(m,s0,s1){m.layers.set(1);LOINS.push({m,s0,s1});}
+// and left out of the ambient occlusion pass (radius 1.8 m: nothing to see beyond R_PROCHE, thousands of draws to save)
+function suiviLoin(m,s0,s1){m.layers.set(1);m.userData.noAO=true;LOINS.push({m,s0,s1});}
 // near stretches (buildings and walkways): every one costs its instances in each pass that draws it, so only the
 // stretches within R_REFLET m of the walker are seen by the mirror of the canal (layer 0, the others stay on layer 1,
 // which the walking, flying and shadow cameras see as well), and only those within R_OMBRE m cast shadows. Measured in
@@ -1032,7 +1037,24 @@ function majPetits(player){
   for(const x of PETITS){if(!x.m.visible&&player)continue;
     for(let i=0;i<x.ids.length;i++){let v=1;if(player){let ds=x.s[i]-player.s;ds-=Math.round(ds/C)*C;const dy=x.y[i]-player.y;v=ds*ds+dy*dy+a2<R2?1:0;}
       if(v!==x.vu[i]){x.vu[i]=v;x.m.setVisibleAt(x.ids[i],!!v);}}}}
-function majProches(player){majPetits(player);
+// Near stretches of buildings on demand: the plan of the whole city is laid out at once (roofs, links, collisions and glow
+// need it) but the meshes of a stretch are only built when the walker comes within R_FAB m of it, a few milliseconds per
+// frame, then kept: freeing a stretch froze the page 0.5 to 0.8 s when coming back. Until it is ready its far version stays (lod.js).
+const A_FAIRE=[],R_FAB=520;let aRevoir=0;
+function suiviFabrique(t){A_FAIRE.push(Object.assign(t,{faits:[],pret:false}));}
+const dRing=(a,b)=>{const d=Math.abs(a-b)%C;return Math.min(d,C-d);};
+function fabriquer(player){if(!player)return;let but=null,bd=1e9;
+  for(const t of A_FAIRE){const d=dRing(player.s,t.s)-t.demi;
+    if(!t.pret&&d<R_FAB&&d<bd){bd=d;but=t;}}
+  if(!but)return;
+  const t0=performance.now(),budget=bd<R_PROCHE?14:4;   // a stretch that should already show gets more of the frame
+  do{for(const m of but.taches[but.faits.length].fabriquer()){m.visible=false;m.perObjectFrustumCulled=false;but.groupe.add(m);but.faits.push(m);}}
+  while(but.faits.length<but.taches.length&&performance.now()-t0<budget);
+  if(but.faits.length<but.taches.length)return;
+  but.pret=true;suiviProche(but.faits,but.s,but.demi);suiviPetits(but.faits);preparer(but.lod,but.faits);aRevoir=2;}
+// true once every stretch that should show around s is built (the light capture waits for it)
+const prochesPrets=s=>A_FAIRE.every(t=>t.pret||dRing(s,t.s)-t.demi>=R_PROCHE);
+function majProches(player){fabriquer(player);if(aRevoir){aRevoir--;detailP=null;}majPetits(player);
   for(const x of PROCHES){let d=1e9;if(player)for(const o of[0,C,-C])d=Math.min(d,Math.abs(player.s+o-x.s));const l=d<x.demi+R_REFLET?0:1;
     if(l!==x.l){x.l=l;for(const m of x.meshes)m.layers.set(l);}
     const o=d<x.demi+R_OMBRE?1:0;if(o!==x.o){x.o=o;x.meshes.forEach((m,i)=>m.castShadow=!!o&&x.cs[i]);}}}
@@ -1102,9 +1124,9 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   const base=new URL('./modeles/ville/passerelles/',import.meta.url);
   const piecesP=Promise.all([chargerPieces(kit,new URL('passerelles.glb',base).href),fetch(new URL('pieces.json',base)).then(r=>r.json())])
     .catch(e=>{console.warn('Ville : passerelles Blender indisponibles',e);return null;});
-  const tKit=performance.now();
-  // ---- buildings. Far versions: one BatchedMesh per material and per km (a stretch of PAS m shows or hides its own
-  // instances in it), so that the distant city costs few draw calls while the frustum still drops the kilometres out of
+  const tKit=performance.now();let msLueur=0;
+  // ---- buildings. Far versions: one BatchedMesh per material and per sector (a stretch of PAS m shows or hides its own
+  // instances in it), so that the distant city costs few draw calls while the frustum still drops the sectors out of
   // sight (drawing every far instance of the city each frame cost ~3 M triangles); near versions:
   // one BatchedMesh per material and stretch of PAS m, built stretch by stretch (the main thread breathes in between)
   const OB=[],gridB=hashGrid(24);for(let i=0;i<plan.nGround;i++){const b=B[i];if(!b.kit)continue;OB[i]=obb(b.s,b.y,b.rot,b.emprise[0],b.emprise[1]);const [s0,s1,y0,y1]=bbox(OB[i]);gridB.add(i,s0-3,s1+3,y0-3,y1+3);}
@@ -1122,10 +1144,10 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   st.appels.loin=loin.troncons.reduce((a,t)=>a+t.loin.length,0);st.tris.loin=loin.stats().tris.loin;await yieldUI();
   function chercheBat(s,y){let best=-1,bd=1e9;gridB.each(s-1,s+1,y-1,y+1,i=>{const o=OB[i];if(inObb(o,s,y,3)){const d=Math.hypot(s-o.s,y-o.y);if(d<bd){bd=d;best=i;}}});return best;}
   for(let k=0;k<idx.length;){const ch=chOf(idx[k]),part=[];while(k<idx.length&&chOf(idx[k])===ch)part.push(idx[k++]);
-    const v=kit.construire(elems(part),{place,troncon:PAS,ombres:true,loin:false,batch:true,budget:BUDGET,empiler:true});
+    const v=kit.construire(elems(part),{place,troncon:PAS,ombres:true,loin:false,batch:true,budget:BUDGET,empiler:true,differe:true});
     // a stack whose own s falls past the stretch's end makes the kit open a second stretch: both switch as this one
-    groupe.add(v.groupe);const proche=v.troncons.flatMap(t=>t.proche);for(const m of proche)m.perObjectFrustumCulled=false;
-    register((ch+0.5)*PAS,PAS/2,R_PROCHE,proche,proxies.has(ch)?[proxies.get(ch)]:[]);suiviProche(proche,(ch+0.5)*PAS,PAS/2);suiviPetits(proche);
+    const taches=v.troncons.flatMap(t=>t.taches);{const tl=performance.now();for(const x of taches)semerPoses(x);msLueur+=performance.now()-tl;}
+    const lod=register((ch+0.5)*PAS,PAS/2,R_PROCHE,[],proxies.has(ch)?[proxies.get(ch)]:[]);lod.attend=true;suiviFabrique({s:(ch+0.5)*PAS,demi:PAS/2,taches,groupe,lod});
     v.batiments.forEach((inf,j)=>infos[part[j]]=inf);
     const x=v.stats();st.batiments+=x.batiments;st.instances+=x.instances;st.appels.proche+=x.appels.proche;st.tris.proche+=x.tris.proche;
     onEtape&&onEtape(k,idx.length);await yieldUI();}
@@ -1178,7 +1200,8 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
       for(let k=lo;k<L.length&&L[k][0]<=s1;k++){const [ps,py,i]=L[k];if(segD(l.a.s,l.a.y,l.b.s,l.b.y,ps,py,ps,py)<l.largeur/2+0.6){lampes.cacher(i);L.splice(k--,1);lampesOtees++;}}}}
   // the provisional stand-ins of the kit buildings (and the stand-in links, if the walkways are in) go away
   attente.removeFromParent();attente.traverse(o=>{if(o.isInstancedMesh)o.dispose();});
-  const out={ms:{kit:Math.round(tKit-t0),batiments:Math.round(tBat-tKit),total:Math.round(performance.now()-t0)},kit:st,passerelles:stP,liens:liens.length,retirees,lampesOtees,kit_:kit};
+  {const tl=performance.now();root.traverse(o=>{if(o.isBatchedMesh&&o.name.includes(':passerelles:proche'))semer(o);});finirLueur();msLueur+=performance.now()-tl;}
+  const out={ms:{kit:Math.round(tKit-t0),batiments:Math.round(tBat-tKit),lueur:Math.round(msLueur),total:Math.round(performance.now()-t0)},kit:st,passerelles:stP,liens:liens.length,retirees,lampesOtees,kit_:kit};
   console.info('Ville assemblée',out);return out;}
 
 // walkway pieces along the links (pieces.json gives each piece's nominal length, width, deck thickness):

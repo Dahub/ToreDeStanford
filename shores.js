@@ -1,6 +1,7 @@
 // Rivages : enrochements le long des champs, blocs sur les berges raides, galets et bois flotté
 // sur les bancs de gravier, plage, ponton et barques au bout du lac.
 import * as THREE from 'three';
+import { fusionner } from './fusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {SEC,WATER,LAKE,zoneW,heightAt,riverY,riverHalf,bankSide,towerD,lakeE,wrapS} from './zones.js';
 
@@ -66,14 +67,14 @@ export function buildShores({root,mtx,T,addFill,addCirc,addRect,addRamp,rnd,canv
     for(const e of[-1,1]){put(postM,(s0+s1)/2,yc+e*1.17,DH+0.9,len,0.07,0.07);for(let s=s0+0.1;s<=s1;s+=2.5)put(postM,s,yc+e*1.17,DH+0.45,0.07,0.9,0.07);}
     addRect(s0,s1,yc-1.2,yc+1.2,DH,DH-0.5);addRect(s0,s0+6,yc-3,yc+3,DH,DH-0.5);
     for(const e of[-1,1])addRect(s0+6,s1,yc+e*1.2-0.05,yc+e*1.2+0.05,DH+1.0,DH);
-    const gl=heightAt(s1+4,yc);addRamp(s1-0.2,s1+4,yc-1.2,yc+1.2,DH,Math.max(gl,DH-1.2));put(deckM,s1+2,yc,(DH+gl)/2-0.05,4.4,0.14,2.4);
+    const gl=heightAt(s1+4,yc);addRamp(s1-0.2,s1+4,yc-1.2,yc+1.2,DH,Math.max(gl,DH-1.2));put(deckM,s1+2,yc,(DH+gl)/2-0.05,4.4,0.14,2.4);fusionner(g);
     // boats
     const hull=hullGeo(4.2,1.35,0.55),paints=[0xe9e6df,0x2f4a63,0xa4472f,0x3d5e3a];
     for(let i=0;i<4;i++){const b=new THREE.Group();b.matrixAutoUpdate=false;root.add(b);const col=paints[i%4];
       const hm=new THREE.Mesh(hull,addFill(new THREE.MeshStandardMaterial({color:col,roughness:0.55,side:THREE.DoubleSide})));hm.castShadow=true;b.add(hm);
       const rim=new THREE.Mesh(box,deckM);rim.scale.set(3.6,0.06,0.08);for(const e of[-1,1]){const m=rim.clone();m.position.set(-0.1,0.02,e*0.63);b.add(m);}
       for(const x of[-0.9,0.4]){const st=new THREE.Mesh(box,deckM);st.scale.set(0.3,0.05,1.2);st.position.set(x,-0.12,0);b.add(st);}
-      const oar=new THREE.Mesh(box,deckM);oar.scale.set(2.6,0.04,0.06);oar.position.set(-0.2,0.0,0.25);oar.rotation.y=0.1;b.add(oar);
+      const oar=new THREE.Mesh(box,deckM);oar.scale.set(2.6,0.04,0.06);oar.position.set(-0.2,0.0,0.25);oar.rotation.y=0.1;b.add(oar);fusionner(b);
       const beached=i===3,s=beached?s1+6:s0+3+i*4.6,y=beached?yc+5:yc+(i%2?2.4:-2.4);boats.push({b,s,y,beached,rot:beached?0.4:(r()-0.5)*0.15,ph:r()*6});}
   }
   function update(t){for(const o of boats){const h=o.beached?heightAt(o.s,o.y)+0.38:WATER+0.18+0.03*Math.sin(t*0.9+o.ph);

@@ -6,6 +6,7 @@ import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometr
 import { NOEUDS } from './rendu.js';
 const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: the foliage shader in TSL
 import { register as lodRegister, thinCards } from './lod.js';
+import { textureFeuillage, textureDessin, SEUIL } from './feuillage.js';
 import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW} from './zones.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
@@ -13,7 +14,7 @@ function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>
 
 // ---------- geometry builders ----------
 function cards(list){
-  const pos=[],nor=[],uv=[],idx=[];
+  const pos=[],nor=[],uv=[],idx=[],col=[];
   for(const c of list){
     let n,rt,u2;const up=c.up.clone().normalize();
     if(c.rt){rt=c.rt.clone().normalize();u2=up.clone().addScaledVector(rt,-up.dot(rt)).normalize();n=new THREE.Vector3().crossVectors(rt,u2);}
@@ -23,11 +24,11 @@ function cards(list){
     for(const [x,y,tu,tv] of corners){
       const p=c.c.clone().addScaledVector(rt,x*c.w).addScaledVector(u2,(y-(c.anchor??0.5))*c.h);
       pos.push(p.x,p.y,p.z);const ln=c.ln?p.clone().sub(c.ln).normalize().multiplyScalar(0.75).addScaledVector(n,0.25).normalize():n;nor.push(ln.x,ln.y,ln.z);
-      uv.push(c.full?tu:u0+tu*us,c.full?tv:v0+tv*us);
+      uv.push(c.full?tu:u0+tu*us,c.full?tv:v0+tv*us);const o=c.o??1;col.push(o,o,o);
     }
     idx.push(b,b+1,b+2,b,b+2,b+3);
   }
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);return g;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);return g;
 }
 function limb(from,dir,len,r0,r1,seg=6){
   const g=new THREE.CylinderGeometry(r1,r0,len,seg,1,true);g.translate(0,len/2,0);
@@ -41,10 +42,18 @@ function crownCards(r,n,center,rad,size,opt={}){
     const n2=d.clone().add(V(r()-0.5,r()-0.5,r()-0.5).multiplyScalar(1.4));if(n2.lengthSq()<0.01)n2.set(1,0,0);
     let up=V(r()-0.5,0.8+r()*0.6,r()-0.5);if(opt.hang)up=V(r()*0.3-0.15,-1,r()*0.3-0.15);
     if(Math.abs(up.clone().normalize().dot(n2.clone().normalize()))>0.95)up.set(1,0,0);
-    L.push({c,n:n2,up,w:size*(0.8+0.4*r()),h:size*(0.8+0.4*r()),q:Math.floor(r()*4),ln:center,full:opt.full,anchor:opt.hang?0.15:0.5});
+    const o=(0.5+0.5*sm(0.55,1.0,k))*(0.8+0.2*sm(-0.8,0.5,d.y));   // inner and lower cards are darker: the crown gets depth
+    L.push({c,o,n:n2,up,w:size*(0.8+0.4*r()),h:size*(0.8+0.4*r()),q:Math.floor(r()*4),ln:center,full:opt.full,anchor:opt.hang?0.15:0.5});
   }
   return cards(L);
 }
+// fern fronds: each card gets a middle row of vertices and its tip droops
+function arquer(g){const P=g.attributes.position,N=g.attributes.normal,U=g.attributes.uv,pos=[],nor=[],uv=[],col=[],idx=[],a=V(0,0,0),b=V(0,0,0);
+  for(let q=0;q<P.count;q+=4){const o=pos.length/3;   // corners: 0, 1 = tip side (v = 0), 2, 3 = foot (v = 1)
+    for(let k=0;k<=3;k++){const t=k/3;for(const [i,j] of[[q+3,q],[q+2,q+1]]){a.fromBufferAttribute(P,i);b.fromBufferAttribute(P,j);const p=a.clone().lerp(b,t);p.y-=0.2*t*t*t;pos.push(p.x,p.y,p.z);
+      nor.push(N.getX(i),N.getY(i),N.getZ(i));uv.push(U.getX(i),1-t);const c=0.45+0.55*Math.min(1,t*1.6);col.push(c,c,c);}}
+    for(let k=0;k<3;k++){const v=o+k*2;idx.push(v,v+1,v+3,v,v+3,v+2);}}
+  const h=new THREE.BufferGeometry();h.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));h.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));h.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));h.setAttribute('color',new THREE.Float32BufferAttribute(col,3));h.setIndex(idx);return h;}
 const TYPES={};
 function defineTypes(){
   const r=rng(42);
@@ -61,8 +70,8 @@ function defineTypes(){
    for(let k=0;k<13;k++){const t=k/12,y=2.0+t*11.4,rad=3.1*Math.pow(1-t,0.85)+0.35;const nb=7;
      for(let i=0;i<nb;i++){const a=i/nb*Math.PI*2+k*0.7+r()*0.3,dir=V(Math.cos(a),-0.28,Math.sin(a)).normalize(),tg=V(-Math.sin(a),0,Math.cos(a));
        const c=V(0,y,0).addScaledVector(dir,rad*0.55);
-       L.push({c,rt:dir,up:tg,w:rad*1.15,h:rad*0.8,q:Math.floor(r()*4),ln:V(0,y-1,0)});
-       L.push({c:c.clone().add(V(0,-0.2,0)),rt:dir,up:V(0,1,0),w:rad*1.1,h:rad*0.6,q:Math.floor(r()*4),ln:V(0,y-1,0)});}}
+       L.push({c,o:0.95,rt:dir,up:tg,w:rad*1.15,h:rad*0.95,q:Math.floor(r()*4),ln:V(0,y-1,0)});
+       L.push({c:c.clone().add(V(0,-0.2,0)),o:0.6,rt:dir,up:V(0,1,0),w:rad*1.1,h:rad*0.6,q:Math.floor(r()*4),ln:V(0,y-1,0)});}}
    TYPES.conifer={trunk:mergeGeometries(parts),crown:cards(L),leaf:'conifer',bark:'bark',h:14.5};}
   // 3 poplar
   {const parts=[limb(V(0,0,0),V(0,1,0),9,0.26,0.1,7),flare(0.26)];TYPES.poplar={trunk:mergeGeometries(parts),crown:crownCards(r,66,V(0,9.6,0),V(1.7,6.0,1.7),2.1),leaf:'broad',bark:'bark',h:16};}
@@ -91,8 +100,8 @@ function defineTypes(){
   TYPES.flowers={trunk:null,crown:crownCards(r,9,V(0,0.22,0),V(0.35,0.12,0.35),0.42,{full:true}),leaf:'flw',bark:null,h:0.45};
   // 13 fern: fronds springing from the centre
   {const L=[];for(let i=0;i<11;i++){const a=i/11*Math.PI*2+r()*0.4,out=V(Math.cos(a),0,Math.sin(a)),up=out.clone().multiplyScalar(0.75).add(V(0,0.55+r()*0.35,0)).normalize();
-     L.push({c:V(0,0.04,0),rt:V(-Math.sin(a),0,Math.cos(a)),up:up.negate(),w:0.42,h:0.95+r()*0.4,q:0,full:true,anchor:1,ln:V(0,-0.6,0)});}
-   TYPES.fern={trunk:null,crown:cards(L),leaf:'frond',bark:null,h:0.9};}
+     L.push({c:V(0,0.04,0),rt:V(-Math.sin(a),0,Math.cos(a)),up:up.negate(),w:0.36,h:1.1+r()*0.4,q:0,full:true,anchor:1,ln:V(0,-0.6,0)});}
+   TYPES.fern={trunk:null,crown:arquer(cards(L)),leaf:'fern',bark:null,h:0.9};}
   // 14 hedge: clipped, elongated
   TYPES.hedge={trunk:null,crown:crownCards(r,18,V(0,0.95,0),V(1.1,0.75,0.55),1.1),leaf:'broad',bark:null,h:1.8};
 }
@@ -103,7 +112,7 @@ export function createFlora({ANISO,addCirc}){
   const T=(url,srgb,rx=1,ry=1)=>{const t=tl.load(url);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ANISO;if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.repeat.set(rx,ry);return t;};
   const uT={value:0};
   function leafMat(url){
-    const m=new THREE.MeshStandardMaterial({map:typeof url==='string'?T(url,true):url,alphaTest:0.42,side:THREE.DoubleSide,roughness:0.78,metalness:0});
+    const m=new THREE.MeshStandardMaterial({map:url,vertexColors:true,alphaTest:SEUIL,side:THREE.DoubleSide,roughness:1,metalness:0});
     if(NOEUDS)AT.feuilleNoeuds(m,uT);
     else m.onBeforeCompile=sh=>{sh.uniforms.uT=uT;
       sh.vertexShader='uniform float uT;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
@@ -114,16 +123,17 @@ export function createFlora({ANISO,addCirc}){
         #endif
         float sway=sin(uT*1.3+ip.x*0.05+ip.z*0.07)*0.06+sin(uT*3.1+position.x*1.7+position.z*1.3)*0.035;
         transformed.xz+=vec2(sway,sway*0.7)*max(0.,transformed.y-1.0)*0.25;`);
-      sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*0.08;');};
+      sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*0.08;')
+        .replace('#include <normal_fragment_begin>','float faceDirection=1.0;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');};
     m.customProgramCacheKey=()=>'leaf';return m;
   }
-  const sprite=(draw)=>{const cv=document.createElement('canvas');cv.width=cv.height=256;const x=cv.getContext('2d');const rr=rng(91);draw(x,rr);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=ANISO;return t;};
+  const sprite=(draw)=>{const cv=document.createElement('canvas');cv.width=cv.height=256;const x=cv.getContext('2d');const rr=rng(91);draw(x,rr);return textureDessin(cv,ANISO);};
   const lavT=sprite((x,rr)=>{for(let i=0;i<70;i++){const bx=20+rr()*216,h=110+rr()*120,lean=(rr()-0.5)*40;x.strokeStyle=`rgb(${80+rr()*30|0},${105+rr()*30|0},${80+rr()*20|0})`;x.lineWidth=2;x.beginPath();x.moveTo(128+(bx-128)*0.3,256);x.lineTo(bx+lean,256-h);x.stroke();
       for(let j=0;j<9;j++){const t=1-j*0.035,px=128+(bx-128)*0.3+(bx+lean-128-(bx-128)*0.3)*t,py=256-h*t;x.fillStyle=`rgb(${110+rr()*40|0},${80+rr()*30|0},${170+rr()*50|0})`;x.beginPath();x.ellipse(px,py,3.2,4.5,0,0,6.3);x.fill();}}});
   const flwT=sprite((x,rr)=>{const pal=['#e8344a','#f5f2ea','#f6c830','#ef77b0','#7d5ad8','#f08a3a'];for(let i=0;i<90;i++){const bx=10+rr()*236,h=40+rr()*160;x.strokeStyle='rgb(70,110,50)';x.lineWidth=2.2;x.beginPath();x.moveTo(bx*0.6+51,256);x.lineTo(bx,256-h);x.stroke();
       x.fillStyle=`rgb(${60+rr()*30|0},${105+rr()*40|0},${45+rr()*20|0})`;x.beginPath();x.ellipse(bx*0.8+25,256-h*0.4,9,4,rr()*3,0,6.3);x.fill();}
     for(let i=0;i<46;i++){const bx=10+rr()*236,by=40+rr()*170,c=pal[Math.floor(rr()*pal.length)];x.fillStyle=c;for(let p=0;p<5;p++){const a=p/5*6.28;x.beginPath();x.ellipse(bx+Math.cos(a)*5,by+Math.sin(a)*5,5,3.4,a,0,6.3);x.fill();}x.fillStyle='#f3d34a';x.beginPath();x.arc(bx,by,2.6,0,6.3);x.fill();}});
-  const leafMats={broad:leafMat('tex/leaf_broad.png'),conifer:leafMat('tex/leaf_conifer.png'),frond:leafMat('tex/leaf_frond.png'),lav:leafMat(lavT),flw:leafMat(flwT)};
+  const leafMats={broad:leafMat(textureFeuillage('feuillu',2048,2048,ANISO)),conifer:leafMat(textureFeuillage('sapin',1024,1024,ANISO)),frond:leafMat(textureFeuillage('saule',1024,1024,ANISO)),fern:leafMat(textureFeuillage('fougere',512,1024,ANISO)),lav:leafMat(lavT),flw:leafMat(flwT)};
   const birchT=(()=>{const cv=document.createElement('canvas');cv.width=256;cv.height=512;const x=cv.getContext('2d');x.fillStyle='#e6e3dc';x.fillRect(0,0,256,512);
     for(let i=0;i<140;i++){x.fillStyle=`rgba(${30+Math.random()*30|0},${28+Math.random()*25|0},${26},${0.5+Math.random()*0.5})`;x.fillRect(Math.random()*256,Math.random()*512,10+Math.random()*60,2+Math.random()*5);}
     for(let i=0;i<500;i++){x.fillStyle='rgba(150,140,125,0.25)';x.fillRect(Math.random()*256,Math.random()*512,1+Math.random()*3,1);}
@@ -195,6 +205,14 @@ export function createFlora({ANISO,addCirc}){
       const hw=riverHalf(z,s),ok=(dr>hw-1&&dr<hw+4)||(e>0.85&&e<1.4)||slope>0.6||r()<0.12;if(!ok||towerD(s,y)<18)continue;
       const sc=0.5+Math.pow(r(),2)*2.6;rocks.push({s,y,h:h-0.35*sc,sc,v:Math.floor(r()*3),rot:r()*6.28});if(addCirc&&sc>0.7)addCirc(s,y,sc*0.8,h+sc*0.9);}
   }
+  // wooded walls: groves along the rock faces of the nature zone and in the gaps between two rows of terraces (own random
+  // numbers, planted after everything else: nothing already placed moves)
+  function boiserParois(){const r=rng(0xb015);
+    for(let s=0;s<C;s+=5.5){const z=zoneW(s),creux=Math.abs(s-2*SEC)<62;if(z.n<0.5&&!creux)continue;
+      for(const sg of[-1,1])for(let ay=FLOOR_W-7;ay<FLOOR_W+15;ay+=5.5){const ss=s+(r()-0.5)*4,y=sg*(ay+(r()-0.5)*4),d=0.5+0.5*fbm(ss,y*0.4+sg*90,170,40,2),q=r(),e=r(),t=r();
+        if(q>(creux?0.95:0.75*sm(0.42,0.62,d))||heightAt(ss,y)<WATER+0.5||lakeE(ss,y)<1.5||towerD(ss,y)<18)continue;
+        add(t<0.5?'conifer':t<0.68?'birch':t<0.86?'maple':'shrub',ss,y,0.55+e*0.5,0.85+r()*0.3);}}
+  }
   function finalize(parent){
     const B=new THREE.Matrix4(),M=new THREE.Matrix4(),t=V(0,0,0),u=V(0,0,0),a=V(0,-1,0),sv=V(0,0,0);
     const frame=(s,y,h,sc,rot)=>{const phi=s/FLOOR,c=Math.cos(phi),sn=Math.sin(phi);t.set(-sn,0,c);u.set(-c,0,-sn);B.makeBasis(t,u,a);B.setPosition(c*(FLOOR-h),y,sn*(FLOOR-h));M.makeRotationY(rot);M.scale(sv.set(sc,sc,sc));return M.premultiply(B);};
@@ -220,7 +238,7 @@ export function createFlora({ANISO,addCirc}){
         const crown=new THREE.InstancedMesh(def.crown,leafMats[def.leaf],g.length);crown.castShadow=!NOSHADOW.has(name);crown.receiveShadow=true;
         const trunk=def.trunk?new THREE.InstancedMesh(def.trunk,barkMats[def.bark],g.length):null;if(trunk){trunk.castShadow=trunk.receiveShadow=true;}
         g.forEach((it,i)=>{const m=frame(it.s,it.y,it.h,it.sc,it.rot);crown.setMatrixAt(i,m);if(trunk)trunk.setMatrixAt(i,m);
-          const k=it.tint;if(Array.isArray(k))col.setRGB(k[0],k[1],k[2]);else if(name==='lavender'||name==='flowers')col.setRGB(k,k,k);else if(name==='olive')col.setRGB(0.78*k,0.92*k,0.8*k);else if(name==='maple')col.setRGB(k*(0.95+Math.random()*0.2),k*(0.9+Math.random()*0.12),k*0.75);else if(name==='cypress')col.setRGB(0.7*k,0.85*k,0.75*k);else if(name==='birch')col.setRGB(1.05*k,1.08*k,0.85*k);else if(name==='conifer')col.setRGB(0.8*k,0.95*k,0.85*k);else if(name==='fruit')col.setRGB(1.0*k,1.05*k,0.9*k);else col.setRGB(k,k*(0.95+Math.random()*0.1),k*(0.85+Math.random()*0.1));
+          const k=it.tint;if(Array.isArray(k))col.setRGB(k[0],k[1],k[2]);else if(name==='lavender'||name==='flowers')col.setRGB(k,k,k);else if(name==='olive')col.setRGB(0.78*k,0.92*k,0.8*k);else if(name==='maple')col.setRGB(k*(0.95+Math.random()*0.2),k*(0.9+Math.random()*0.12),k*0.75);else if(name==='cypress')col.setRGB(0.95*k,0.95*k,0.72*k);else if(name==='birch')col.setRGB(1.05*k,1.08*k,0.85*k);else if(name==='conifer')col.setRGB((1.0+Math.random()*0.25)*k,1.05*k,0.8*k);else if(name==='fruit')col.setRGB(1.0*k,1.05*k,0.9*k);else col.setRGB(k*(1+Math.random()*0.12),k*(0.95+Math.random()*0.1),k*(0.72+Math.random()*0.1));
           crown.setColorAt(i,col);});
         crown.computeBoundingSphere();parent.add(crown);if(trunk){trunk.computeBoundingSphere();parent.add(trunk);}
         if(low){crown.layers.set(1);if(trunk)trunk.layers.set(1);}
@@ -248,5 +266,5 @@ export function createFlora({ANISO,addCirc}){
   // contact-shadow footprints for the terrain
   function footprints(){const L=[];for(const it of items){const R0=LOW.has(it.type)?1.2*it.sc:it.type==='olive'?2.2*it.sc:it.type==='cypress'?1.3*it.sc:it.type==='fruit'?2.6*it.sc:it.type==='poplar'?2.2*it.sc:4.2*it.sc;if(it.type==='fern'||it.type==='flowers'||it.type==='lavender'||it.type==='vine')continue;L.push({s:it.s,y:it.y,r:R0,k:it.type==='shrub'||it.type==='hedge'?0.35:0.5},{s:it.s,y:it.y,r:1.4*it.sc,k:0.35});}
     for(const o of rocks)L.push({s:o.s,y:o.y,r:o.sc*1.8,k:0.45});for(const o of logs)L.push({s:o.s,y:o.y,r:o.L*0.55,k:0.3});return L;}
-  return {add,populate,finalize,update,footprints,count:()=>items.length};
+  return {add,populate,boiserParois,finalize,update,footprints,count:()=>items.length};
 }

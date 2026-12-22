@@ -1,6 +1,7 @@
 // Intérieur du moyeu : atrium en apesanteur, tunnel d'amarrage, sas des six rayons.
 // Repère local de la station : axe = Y. Profil intérieur donné en (y, rayon).
 import * as THREE from 'three';
+import { fusionner } from './fusion.js';
 
 export const HUB_PROFILE=[[-137,16],[-104,16],[-86,58],[-64,81],[62,81],[81.5,87.6],[107.5,71.5],[120,40],[126,22],[129,0]];
 
@@ -46,6 +47,7 @@ export function buildHub({parent, canvasTex, rnd, ANISO}){
   const doorB=new THREE.Mesh(new THREE.CircleGeometry(16.2,48,Math.PI,Math.PI).rotateX(-Math.PI/2),doorMat);
   for(const d of[doorA,doorB]){d.position.y=-128;g.add(d);}
   const doorEdge=new THREE.Mesh(new THREE.BoxGeometry(32.4,0.3,0.3),cyan);doorEdge.position.y=-127.8;g.add(doorEdge);
+  for(const d of[doorA,doorB,doorEdge])d.userData.mobile=true;
 
   // atrium light rings, axial guide line, hub lights
   for(const y of[-48,-16,16,48]){const t=new THREE.Mesh(new THREE.TorusGeometry(80.3,0.35,6,160).rotateX(Math.PI/2),warm);t.position.y=y;g.add(t);}
@@ -65,7 +67,7 @@ export function buildHub({parent, canvasTex, rnd, ANISO}){
     const label=canvasTex(512,160,(x,w,h)=>{x.clearRect(0,0,w,h);x.fillStyle='#e8f6ff';const t='RAYON '+SECTORS[k].toUpperCase();let fs=54;x.font='600 '+fs+'px Sora, system-ui, sans-serif';while(fs>30&&x.measureText(t).width>w-24){fs-=2;x.font='600 '+fs+'px Sora, system-ui, sans-serif';}x.textAlign='center';x.fillText(t,w/2,72);
       x.font='300 34px Sora, system-ui, sans-serif';x.fillStyle='#9fdcf0';x.fillText("ascenseur vers l'anneau",w/2,128);});
     const lm=new THREE.Mesh(new THREE.PlaneGeometry(16,5),new THREE.MeshBasicMaterial({map:label,transparent:true,color:new THREE.Color(1.6,1.6,1.6),depthWrite:false}));
-    lm.position.set(0,12,0.3);pg.add(lm);
+    lm.position.set(0,12,0.3);pg.add(lm);fusionner(pg);
     portals.push({k,pos:rad.clone().multiplyScalar(76),rad});
   }
   // vertical gardens between portals (hydroponic walls with grow lights)
@@ -86,9 +88,10 @@ export function buildHub({parent, canvasTex, rnd, ANISO}){
   {const body=new THREE.MeshStandardMaterial({color:0xe8ecef,metalness:0.3,roughness:0.35});const eye=new THREE.MeshBasicMaterial({color:new THREE.Color(3,2.2,0.8)});
    for(let i=0;i<6;i++){const d=new THREE.Group();d.add(new THREE.Mesh(new THREE.BoxGeometry(1.6,0.7,1.1),body));
      for(const sx of[-1,1]){const r2=new THREE.Mesh(new THREE.TorusGeometry(0.45,0.08,6,16).rotateX(Math.PI/2),body);r2.position.set(sx*1.15,0,0);d.add(r2);}
-     const e=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,8),eye);e.position.z=0.6;d.add(e);
+     const e=new THREE.Mesh(new THREE.SphereGeometry(0.18,10,8),eye);e.position.z=0.6;d.add(e);fusionner(d);
      g.add(d);drones.push({d,r:22+rnd()*45,y:-55+rnd()*110,w:(rnd()<0.5?-1:1)*(0.03+rnd()*0.05),a:rnd()*TAU,b:rnd()*TAU});}}
 
+  fusionner(g);
   function update(t,open){
     const o=Math.min(1,Math.max(0,open))*16.5;doorA.position.z=-o;doorB.position.z=o;doorEdge.visible=o<0.5;
     for(const q of drones){const a=q.a+t*q.w;q.d.position.set(Math.cos(a)*q.r,q.y+Math.sin(t*0.2+q.b)*4,Math.sin(a)*q.r);q.d.rotation.y=-a+(q.w>0?0:Math.PI);}

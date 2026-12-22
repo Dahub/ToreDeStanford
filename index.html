@@ -185,6 +185,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RENDU, NOEUDS, TSL, appointNoeuds, masquerNonPortes, compilerPour } from './rendu.js';
+import { partagerTextures } from './textures-gpu.js';
+import { fusionner } from './fusion.js';
+import { lueur } from './lueur.js';
 import { buildInterior } from './interior.js';
 import { createWalker } from './walker.js';
 import { buildHub, HUB_PROFILE } from './hub.js';
@@ -242,6 +245,7 @@ const canvas = $('c');
 const renderer = NOEUDS ? new THREE.WebGPURenderer({canvas, antialias:false, powerPreference:'high-performance', forceWebGL:RENDU==='webgl2'})
   : new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
 if(NOEUDS) await renderer.init(); // before the sky bake, PMREM and the anisotropy
+if(NOEUDS) partagerTextures(renderer); // one GPU texture per image, before the first upload
 // shaders of this page in TSL for the WebGPU path (station-tsl.js); the GLSL below stays the WebGL path
 const ST = NOEUDS ? await import('./station-tsl.js') : null;
 const dpr = Math.min(window.devicePixelRatio||1, 1.5);
@@ -573,6 +577,9 @@ const sunLight = new THREE.DirectionalLight(sunCol, 4.6);
 sunLight.position.copy(sunDir).multiplyScalar(4000*KS);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(4096,4096);
+// one shadow map per frame, whatever the number of renders (mirror, view, ambient occlusion): the first render of the frame
+// draws it (needsUpdate, set in frame()), the others reuse it. renderer.shadowMap.autoUpdate does nothing in WebGPURenderer.
+sunLight.shadow.autoUpdate=false;
 Object.assign(sunLight.shadow.camera,{left:-(ZR+ZTUBE+60),right:ZR+ZTUBE+60,top:ZR+ZTUBE+60,bottom:-(ZR+ZTUBE+60),near:1500*KS,far:6500*KS});
 sunLight.shadow.bias=-0.0003; sunLight.shadow.normalBias=0.8;
 scene.add(sunLight, sunLight.target);
@@ -660,6 +667,15 @@ const shadowed=m=>{m.castShadow=true;m.receiveShadow=true;return m};
 station.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(arc(-110,110,110),960), hullMaterial(147,6,{side:THREE.DoubleSide}))));
 const glassMat=new THREE.MeshStandardMaterial({color:0x7d93a3,metalness:1,roughness:0.04,transparent:true,opacity:0.34,envMapIntensity:2.2,side:THREE.DoubleSide,depthWrite:false});
 const glass=new THREE.Mesh(new THREE.LatheGeometry(arc(110,250,64),960),glassMat); glass.renderOrder=2; station.add(glass);
+// ciel de jour de l'anneau : les vitres diffusent la lumière des miroirs. Nappe lumineuse derrière la verrière et ses montants
+// (rayon r+3), dessinée de l'intérieur seulement ; elle s'efface la nuit et rend l'espace et ses étoiles (voir la boucle).
+const ciel=(()=>{
+  const n=48,pts=[];for(let i=0;i<=n;i++){const a=deg(110+140*i/n);pts.push(new THREE.Vector2(R+(r+3)*Math.cos(a),(r+3)*Math.sin(a)));}
+  const g=new THREE.LatheGeometry(pts,480),N=g.attributes.position.count,c=new Float32Array(N*3),Z=[0.3,0.52,0.92],B=[0.74,0.86,0.98];   // zénith, bords
+  for(let j=0;j<N;j++){const u=Math.abs((j%(n+1))/n*2-1),w=u*u;for(let q=0;q<3;q++)c[j*3+q]=Z[q]*(1-w)+B[q]*w;}
+  g.setAttribute('color',new THREE.BufferAttribute(c,3));
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,depthWrite:false,fog:false}));
+  m.renderOrder=1;m.visible=false;station.add(m);return m;})();
 // cross-section ribs
 {
   const n=128, ribs=new THREE.InstancedMesh(new THREE.TorusGeometry(r+1,1.1,6,160), new THREE.MeshStandardMaterial({color:0x9aa3ab,metalness:0.6,roughness:0.35}), n);
@@ -712,11 +728,14 @@ const elevators=[];
   outer.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(P([[18.5,-136],[22,-130],[32,-128],[38,-120],[72,-108],[88,-82],[93,-40],[93,40],[88,82]]),128),hullMaterial(10,3))));
   const hubGlass=new THREE.MeshStandardMaterial({color:0x7d93a3,metalness:1,roughness:0.05,transparent:true,opacity:0.3,envMapIntensity:2,side:THREE.DoubleSide,depthWrite:false});
   const band=new THREE.Mesh(new THREE.LatheGeometry(P([[88,82],[72,108]]),128),hubGlass);band.renderOrder=2;outer.add(band);
-  for(let k=0;k<24;k++){const a=k/24*Math.PI*2;const mu=new THREE.Mesh(new THREE.BoxGeometry(0.6,30.5,0.6),new THREE.MeshStandardMaterial({color:0x8d969e,metalness:0.6,roughness:0.35}));
-    mu.position.set(Math.cos(a)*80,95,Math.sin(a)*80);mu.lookAt(0,95,0);mu.rotateX(Math.atan2(16,26));outer.add(mu);}
+  const fixes=new THREE.Group();outer.add(fixes); // mullions and blocks merged (fusion.js)
+  const muM=new THREE.MeshStandardMaterial({color:0x8d969e,metalness:0.6,roughness:0.35}),blM=new THREE.MeshStandardMaterial({color:0x2b3238,metalness:0.5,roughness:0.5});
+  for(let k=0;k<24;k++){const a=k/24*Math.PI*2;const mu=new THREE.Mesh(new THREE.BoxGeometry(0.6,30.5,0.6),muM);
+    mu.position.set(Math.cos(a)*80,95,Math.sin(a)*80);mu.lookAt(0,95,0);mu.rotateX(Math.atan2(16,26));fixes.add(mu);}
   outer.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(P([[72,108],[40,124],[22,130],[0,133]]),128),hullMaterial(10,1))));
-  for(let i=0;i<8;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(8,4,10),new THREE.MeshStandardMaterial({color:0x2b3238,metalness:0.5,roughness:0.5}));
-    const t=i/8*Math.PI*2;b.position.set(93*Math.cos(t),0,93*Math.sin(t));b.rotation.y=-t;outer.add(b);}
+  for(let i=0;i<8;i++){const b=new THREE.Mesh(new THREE.BoxGeometry(8,4,10),blM);
+    const t=i/8*Math.PI*2;b.position.set(93*Math.cos(t),0,93*Math.sin(t));b.rotation.y=-t;fixes.add(b);}
+  fusionner(fixes);
   const hubBand=new THREE.Mesh(new THREE.TorusGeometry(93.6,0.6,6,128),cyan);hubBand.rotation.x=Math.PI/2;hubBand.position.y=46;outer.add(hubBand);
   const hubBand2=hubBand.clone();hubBand2.position.y=-46;outer.add(hubBand2);
   // conical collar reflector
@@ -849,6 +868,18 @@ const collarGlow=new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(95.8,
 collarGlow.visible=false;outer.add(collarGlow);
 for(const grp of [outer,despun,...ships.map(s=>s.g),...approach])grp.traverse(o=>{if(o.material)o.material.fog=false;});
 const envOut=scene.environment;
+// WebGPU: the scene keeps one environment texture, and the chosen environment is copied into it (setEnv, captures, dusk).
+// A new scene.environment changes the key of every material: they were all rebuilt, 2.5 s of frozen page at each capture.
+// Swapping the texture of a single node is not enough either: three may keep the former one bound (two render targets have
+// the same generation). All of them are PMREMs of 256 px cubes (6 faces, same levels). scene.environment tells which one is in.
+// On WebGL (both paths) scene.environment is simply replaced.
+const envPose=renderer.backend?.isWebGPUBackend?new THREE.PMREMGenerator(renderer).fromScene(new THREE.Scene()).texture:null;let envCopie=null;
+if(envPose)scene.environmentNode=TSL.texture(envPose);
+function poserEnv(t){scene.environment=t;if(!envPose||t===envCopie)return;envCopie=t;
+  const B=renderer.backend,a=B.get(t).texture,b=B.get(envPose).texture,e=B.device.createCommandEncoder({label:'environnement'});
+  for(let n=0;n<b.mipLevelCount;n++){const c=Math.max(1,b.width>>n);e.copyTextureToTexture({texture:a,mipLevel:n},{texture:b,mipLevel:n},[c,c,6]);}
+  B.device.queue.submit([e.finish()]);}
+poserEnv(envOut);
 const envIn=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envAnneau())):(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
   vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
   fragmentShader:`varying vec3 d;void main(){vec3 n=normalize(d);float u=n.y;
@@ -863,7 +894,10 @@ const envIn=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envAnne
     gl_FragColor=vec4(c*0.9,1.0);}`})));
   return new THREE.PMREMGenerator(renderer).fromScene(s,0,0.1,1000).texture;})();
 // lumière du jour dans l'anneau : soleil (renvoyé par les miroirs), ciel (hémisphère), environnement, exposition
-const AMB={sun:3.0,hemi:1.1,env:1.0,exp:0.9};
+// env : dans la ville (métal et verre, qui ne vivent que de leurs reflets) ; envNat : champs, forêt, lac ; envNuit : reflets
+// des néons ; lueur : éclairage des enseignes sur la rue (lueur.js) ; ciel : lumière du ciel dans les reflets, avec le halo chaud des miroirs (à l'écran il reste à 1, la courbe de
+// tonalité le délaverait)
+const AMB={sun:5.5,hemi:0.25,env:1.7,envNat:1.1,envNuit:1.0,lueur:2.6,exp:0.8,ciel:[2.6,2.15,1.75]};
 const hemi=new THREE.HemisphereLight(new THREE.Color(0.6,0.7,0.88),new THREE.Color(0.3,0.34,0.24),0.45);hemi.visible=false;scene.add(hemi);
 const fog=new THREE.FogExp2(new THREE.Color(0.66,0.74,0.83),0.0004);
 // far plane: far enough for the war fleet (~11 km out, ±4 km)
@@ -1059,29 +1093,48 @@ addEventListener('keydown',e=>{if(intro&&(e.key==='Escape'||e.key===' '||e.key==
 
 const Yax=V3(0,1,0);
 // ---------- environments & modes ----------
-let envKind='space';
+let envKind='space';interior.ombres(false);
 // environnement de l'anneau pris dans la ville même (reflets des murs-rideaux, lumière du ciel) : une caméra cubique, fille
-// de la station, à 140 m au-dessus de la place du rayon de la Ville, une fois le kit assemblé ; ses directions sont celles
-// de la station, d'où environmentRotation = rotation de la station (voir la boucle ; vérifié avec une sphère-miroir : les
-// reflets restent fixes pendant que la station tourne). Sans elle : envIn.
-let envVille=null,envVilleEtat=0;
-async function capturerEnvVille(){if(envVilleEtat)return;envVilleEtat=1;
+// de la station, près de la place du rayon de la Ville, une fois le kit assemblé ; ses directions sont celles de la station,
+// d'où environmentRotation = rotation de la station (voir la boucle ; vérifié avec une sphère-miroir : les reflets restent
+// fixes pendant que la station tourne). Sans elle : envIn. Une prise de jour, à 140 m de haut, en deux rebonds (la ville
+// éclairée par elle-même) ; une de nuit, dans la rue, au milieu des enseignes, prise la première fois qu'on y est la nuit.
+let envVille=null,envNuit=null,envNuitK=0,envOccupe=false;const envFait={jour:false,nuit:false};
+const envAnneau=()=>(nightK>0.6&&envNuit)||envVille||envIn;
+async function capturerEnvVille(nuit=false){const cle=nuit?'nuit':'jour';let rt=null;if(envOccupe||envFait[cle])return;envOccupe=true;
+  const bonneHeure=()=>envKind==='ring'&&(nuit?nightK>0.95:nightK<0.15);
   try{await interior.assembler();
-    const rt=new (NOEUDS?THREE.CubeRenderTarget:THREE.WebGLCubeRenderTarget)(256,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
+    if(!bonneHeure()||!interior.prochesPrets(walker.st.s))return;   // redemandée par la boucle
+    rt=new (NOEUDS?THREE.CubeRenderTarget:THREE.WebGLCubeRenderTarget)(256,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
     const cc=new THREE.CubeCamera(1,9000,rt);cc.children.forEach(c=>c.layers.enableAll());
-    while(nightK>0.15)await new Promise(r=>setTimeout(r,2000));   // une prise de jour (la nuit, l'environnement s'efface presque)
-    const s0=spokeS(0),f=s0/FLOOR;cc.position.set(Math.cos(f)*(FLOOR-140),30,Math.sin(f)*(FLOOR-140));station.add(cc);station.updateMatrixWorld();   // à 30 m de l'axe du rayon
-    // WebGPU ne dessine un objet qu'une fois son programme prêt : compilé pour les six faces, et pris deux fois
-    if(NOEUDS)for(const c of cc.children)await compilerPour(renderer,rt,scene,c);
-    cc.update(renderer,scene);await new Promise(r=>setTimeout(r,500));cc.update(renderer,scene);station.remove(cc);
-    envVille=new THREE.PMREMGenerator(renderer).fromCubemap(rt.texture).texture;envVilleEtat=2;
-    if(envKind==='ring')scene.environment=envVille;
-  }catch(e){console.warn('environnement de la ville',e);envVilleEtat=3;}}
+    const f=spokeS(0)/FLOOR,alt=nuit?22:140;cc.position.set(Math.cos(f)*(FLOOR-alt),30,Math.sin(f)*(FLOOR-alt));
+    // WebGPU ne dessine un objet qu'une fois son programme prêt : compilé pour les six faces, et pris deux fois.
+    // Hors de frame() : l'ombre est à redemander ; le ciel est poussé le temps de la prise
+    // Tout se passe d'un trait (synchrone) : soleil, hémisphère, brume et reflets sont ceux de la place, où que soit le
+    // promeneur (la boucle les règle autour de lui), puis remis
+    const prise=()=>{station.add(cc);station.updateMatrixWorld();const c0=ciel.material.color.clone(),v0=ciel.visible,p0=sunLight.position.clone(),t0=sunLight.target.position.clone(),
+        h0=hemi.position.clone(),f0=fog.color.clone(),d0=fog.density,i0=scene.environmentIntensity,r0=scene.environmentRotation.clone();
+      const P=cc.getWorldPosition(V3()),U=V3(-P.x,0,-P.z).normalize();
+      sunLight.target.position.copy(P);sunLight.position.copy(P).addScaledVector(U,700*Math.cos(0.36)).addScaledVector(Yax,700*Math.sin(0.36));sunLight.target.updateMatrixWorld();hemi.position.copy(U);
+      const q=scene.environment===envIn?new THREE.Quaternion().setFromUnitVectors(Yax,U):station.quaternion,e=new THREE.Euler().setFromQuaternion(q,'XYZ');scene.environmentRotation.set(e.x,e.y,e.z,'ZYX');
+      if(!nuit){fog.color.setRGB(0.612,0.628,0.63);fog.density=0.00028;scene.environmentIntensity=AMB.env;}
+      ciel.visible=!nuit;ciel.material.opacity=0.94;ciel.material.color.setRGB(...AMB.ciel);sunLight.shadow.needsUpdate=true;
+      cc.update(renderer,scene);
+      ciel.material.color.copy(c0);ciel.visible=v0;sunLight.position.copy(p0);sunLight.target.position.copy(t0);sunLight.target.updateMatrixWorld();hemi.position.copy(h0);
+      fog.color.copy(f0);fog.density=d0;scene.environmentIntensity=i0;scene.environmentRotation.copy(r0);sunLight.shadow.needsUpdate=true;station.remove(cc);};
+    station.add(cc);station.updateMatrixWorld();if(NOEUDS)for(const c of cc.children)await compilerPour(renderer,rt,scene,c);
+    prise();const pmrem=new THREE.PMREMGenerator(renderer);let avant=null;
+    for(let i=0;i<(nuit?1:2);i++){
+      await new Promise(r=>setTimeout(r,500));if(!bonneHeure())return;
+      prise();const p=pmrem.fromCubemap(rt.texture);if(nuit)envNuit=p.texture;else envVille=p.texture;
+      poserEnv(envAnneau());if(avant)avant.dispose();avant=p;}
+    envFait[cle]=true;
+  }catch(e){console.warn('environnement de la ville',e);envFait[cle]=true;}finally{if(rt)rt.dispose();envOccupe=false;}}
 function setEnv(kind){
   envKind=kind;const ring=kind==='ring',hb=kind==='hub';
   scene.fog=ring?fog:null;
-  scene.environment=ring?(envVille||envIn):hb?envHub:envOut;if(ring)capturerEnvVille();
-  hemi.visible=ring;collarGlow.visible=ring;interior.hullLining.forEach(m=>m.visible=ring); // just under the hull: from outside it would show through it
+  poserEnv(ring?envAnneau():hb?envHub:envOut);ciel.visible=ring;if(!ring)lueur.force.value=0;
+  hemi.visible=ring;collarGlow.visible=ring;interior.hullLining.forEach(m=>m.visible=ring);interior.ombres(ring); // just under the hull: from outside it would show through it
   // the ships stay visible from inside too (through the windows of the ring and the hub)
   glassMat.opacity=ring?0.16:0.34;
   fillU.value=ring?0.015:0.4;
@@ -1110,11 +1163,34 @@ if(NOEUDS)reflRT.setSize(Math.round(innerWidth*dpr*0.5),Math.round(innerHeight*d
 const mirrorCam=new THREE.PerspectiveCamera();
 const _rn=V3(),_rp=V3(),_cp=V3(),_vw=V3(),_tg=V3(),_la=V3(),_rot=new THREE.Matrix4(),_pl=new THREE.Plane(),_cl=new THREE.Vector4(),_qv=new THREE.Vector4();
 let reflOn=0;
+// Is any water near the walker on screen? The mirror redraws the scene: no use when the banks or the buildings hide the canal.
+// WebGPU: an invisible sheet at water level (±200 m around the walker) with an occlusion query in the near pass, answer read
+// a few frames later; hidden for half a second before the mirror stops, so that a passing pole does not make it blink.
+// WebGL (no query there): the river's points inside the frustum.
+const EAU_L=200;let eauCachee=0,eauTest=null;
+if(NOEUDS){
+  const a=EAU_L/FLOOR,y1=interior.terrain.WY;
+  eauTest=new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(FLOOR-WATER,y1),new THREE.Vector2(FLOOR-WATER,-y1)],100,Math.PI/2-a,2*a),
+    new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,transparent:true,side:THREE.DoubleSide,fog:false}));
+  eauTest.name='eau-test';eauTest.occlusionTest=true;eauTest.layers.set(1);eauTest.visible=false;eauTest.vue=true;
+  eauTest.onBeforeRender=()=>{eauTest.vue=!renderer.isOccluded(eauTest);};interior.root.add(eauTest);
+}
+function eauVisible(st,dt){
+  let vue=false;
+  if(eauTest){eauTest.rotation.y=-st.s/FLOOR;vue=eauTest.vue;}
+  else if(lakeE(st.s,st.y)<7)vue=true;
+  else for(let ds=-EAU_L;ds<=EAU_L&&!vue;ds+=8){const s=st.s+ds,f=s/FLOOR;
+    for(const e of[-10,0,10]){station.localToWorld(_la.set(Math.cos(f)*(FLOOR-WATER),riverY(s)+e,Math.sin(f)*(FLOOR-WATER))).project(walkCam);
+      if(Math.abs(_la.x)<1.1&&Math.abs(_la.y)<1.1&&_la.z>-1&&_la.z<1){vue=true;break;}}}
+  eauCachee=vue?0:eauCachee+dt;return eauCachee<0.5;
+}
 function renderReflection(dt){
   const st=walker.st,wu=interior.terrain.waterU;
-  const near=mode==='ring'&&(Math.abs(st.y-riverY(st.s))<85||lakeE(st.s,st.y)<7)&&st.alt-interior.heightAt(st.s,st.y)<45;
+  const pres=mode==='ring'&&(Math.abs(st.y-riverY(st.s))<85||lakeE(st.s,st.y)<7)&&st.alt-interior.heightAt(st.s,st.y)<45;
+  if(eauTest){eauTest.visible=pres;if(!pres)eauTest.vue=true;}
+  const near=pres&&eauVisible(st,dt);
   reflOn+=((near?1:0)-reflOn)*Math.min(1,dt*3);wu.uReflOn.value=reflOn;{const wm=interior.terrain.waterMat;wm.envMapIntensity=1.0-0.9*reflOn;wm.clearcoat=0.6-0.5*reflOn;}
-  if(reflOn<0.01)return;
+  if(reflOn<0.01||mode!=='ring')return; // outside the ring the mirror (ships hidden) must not be the render that draws the shadow map
   const phi=st.s/FLOOR;_rp.set(Math.cos(phi)*(FLOOR-WATER),st.y,Math.sin(phi)*(FLOOR-WATER));station.localToWorld(_rp);
   _rn.set(-Math.cos(phi),0,-Math.sin(phi)).applyQuaternion(station.quaternion);
   walkCam.getWorldPosition(_cp);if(_vw.subVectors(_cp,_rp).dot(_rn)<0.05)return;
@@ -1127,13 +1203,13 @@ function renderReflection(dt){
   _pl.setFromNormalAndCoplanarPoint(_rn,_rp).applyMatrix4(mirrorCam.matrixWorldInverse);
   _cl.set(_pl.normal.x,_pl.normal.y,_pl.normal.z,_pl.constant);const pm=mirrorCam.projectionMatrix.elements;
   _qv.set((Math.sign(_cl.x)+pm[8])/pm[0],(Math.sign(_cl.y)+pm[9])/pm[5],-1,(1+pm[10])/pm[14]);
-  _cl.multiplyScalar(2/_cl.dot(_qv));pm[2]=_cl.x;pm[6]=_cl.y;pm[10]=_cl.z+(renderer.coordinateSystem===THREE.WebGPUCoordinateSystem?0:1)-0.003;pm[14]=_cl.w; // WebGPU backend: clip-space z in [0,1] (as ReflectorNode); the WebGL2 fallback keeps [-1,1]
+  const z01=renderer.coordinateSystem===THREE.WebGPUCoordinateSystem;
+  _cl.multiplyScalar((z01?1:2)/_cl.dot(_qv));pm[2]=_cl.x;pm[6]=_cl.y;pm[10]=_cl.z+(z01?0:1)-0.003;pm[14]=_cl.w; // WebGPU backend: clip-space z in [0,1] (as ReflectorNode); the WebGL2 fallback keeps [-1,1]. A factor 2 there would bring the far plane in and cut the sky out of the reflection
   const w=interior.terrain.water,g=interior.terrain.grass,gv=g.visible;w.visible=false;g.visible=false;
   const shipsG=[astree.group,pelerin.group,martinet.group,elev.group];if(warFleet)shipsG.push(warFleet.group);const shipsV=shipsG.map(o=>o.visible);shipsG.forEach(o=>o.visible=false); // ships: not in the river's reflection
-  const au=renderer.shadowMap.autoUpdate;renderer.shadowMap.autoUpdate=false;
   const bgn=scene.backgroundNode;scene.backgroundNode=null; // WebGPU: no far sky in the mirror (WebGL clears to black as well)
   renderer.setRenderTarget(reflRT);renderer.clear();renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);scene.backgroundNode=bgn;
-  renderer.shadowMap.autoUpdate=au;w.visible=true;g.visible=gv;shipsG.forEach((o,i)=>o.visible=shipsV[i]);wu.tRefl.value=reflRT.texture;
+  w.visible=true;g.visible=gv;shipsG.forEach((o,i)=>o.visible=shipsV[i]);wu.tRefl.value=reflRT.texture;
 }
 function useWalkCam(on){nearPass.camera=on?walkCam:cam;farCam.fov=(on?walkCam:cam).fov;farCam.updateProjectionMatrix();}
 const HINT={
@@ -1314,15 +1390,22 @@ function frame(){
       nightK+=(nightT-nightK)*Math.min(1,dt*0.5);const k=nightK;
       sunLight.intensity=AMB.sun*(1-k)+0.22*k;sunLight.color.setRGB(1-0.45*k,0.92-0.28*k,0.8+0.2*k);
       // by night the city's streets catch the glow of its signs and windows: a violet sky and a warm ground in the hemisphere
-      hemi.intensity=AMB.hemi*(1-k)+(0.05+0.3*cityK)*k;{const c=cityK*k;hemi.color.setRGB(0.6+(0.5-0.6)*c,0.7+(0.38-0.7)*c,0.88+(0.95-0.88)*c);hemi.groundColor.setRGB(0.3+(0.75-0.3)*c,0.34+(0.42-0.34)*c,0.24+(0.3-0.24)*c);}scene.environmentIntensity=AMB.env*(1-k)+0.05*k;renderer.toneMappingExposure=AMB.exp*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
+      hemi.intensity=AMB.hemi*(1-k)+(0.05+0.3*cityK)*k;{const c=cityK*k;hemi.color.setRGB(0.6+(0.5-0.6)*c,0.7+(0.38-0.7)*c,0.88+(0.95-0.88)*c);hemi.groundColor.setRGB(0.3+(0.75-0.3)*c,0.34+(0.42-0.34)*c,0.24+(0.3-0.24)*c);}renderer.toneMappingExposure=AMB.exp*(1-k)+1.15*k;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;
       // urban haze: the city (s from 0 to 2·SEC) is wrapped in a light grey-brown haze by day, violet by night, where the
       // neons bleed; it fades out over 250 m past the city's ends, so the fields and the forest keep the clear air
       {const ws=walker.st.s,ds=Math.min(Math.abs(ws-ZSEC),ZC-Math.abs(ws-ZSEC)),u=Math.max(0,Math.min(1,(ZSEC+250-ds)/250));cityK=u*u*(3-2*u);}
       fog.color.setRGB(0.66*(1-k)+0.035*k,0.74*(1-k)+0.05*k,0.83*(1-k)+0.1*k).lerp(_haze.setRGB(0.6*(1-k)+0.07*k,0.6*(1-k)+0.045*k,0.58*(1-k)+0.11*k),cityK*0.8);
+      // ciel : s'efface la nuit, dore au crépuscule. Reflets : prise de jour jusqu'à k = 0,6, puis prise de nuit (l'échange
+      // se fait quand les deux sont presque éteintes)
+      {const d=4*k*(1-k);ciel.visible=k<0.985;ciel.material.opacity=0.94*(1-k);ciel.material.color.setRGB(1+0.5*d,1-0.08*d,1-0.35*d);
+        if(k<0.15)capturerEnvVille();else if(k>0.95&&cityK>0.5)capturerEnvVille(true);
+        lueur.force.value=AMB.lueur*k;lueur.inverse.copy(station.matrixWorld).invert();
+        poserEnv(envAnneau());envNuitK+=((envNuit?1:0)-envNuitK)*Math.min(1,dt);
+        scene.environmentIntensity=(AMB.envNat+(AMB.env-AMB.envNat)*cityK)*Math.max(0,1-k/0.6)+AMB.envNuit*envNuitK*(0.25+0.75*cityK)*Math.max(0,k/0.4-1.5)+0.05*k;}
       fog.density=0.00012+cityK*(0.00016+0.0005*k);
       collarGlow.material.color.setRGB(9*(1-k)+0.7*k,8.3*(1-k)+0.85*k,7.2*(1-k)+1.4*k);
       bloom.threshold=2.6*(1-k)+(1.7-0.25*cityK)*k;bloom.strength=0.55+(0.2+0.15*cityK)*k;bloom.radius=0.55+0.15*cityK*k;interior.setNight(k);life.setNight(k);
-      if(envVille&&scene.environment===envVille)_q.copy(station.quaternion);else _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
+      if(scene.environment!==envIn)_q.copy(station.quaternion);else _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
     }
     walkCam.getWorldQuaternion(farCam.quaternion);
     if((hudT-=dt)<=0){hudT=0.15;const st=walker.st;$('rG').textContent=fmtN(st.g,2)+' g';
@@ -1363,6 +1446,7 @@ function frame(){
       train:mode==='ring'?Math.pow(Math.max(0,1-life.nearestTrain(st.s,st.y,st.alt,t)/170),2):0,rideSpeed:mode==='descent'?desc.speedAudio:Math.min(80,rideSpd),
       steps:st.steps,lands:st.lands,night:nightK>0.5,nightK,engine:vol.engine,boost:vol.boost});}
   finish.uniforms.uT.value=t;
+  sunLight.shadow.needsUpdate=true; // drawn by the first render of this frame that needs it
   renderReflection(dt);
   if(NOEUDS&&(first||(t%1)<dt))masquerNonPortes(scene,farScene); // migration: unported shaders are hidden (rendu.js)
   post.render();
@@ -1417,7 +1501,7 @@ function navCurrent(){
 }
 const nav=createNav({places:navPlaces()});
 
-window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
+window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, AMB, ciel, lueur, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
 resize();
 // WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
 // station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)

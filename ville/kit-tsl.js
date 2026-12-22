@@ -18,6 +18,7 @@
 // ============================================================================
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { lueurNoeud } from '../lueur.js';
 const {
   Fn, uv, texture, textureLoad, uniform, materialEmissive, materialRoughness,
   vec2, vec3, vec4, float, int, ivec2, floor, fract, sin, dot, clamp, mix, smoothstep, step, pow, abs,
@@ -162,8 +163,8 @@ export function creerMateriauTSL(nom, def, K) {
   })();
   m.roughnessNode = clamp(materialRoughness.mul(rA), 0.04, 1.0);
   m.emissiveNode = neon ? materialEmissive.mul(mix(uNeonJour, uNeonNuit, uNuit).mul(uIntens))
-    : materialEmissive.add(kitBase.mul(uFill));   // même lumière d'appoint que addFill (index.html)
-  return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
+    : materialEmissive.add(kitBase.mul(lueurNoeud().add(uFill)));   // même lumière d'appoint que addFill (index.html), et lueur des enseignes
+  return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false, intens: def.intensite ?? 1 });
 }
 
 // un programme par matériau : uTeinte, uIntens, uAllumees, uRangs… lui sont propres (WebGPURenderer partagerait sinon

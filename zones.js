@@ -124,7 +124,7 @@ export function sample(s,y,o){
   if(z.a>0){const f=field(s,y);let gw=0,sw=0,mw=0,pw=0;
     if(dr<hw+9||dt<24||ay>FROW-0.5){mw=1;}
     else if(f.edge<1.3){pw=1;}
-    else if(f.type===1||f.type===2||f.type===3){sw=1;crop=f.type;cover=z.a*sm(1.3,2.6,f.edge);}
+    else if(f.type===1||f.type===2||f.type===3){sw=1;if(z.a>0.7){crop=f.type;cover=z.a*sm(1.3,2.6,f.edge);}}
     else if(f.type===6){pw=0.6;gw=0.4;}
     else if(f.type===7||f.type===8){sw=0.75;mw=0.25;}
     else if(f.type===5||f.type===9){gw=f.type===9?0.4:1;mw=f.type===9?0.6:0;}
@@ -134,7 +134,9 @@ export function sample(s,y,o){
   if(z.c>0){const park=parcSol(s,y),al=park>0.02?allee(s,y)*park:0;w[5]+=z.c*(1-park);w[0]+=z.c*(park-al);w[8]+=z.c*al;grass+=z.c*(park-al)*0.85;}
   // rock on steep ground
   const rk=Math.min(1,sm(0.55,1.15,slope)*(1-z.c)+(ay>FLOOR_W-8?sm(0.7,1.2,slope):0));
-  if(rk>0){for(let i=0;i<10;i++)w[i]*=1-rk;w[2]+=rk;grass*=1-rk;cover*=1-rk;}
+  if(rk>0){for(let i=0;i<10;i++)w[i]*=1-rk;grass*=1-rk;cover*=1-rk;
+    // the rock face holds soil by patches: moss and meadow on the ledges
+    const v=ay>FLOOR_W-8?0.65*sm(0.42,0.66,0.5+0.5*fbm(s,y*2.2+37,N(700),9,3)):0;w[2]+=rk*(1-v);w[7]+=rk*v*0.6;w[1]+=rk*v*0.4;grass+=rk*v*0.8;}
   // river banks (natural river): bare earth on the cut banks, gravel on the bars, stone riprap along the fields
   if(z.c<0.6&&dr<hw+2){const nat=1-z.c;
     const face=nat*bk.cut*sm(hw*0.78,hw*0.9,dr)*(1-sm(hw+0.6,hw+1.6,dr));

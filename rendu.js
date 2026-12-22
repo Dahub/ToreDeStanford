@@ -7,6 +7,7 @@
 //  NOEUDS dit donc, pour chaque module, s'il doit fabriquer des matériaux en nœuds, sans passer le renderer partout.
 // ============================================================================
 import * as THREE from 'three';
+import { lueurNoeud } from './lueur.js';
 
 const Q = new URLSearchParams(location.search);
 export const RENDU = ['webgl', 'webgpu', 'webgl2'].includes(Q.get('rendu')) ? Q.get('rendu') : 'webgpu';
@@ -24,7 +25,7 @@ export function partage(o) {
 // garde diffuseColor entier (le facteur 1 − métal va dans diffuseContribution), comme diffuseColor en GLSL.
 // Posé sur le matériau classique : WebGPURenderer recopie ses propriétés (emissiveNode compris) dans le matériau en nœuds.
 export function appointNoeuds(mat, fillU) {
-  mat.emissiveNode = TSL.materialEmissive.add(TSL.diffuseColor.rgb.mul(partage(fillU)));
+  mat.emissiveNode = TSL.materialEmissive.add(TSL.diffuseColor.rgb.mul(lueurNoeud().add(partage(fillU))));
   mat.customProgramCacheKey = () => 'appoint';   // pas le même programme qu'un matériau identique sans appoint (voir cleUnique)
   return mat;
 }
