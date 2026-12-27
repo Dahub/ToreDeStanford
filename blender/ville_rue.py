@@ -389,6 +389,22 @@ def etal():
     m.tube([(0, -0.1, 2.25), (0, -0.1, 2.05)], 0.006, ALUS, 4)
     m.cyl((0, -0.1, 1.95), 0.05, 0.1, AMBRE, n=8)
 
+def pont():
+    """Travée de 2 m d'une passerelle piétonne de 6 m de large (+X dans l'axe du pont) : platelage de bois, rives et longerons
+    d'acier, garde-corps à câbles et main courante de bois, réglette lumineuse. Dessus du platelage à z = 0,15."""
+    for m, D in ((piece(Maillage('pont')), True), (piece(Maillage('pont_loin'), False), False)):
+        if D:
+            for k in range(13): x = -1 + k * 2 / 13; m.box(x + .006, -2.62, .1, x + 2 / 13 - .006, 2.62, .15, BOIS, skip=('bas',))
+        else: m.quad((-1, -2.62, .15), (1, -2.62, .15), (1, 2.62, .15), (-1, 2.62, .15), BOIS)
+        for sg in (-1, 1):
+            a, b = sorted((sg * 2.62, sg * 3.0)); m.box(-1, a, -.42, 1, b, .2, ALUS, skip=('-x', '+x')); y = sg * 2.9
+            a, b = sorted((y - sg * .05, y + sg * .05)); m.box(-1, a, 1.06, 1, b, 1.12, BOIS, skip=('-x', '+x'))
+            if not D: m.quad(*[(p[0], y, p[1]) for p in ((-1, .2), (1, .2), (1, .3), (-1, .3))], ALUS); continue
+            m.box(-.03, y - .06, .2, .03, y + .06, 1.06, ALUS, skip=('bas',)); m.box(-.1, y - .09, .2, .1, y + .09, .225, ALUS, skip=('bas',))
+            for k in range(5): z = .33 + k * .15; m.tube([(-1, y, z), (1, y, z)], .008, ALU, 4)
+            a, b = sorted((y - sg * .06, y - sg * .035)); m.box(-1, a, 1.035, 1, b, 1.06, LED, skip=('-x', '+x', 'haut'))
+        m.box(-.12, -2.62, -.32, .12, 2.62, .1, ALUS, skip=('haut', '-y', '+y'))
+
 if __name__ == '__main__':
     t0 = time.time()
     os.makedirs(OUTDIR, exist_ok=True)
@@ -396,7 +412,7 @@ if __name__ == '__main__':
     if QUOI in ('tout', 'textures'):
         tex_asphalte(); tex_dalles(); tex_carreaux()
     if QUOI in ('tout', 'modeles'):
-        lampadaire(); lampadaire_double(); lampadaire_bas(); borne(); banc(); jardiniere(); fosse(); abribus(); scooter(); etal()
+        lampadaire(); lampadaire_double(); lampadaire_bas(); borne(); banc(); jardiniere(); fosse(); abribus(); scooter(); etal(); pont()
         objs = []; proches = []; meta = {}
         for m, proche in PIECES:
             o = m.build(); objs.append(o); meta[o.name] = m.tris()

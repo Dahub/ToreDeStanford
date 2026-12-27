@@ -1104,7 +1104,7 @@ let envKind='space';interior.ombres(false);
 // éclairée par elle-même) ; une de nuit, dans la rue, au milieu des enseignes, prise la première fois qu'on y est la nuit.
 let envVille=null,envNuit=null,envNuitK=0,envOccupe=false;const envFait={jour:false,nuit:false};
 const envAnneau=()=>(nightK>0.6&&envNuit)||envVille||envIn;
-async function capturerEnvVille(nuit=false){const cle=nuit?'nuit':'jour';let rt=null;if(envOccupe||envFait[cle])return;envOccupe=true;
+async function capturerEnvVille(nuit=false){const cle=nuit?'nuit':'jour';let rt=null;if(envOccupe||envFait[cle])return;envOccupe=interior.gel.actif=true;
   const bonneHeure=()=>envKind==='ring'&&(nuit?nightK>0.95:nightK<0.15);
   try{await interior.assembler();
     if(!bonneHeure()||!interior.prochesPrets(walker.st.s))return;   // redemandée par la boucle
@@ -1132,7 +1132,7 @@ async function capturerEnvVille(nuit=false){const cle=nuit?'nuit':'jour';let rt=
       prise();const p=pmrem.fromCubemap(rt.texture);if(nuit)envNuit=p.texture;else envVille=p.texture;
       poserEnv(envAnneau());if(avant)avant.dispose();avant=p;}
     envFait[cle]=true;
-  }catch(e){console.warn('environnement de la ville',e);envFait[cle]=true;}finally{if(rt)rt.dispose();envOccupe=false;}}
+  }catch(e){console.warn('environnement de la ville',e);envFait[cle]=true;}finally{if(rt)rt.dispose();envOccupe=interior.gel.actif=false;}}
 function setEnv(kind){
   envKind=kind;const ring=kind==='ring',hb=kind==='hub';
   scene.fog=ring?fog:null;

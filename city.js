@@ -540,7 +540,7 @@ import {cleUnique} from './rendu.js';
 export const RUE={PAS:500,HK:0.14,HR:0.05,BORD:0.2};
 // the street furniture of the lot is there (modeles/ville/rue/rue.glb): without it, the city keeps its former lamps and
 // lays neither streets nor furniture (the ground and the edges of the city, which need no file, stay)
-const RUE_OK=await fetch(new URL('./modeles/ville/rue/rue.glb',import.meta.url),{method:'HEAD'}).then(r=>r.ok).catch(()=>false);
+export const RUE_OK=await fetch(new URL('./modeles/ville/rue/rue.glb',import.meta.url),{method:'HEAD'}).then(r=>r.ok).catch(()=>false);
 function axesRues(plan){const A=[];
   for(const l of plan.axes.long){const hw=l.largeur/2,f=s=>l.y0+l.amplitude*Math.sin(s/l.periode+l.phase),df=s=>l.amplitude/l.periode*Math.cos(s/l.periode+l.phase);
     A.push({long:true,rang:1,hw,mono:hw>10,u0:CEINT_S,u1:2*SEC-CEINT_S,f,
@@ -802,7 +802,7 @@ async function poserMobilier({root,kit,mtx,MOB,lampPts,cachees,register,remplace
     L.push({nom:p[3]||(vil(p[0])>0.5?'lampadaire_bas':'lampadaire'),s:p[0],y:p[1],h:p[4]||0,rot,c:new THREE.Color(1,1,1)});});
   const chunks=new Map();
   for(const x of L){if(x.nom==='scooter'||!geos.has(x.nom))continue;   // les scooters garés : vehicules.js
-    const ch=Math.floor(wrapS(x.s)/PAS),m=mtx(x.s,x.y,x.h,1,1,1,x.rot).clone();let C=chunks.get(ch);
+    const ch=Math.floor(wrapS(x.s)/PAS),m=mtx(x.s,x.y,x.h,x.lx||1,1,1,x.rot).clone();let C=chunks.get(ch);
     if(!C)chunks.set(ch,C={proche:new Map(),loin:new Map()});(C.proche.get(x.nom)||C.proche.set(x.nom,[]).get(x.nom)).push({m,c:x.c});
     const nl=x.nom+'_loin';if(geos.has(nl))(C.loin.get(nl)||C.loin.set(nl,[]).get(nl)).push({m,c:x.c});}
   let appels=0,tris=0;const proxies=new Map(),parMat=new Map(),grp=new THREE.Group();grp.name='ville-mobilier';root.add(grp);
@@ -1085,6 +1085,8 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
         quay.push([(A[0]+B[0])/2,(A[1]+B[1])/2,p.sg,Math.atan2(dy,ds),Math.hypot(ds,dy),RUE.HK]);addPente(...A,...B,0.1,1.25,1.25,0);}}}
   // ---- (lot « sol, rues et lisières ») after every draw of the shared rnd(): own random numbers from here on
   const MOB=RU?mobilierRues({RU,plan,flora,free,addCirc,lampPts,jardinieres:!!CATALOGUE}):[];
+  // passerelles piétonnes du canal (interior.js en pose le tablier et les obstacles) : travées de 2 m
+  if(RU)for(const s of pietons){const yr=riverY(s),L=riverHalf(zoneW(s),s)*2+3,n=Math.round(L/2);if(towerD(s,yr)>=30)for(let k=0;k<n;k++)MOB.push({nom:'pont',s,y:yr-L/2+(k+0.5)*L/n,h:0,rot:Math.PI/2,lx:L/n/2,c:new THREE.Color(1,1,1)});}
   lisiereArbres({plan,flora,free});
   {
     const lampMat=new THREE.MeshBasicMaterial({color:new THREE.Color(2.0,2.1,2.3)});

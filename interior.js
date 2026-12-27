@@ -11,7 +11,7 @@ import {textureFeuillage,SEUIL} from './feuillage.js';
 import {creerCirculation} from './vehicules.js';
 import {creerPassants} from './passants.js';
 import {poserToitures} from './toitures.js';
-import {planCity,cityGround,buildCity,cityCollide,GARES,pontsPietons,inEsplanade,surCanal,piliersPont} from './city.js';
+import {RUE_OK,planCity,cityGround,buildCity,cityCollide,GARES,pontsPietons,inEsplanade,surCanal,piliersPont} from './city.js';
 import {planCampagne,creerCampagne} from './campagne.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
@@ -354,6 +354,7 @@ export function buildInterior(ctx){
       for(const x of[g,c]){x.computeBoundingSphere();x.layers.set(1);root.add(x);}c.castShadow=true;}}
 
   // ---------- bridges ----------
+  const ponts=[];
   {
     const stone=new THREE.MeshStandardMaterial({color:0xd9d6cf,roughness:0.6});addFill(stone);
     const plank=canvasTex(256,256,(x,w,h)=>{x.fillStyle='#7a5a3e';x.fillRect(0,0,w,h);for(let i=0;i<16;i++){x.fillStyle=`rgb(${100+rnd()*40|0},${70+rnd()*30|0},${48+rnd()*20|0})`;x.fillRect(0,i*16+1,w,14);}
@@ -365,11 +366,14 @@ export function buildInterior(ctx){
     for(const o of[0.2,1.27,1.86])list.push([4*SEC+o*SEC,2.6,wood]);
     const box=new THREE.BoxGeometry(1,1,1),km=new Map(),lot=s=>{const k=Math.floor(s/1000);let g=km.get(k);if(!g){km.set(k,g=new THREE.Group());root.add(g);}return g;}; // merged per km (fusion.js)
     // un pont piéton que double le pont d'une rue n'est pas construit ; ses obstacles restent posés, inertes (free() inchangé)
-    const gardes=pontsPietons(plan);
+    const gardes=pontsPietons(plan),acier=new THREE.MeshStandardMaterial({color:0x3a4045,roughness:0.5,metalness:0.4});addFill(acier);
     for(const [s,w,mat] of list){const z=zoneW(s),yr=riverY(s),span=riverHalf(z,s)*2+3;if(towerD(s,yr)<30)continue;
       if(mat===stone&&!gardes.includes(s)){for(const e of[-1,1])addRect(s+e*(w/2-0.1)-0.12,s+e*(w/2-0.1)+0.12,yr-span/2,yr+span/2,-1e3);addRect(s-w/2,s+w/2,yr-span/2,yr+span/2,-1e3);continue;}
-      const deck=new THREE.Mesh(box,mat);deck.matrixAutoUpdate=false;deck.matrix.copy(mtx(s,yr,-0.15,w,0.6,span));deck.receiveShadow=deck.castShadow=true;lot(s).add(deck);
-      for(const e of[-1,1]){const rl=new THREE.Mesh(box,mat);rl.matrixAutoUpdate=false;rl.matrix.copy(mtx(s+e*(w/2-0.1),yr,0.6,0.12,0.9,span));rl.castShadow=true;lot(s).add(rl);
+      const blender=mat!==stone||RUE_OK;   // travées Blender (« pont » de rue.glb, « c_pont_bois ») : il ne reste ici que l'âme du tablier et les obstacles
+      const deck=new THREE.Mesh(box,mat===stone&&RUE_OK?acier:mat);deck.matrixAutoUpdate=false;deck.matrix.copy(blender?mtx(s,yr,-0.12,w*0.8,0.36,span):mtx(s,yr,-0.15,w,0.6,span));
+      if(mat!==stone){const n=Math.round(span/2);for(let k=0;k<n;k++)ponts.push({nom:'c_pont_bois',s,y:yr-span/2+(k+0.5)*span/n,h:0,rot:Math.PI/2,ech:1,ton:0.9+hash2(k,s)*0.2,lx:span/n/2,lz:w/3});}
+      deck.receiveShadow=deck.castShadow=true;lot(s).add(deck);
+      for(const e of[-1,1]){if(!blender){const rl=new THREE.Mesh(box,mat);rl.matrixAutoUpdate=false;rl.matrix.copy(mtx(s+e*(w/2-0.1),yr,0.6,0.12,0.9,span));rl.castShadow=true;lot(s).add(rl);}
         addRect(s+e*(w/2-0.1)-0.12,s+e*(w/2-0.1)+0.12,yr-span/2,yr+span/2,1.15,-0.2);}
       addRect(s-w/2,s+w/2,yr-span/2,yr+span/2,0.15,-3);}
     for(const g of km.values())fusionner(g);
@@ -377,7 +381,7 @@ export function buildInterior(ctx){
 
   // ---------- campagne : fermes, serres, granges, chalets (campagne.js) ; les modèles arrivent avec ceux de la ville ----------
   for(let i=0;i<96;i++)rnd();   // tirages de l'ancienne texture de planches : la suite commune ne bouge pas
-  const planC=planCampagne({flora,addPente,addCirc});
+  const planC=planCampagne({flora,addPente,addCirc});planC.P.push(...ponts);
 
   // ---------- agriculture: pasture fences, hay bales ----------
   const farmProps=[];
@@ -401,11 +405,9 @@ export function buildInterior(ctx){
     }
     const pm=new THREE.InstancedMesh(postG,woodM,posts.length);posts.forEach((m,i)=>pm.setMatrixAt(i,m));
     const rm=new THREE.InstancedMesh(railG,woodM,rails.length);rails.forEach((m,i)=>rm.setMatrixAt(i,m));
-    const strawT=canvasTex(256,256,(x,w,h)=>{x.fillStyle='#c9a85e';x.fillRect(0,0,w,h);for(let i=0;i<2500;i++){x.strokeStyle=`rgba(${150+rnd()*90|0},${120+rnd()*70|0},${50+rnd()*40|0},0.6)`;x.beginPath();const px=rnd()*w,py=rnd()*h;x.moveTo(px,py);x.lineTo(px+rnd()*14-7,py+rnd()*4-2);x.stroke();}});
-    const baleG=new THREE.CylinderGeometry(0.78,0.78,1.25,18).rotateX(Math.PI/2);
-    const bm=new THREE.InstancedMesh(baleG,addFill(new THREE.MeshStandardMaterial({map:strawT,roughness:0.95})),bales.length);
-    bales.forEach((b,i)=>{const g=heightAt(b[0],b[1]);bm.setMatrixAt(i,mtx(b[0],b[1],g+0.74,1,1,1,b[2]));addCirc(b[0],b[1],0.85,g+1.6);farmProps.push({s:b[0],y:b[1],r:1.5,k:0.4});});
-    for(const x of[pm,rm,bm]){x.castShadow=x.receiveShadow=true;x.computeBoundingSphere();root.add(x);}
+    for(let i=0;i<17500;i++)rnd();   // tirages de l'ancienne texture de paille : la suite commune ne bouge pas
+    for(const b of bales){const g=heightAt(b[0],b[1]);planC.P.push({nom:'c_botte',s:b[0],y:b[1],h:g,rot:b[2],ech:1,ton:0.85+hash2(b[0],b[1])*0.25});addCirc(b[0],b[1],0.85,g+1.6);farmProps.push({s:b[0],y:b[1],r:1.5,k:0.4});}
+    for(const x of[pm,rm]){x.castShadow=x.receiveShadow=true;x.computeBoundingSphere();root.add(x);}
   }
 
   // ---------- spoke towers: core, two glass lift shafts down to a walk-in lobby, cabins with sliding doors ----------
@@ -522,6 +524,8 @@ export function buildInterior(ctx){
   let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);campagne?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
   // the city's kit buildings and walkways are assembled the first time someone is inside the ring
   // then the wall terraces (terrasses.js), with the kit's materials; without the models, the provisional state stays
+  // pendant la prise des reflets de la ville, aucune pièce de campagne nouvelle : WebGPU refusait parfois le programme d'une pièce compilée à ce moment-là
+  const gel={actif:false};
   let assemblage=null,murs=null,circulation=null,passants=null,toitures=null,campagne=null;
   // scooters garés : ceux du mobilier des rues, et ceux des façades des Bas-Quartiers (rangs de n, l'avant vers la façade)
   const scootersGares=()=>{const L=city.mobilier.filter(m=>m.nom==='scooter').map(m=>({s:m.s,y:m.y,h:m.h,rot:m.rot})),a=new THREE.Vector3(),b=new THREE.Vector3();
@@ -548,7 +552,7 @@ export function buildInterior(ctx){
     else if(!sansOmbre){sansOmbre=[];root.traverse(o=>{if(o.isInstancedMesh&&o.castShadow){o.castShadow=false;sansOmbre.push(o);}});}}
   function update(t,dt,player,rider){
     if(player)assembler();
-    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);toitures?.update(player||rider);campagne?.update(player||rider);circulation?.update(dt,player);passants?.update(dt,player);shores.update(t);
+    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);toitures?.update(player||rider);if(!gel.actif)campagne?.update(player||rider);circulation?.update(dt,player);passants?.update(dt,player);shores.update(t);
     // lifts: dwell at the lobby with doors open, close, climb to the spoke, wait, come back down
     for(const tw of towers){tw.cabs.forEach((c,i)=>{let y,door;
         if(tw.ride&&i===tw.rideCab){y=tw.rideY;door=tw.rideDoor;}
@@ -562,5 +566,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {get circulation(){return circulation;},get passants(){return passants;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {gel,get circulation(){return circulation;},get passants(){return passants;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }

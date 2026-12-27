@@ -21,7 +21,7 @@ VITRE, FEU, FILM, PALM = 'camp_vitre', 'camp_feuille', 'camp_film', 'camp_palett
 PALETTE = {   # sRGB
     'bois': 0x8a6a4a, 'bois_sombre': 0x4c3a2b, 'blanc': 0xe6e2d8, 'gris': 0x8d9194, 'sombre': 0x2b2e31, 'noir': 0x121314, 'metal': 0xb4b9bc,
     'volet_bleu': 0x5f7f92, 'volet_vert': 0x55705a, 'volet_rouge': 0x8a3f33, 'engin': 0x2c6470, 'jante': 0xc9c5ba, 'jaune': 0xd9a62a, 'rouge': 0xa83226, 'orange': 0xd0702a,
-    'pneu': 0x1b1b1a, 'paille': 0xc9a85e, 'terre': 0x5a4330, 'beton': 0xa9a59b, 'laine': 0xd9d2c0, 'robe_brune': 0x7a4a2c, 'robe_blanche': 0xdcd6cb, 'robe_noire': 0x2a2522,
+    'pneu': 0x1b1b1a, 'paille': 0xb7964f, 'paille_claire': 0xc4a55f, 'paille_sombre': 0xa3823f, 'ficelle': 0xcfcaa8, 'terre': 0x5a4330, 'beton': 0xa9a59b, 'laine': 0xd9d2c0, 'robe_brune': 0x7a4a2c, 'robe_blanche': 0xdcd6cb, 'robe_noire': 0x2a2522,
     'chair': 0xb98a78, 'sabot': 0x3a322a, 'tomate': 0xc23a22, 'vert': 0x4f7a34, 'toile': 0xcdb98a, 'toile_bleue': 0x4d7690, 'cuivre': 0x9a5a34, 'phare': 0xf2efe2}
 PIECES = []; TAILLES = {}; LISSES = set()
 
@@ -176,7 +176,7 @@ def grange(D):
                     m.tube([F.p(u0 + .1, .3, .16), F.p(u0 + w / 2 - .1, q[3] / 2 - .1, .16)], .05, pal('blanc'), 4); m.tube([F.p(u0 + .1, q[3] - .2, .16), F.p(u0 + w / 2 - .1, q[3] / 2 + .1, .16)], .05, pal('blanc'), 4)
             pave(m, F, q[0] - w * .5, q[1] + w * .5, q[3] + .06, q[3] + .16, .02, .16, pal('sombre'))
             if D and i == 0:   # foin à l'intérieur
-                for k in range(4): m.cyl(F.p(q[0] + .8 + k * 1.35, .65, -2.5) + V3((0, 0, 0)), .62, 1.1, pal('paille'), n=14, axis='y')
+                for k in range(4): bo = V3(F.p(q[0] + .8 + k * 1.35, .65, -2.5)); botte(m, bo.x, bo.y, bo.z, .62, 1.1)
     pignons(m, L + .04, P, h, a, BARD); zf = toit2(m, L, P, h, a, ZINC, D, debord=.6, pignon=.5)
     if D:
         for x in (-6, 0, 6): m.box(x - .5, -.5, zf + .05, x + .5, .5, zf + .55, s, mt=ZINC); m.box(x - .6, -.6, zf + .55, x + .6, .6, zf + .63, ZINC)
@@ -194,7 +194,31 @@ def hangar(D):
     n = 0
     for r, (nb, z) in enumerate(((5, .62), (4, 1.7), (3, 2.78))):   # bottes empilées
         for i in range(nb):
-            for y in ((1.3, 2.75) if D else (2.0,)): m.cyl((-8.0 + r * .63 + i * 1.27, y, z), .62, 1.35 if D else 2.7, pal('paille'), n=16 if D else 8, axis='y')
+            for y in ((1.3, 2.75) if D else (2.0,)): botte(m, -8.0 + r * .63 + i * 1.27, y, z, .62, 1.35 if D else 2.7, D)
+def botte(m, x, y, z, r, L, D=True, g=0):
+    """Botte ronde d'axe y, de y à y + L : spires apparentes en bout, foin inégal sur le tour, trois liens."""
+    if not D: m.cyl((x, y, z), r, L, pal('paille'), n=8, axis='y'); return
+    R = random.Random(g * 7 + int(x * 31 + z * 17 + y * 5)); n = 30; A = [math.tau * i / n for i in range(n)]; rr = [r * R.uniform(.955, 1.015) for _ in A]; p = lambda i, q, yy: V3((x + math.cos(A[i % n]) * rr[i % n] * q, yy, z + math.sin(A[i % n]) * rr[i % n] * q)); C = [R.choice(('paille', 'paille', 'paille_claire', 'paille_sombre')) for _ in A]
+    Y = [y + .05, y + L * .27, y + L * .27 + .03, y + L * .5, y + L * .5 + .03, y + L * .73, y + L * .73 + .03, y + L - .05]
+    for a, b in zip(Y[:-1], Y[1:]):
+        for i in range(n): m.quad(p(i + 1, 1, a), p(i, 1, a), p(i, 1, b), p(i + 1, 1, b), pal('ficelle' if b - a < .04 else C[i]))
+    Q = (1, .93, .8, .66, .52, .38, .22, 0)
+    for e, s in ((y, -1), (y + L, 1)):
+        for k, (q0, q1) in enumerate(zip(Q[:-1], Q[1:])):
+            y0 = e - s * (.05 if k == 0 else .012 * (k % 2)); y1 = e - s * .012 * ((k + 1) % 2)
+            for i in range(n):
+                f = [p(i, q0, y0), p(i + 1, q0, y0), p(i + 1, q1, y1), p(i, q1, y1)]; f = f if q1 else f[:3]
+                m.face(f if s < 0 else f[::-1], pal(('paille_claire', 'paille_sombre', 'paille')[(k + (i + k * 5) // 15) % 3]))
+def pont_bois():
+    """Travée de 2 m d'une passerelle de bois de 3 m de large (+X dans l'axe) ; dessus du platelage à z = 0,15."""
+    m = piece('c_pont_bois', 2, 3, 1.3); b, s = pal('bois'), pal('bois_sombre'); R = random.Random(3)
+    for k in range(11): x = -1 + k * 2 / 11; m.box(x + .008, -1.42 - R.uniform(0, .05), .095, x + 2 / 11 - .008, 1.42 + R.uniform(0, .05), .15 + R.uniform(-.006, .006), b if R.random() < .7 else s)
+    for y in (-1.25, 1.25): m.tube([(-1.01, y, -.12), (1.01, y, -.12)], .19, s, 9)
+    for sg in (-1, 1):
+        y = sg * 1.38; m.tube([(0, y, -.25), (0, y, 1.12)], .07, b, 7); m.tube([(0, y, .1), (0, sg * 1.95, .02)], .045, s, 6); m.tube([(0, sg * 1.92, 0), (0, y, .72)], .045, s, 6)
+        m.tube([(-1.01, y, 1.08), (1.01, y, 1.08)], .055, b, 7); m.tube([(-1.01, y, .62), (1.01, y, .62)], .045, b, 6); m.tube([(-1, y, .17), (0, y, 1.03)], .035, s, 5)
+def une_botte():
+    m = piece('c_botte', 1.5, 1.3, 1.5); botte(m, 0, -.62, .7, .75, 1.24, g=5)
 def silos(D):
     m = piece('c_silos' + ('' if D else '_loin'), 12, 4.6, 11); n = 24 if D else 12
     for x, r, h in ((-4, 1.9, 7.6), (0, 1.9, 7.6), (4, 1.6, 6.2)):
@@ -380,8 +404,8 @@ def remorque():
     m.box(-2.6, -1.1, .92, 2.2, 1.1, 1.04, pal('bois')); m.box(-2.6, -.5, .72, 2.2, -.38, .92, s); m.box(-2.6, .38, .72, 2.2, .5, .92, s); m.tube([(2.2, -.45, .8), (3.1, 0, .55)], .05, s, 5); m.tube([(2.2, .45, .8), (3.1, 0, .55)], .05, s, 5)
     for x in (-2.58, 2.14): m.box(x, -1.1, 1.04, x + .06, 1.1, 1.7, pal('volet_rouge'))
     for i in range(3):
-        for y in (-.53, .53): m.cyl((-2.3 + i * 1.42, y - .5, 1.66), .62, 1.0, pal('paille'), n=16, axis='y')
-        if i < 2: m.cyl((-1.6 + i * 1.42, -.6, 2.7), .62, 1.2, pal('paille'), n=16, axis='y')
+        for y in (-.53, .53): botte(m, -2.3 + i * 1.42, y - .5, 1.66, .62, 1.0)
+        if i < 2: botte(m, -1.6 + i * 1.42, -.6, 2.7, .62, 1.2)
 
 # ---------------------------------------------------------------- bêtes : anneaux lissés
 def loft(m, A, n, mm):
@@ -488,7 +512,7 @@ def apercu(objs):
 if __name__ == '__main__':
     t0 = time.time(); bpy.ops.wm.read_factory_settings(use_empty=True)
     for f in (longere, maison, atelier_bois, grange, hangar, silos, chai, chalet, cabane_lac, serre): f(True); f(False)
-    props(); tracteur(); remorque(); vache('c_vache', 'robe_blanche', 'robe_noire', False); vache('c_vache_broute', 'robe_brune', 'robe_blanche', True); mouton(False); mouton(True); cheval()
+    pont_bois(); une_botte(); props(); tracteur(); remorque(); vache('c_vache', 'robe_blanche', 'robe_noire', False); vache('c_vache_broute', 'robe_brune', 'robe_blanche', True); mouton(False); mouton(True); cheval()
     objs = []; tris = {}
     for m in PIECES: finir(m); o = m.build(); objs.append(o); tris[o.name] = m.tris()
     for i, o in enumerate(objs):
