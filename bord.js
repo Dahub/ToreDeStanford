@@ -9,7 +9,6 @@ export function creerBord({life,walker,addRect,heightAt,gares,OMEGA}){
   const {NC,carSp,VMAX,yM,ST,sol,quai,aQuai,prochaine,attente,avancer,duree}=life.ligne;
   const dS=(a,b)=>{let d=a-b;d-=Math.round(d/C)*C;return d;};
   const f=k=>ST[k].rot?-1:1,ville=k=>ST[k].kind==='ville',pied=k=>ville(k)?-16.5:-15.4;
-  const ABORD=5;              // profondeur de quai d'où l'on monte (derrière : l'accès au sol)
   const EMBARQUE=1.2;         // s : en deçà, la rame part, on n'y monte plus
 
   // ---------- quais : planchers et garde-corps (ceux-ci n'arrêtent que les piétons, pas le vol) ----------
@@ -69,8 +68,9 @@ export function creerBord({life,walker,addRect,heightAt,gares,OMEGA}){
     if(tr)return tr.wait>EMBARQUE?{mono:'descendre',label:'Descendre ('+gares[tr.gare]+')'}:null;
     const q=auQuai(st);
     if(q){const t=aQuai(q.k);
-      if(t&&t.wait>EMBARQUE&&Math.abs(q.y)<ABORD&&Math.abs(dS(st.s,t.s))<27)return {mono:'monter',k:q.k,label:'Monter dans la rame vers '+gares[t.vers]};
-      return q.y<-3.7&&Math.abs(q.x)<4?{mono:'sol',k:q.k,label:'Redescendre au pied de la gare'}:null;}
+      const acces=Math.abs(q.x)<4&&q.y<-4.6;                // devant la tour d'accès, on peut redescendre même si une rame attend
+      if(t&&t.wait>EMBARQUE&&!acces&&Math.abs(dS(st.s,t.s))<27)return {mono:'monter',k:q.k,label:'Monter dans la rame vers '+gares[t.vers]};
+      return {mono:'sol',k:q.k,label:'Redescendre au pied de la gare'};}
     const g=gare(st);
     return g&&Math.abs(g.x)<3.5&&g.y<pied(g.k)+0.4&&g.y>pied(g.k)-5&&st.alt-heightAt(st.s,st.y)<1?{mono:'quai',k:g.k,label:'Monter au quai du monorail ('+gares[g.k]+')'}:null;}
 
