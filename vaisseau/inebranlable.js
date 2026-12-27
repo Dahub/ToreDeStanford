@@ -11,7 +11,7 @@
 //  · bloc propulsif : 4 tuyères principales Ø 140 m + 3 auxiliaires ; 4 radiateurs blindés en X
 // ============================================================================
 import { getAtelier, sec, secLerp, inset, faceAt, rosterIndex, vec, loft as loftGB } from './kit-mil.js';
-const { add, mul, sub, nrm, cross, dot } = vec;
+const { add, mul, nrm, cross } = vec;
 
 export function buildInebranlable({ THREE, ANISO = 8, onProgress, texBase, atelier, key = 'inebranlable', seed = 101 } = {}) {
   const A = atelier ? (atelier.refs++, atelier) : getAtelier({ THREE, ANISO, onProgress, texBase });
@@ -227,7 +227,7 @@ export function buildInebranlable({ THREE, ANISO = 8, onProgress, texBase, ateli
   // ======================== RADIATEURS BLINDÉS EN X ========================
   for (const k of [1, 3, 5, 7]) {
     const z0 = -1000, z1 = -720, span = 175, zc = (z0 + z1) / 2;
-    const f = on(H, k, zc, 0.5), root = add(f.P, mul(f.en, 4)), ev = [0, 0, 1], eu = nrm(cross(ev, f.en));
+    const f = on(H, k, zc, 0.5), root = add(f.P, mul(f.en, 4));
     // panneau : plan (en, z) ; normale = eu
     const ex = f.en, ey = [0, 0, -1], ez = cross(ex, ey);
     gb('rad').slab(add(root, mul(f.en, span / 2 + 6)), ex, ey, ez, span, z1 - z0, 2.4, { region: [0, 0, 2048, 2048], bottom: true, bevel: 0 });

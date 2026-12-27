@@ -2,7 +2,7 @@
 
 Diorama 3D explorable dans le navigateur : un habitat torique de 5 km en orbite synchrone au-dessus d'Ashar IV,
 avec son ascenseur spatial, les vaisseaux au mouillage, une flotte de guerre et une colonie minière au sol.
-Three.js 0.170 (chargé depuis un CDN), sans étape de compilation. Système, planète et noms sont imaginaires.
+Three.js 0.187 (chargé depuis un CDN), sans étape de compilation. Système, planète et noms sont imaginaires.
 
 Version en ligne : https://tore.dahub.dev
 

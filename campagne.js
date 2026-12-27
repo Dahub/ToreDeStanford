@@ -9,7 +9,7 @@
 // Hasard privé, d'après la position.
 // =====================================================================================================================
 import * as THREE from 'three';
-import {FLOOR,SEC,C,FROW,NROW,MONO_Y,LAKE,WATER,SITES,dS,wrapS,hash2,field,heightAt,zoneW,riverY,riverHalf,towerD,routeD,routeY,ROUTE_HW,sentierD,siteDe} from './zones.js';
+import {SEC,FROW,NROW,MONO_Y,WATER,SITES,dS,wrapS,hash2,field,heightAt,zoneW,riverY,riverHalf,towerD,routeD,routeY,ROUTE_HW,sentierD} from './zones.js';
 import {cleUnique} from './rendu.js';
 import {charger,hasard} from './terrasses.js';
 
@@ -39,7 +39,7 @@ export function planCampagne({flora,addPente,addCirc}){
       mettre('c_tonneaux',-2.6*m,-3,R()*3);mettre('c_tonneaux',-5*m,-1.8,R()*3);mettre('c_caisses',22.5*m,-6,R());mettre('c_tracteur',-18*m,-8,(R()-0.5)*0.6);mettre('c_hangar',-17*m,-15.2,Math.PI);
       for(let v=-19.5;v<=-7;v+=3.1)for(const u of[-0.6,8.4])arbre('cypress',u*m,v,0.8);for(const u of[13,18,23])arbre('olive',u*m,-14,0.95);for(let u=-24;u<=24;u+=6)if(R()<0.7)arbre(R()<0.5?'olive':'fruit',u,18.6,0.9);}
     else{const L={c_longere:19,c_maison:12,c_maison_bois:13,c_chalet:11};
-      for(const c of[1,-1])for(let u=-51;u<44;){const cote=c>0?'haut':'bas',noms=Object.keys(L),nom=noms[Math.floor(R()*3.3)];let w=L[nom];if(u<11&&u+w>-11){u=11.5;continue;}if(u+w>53)break;
+      for(const c of[1,-1])for(let u=-51;u<44;){const noms=Object.keys(L),nom=noms[Math.floor(R()*3.3)];let w=L[nom];if(u<11&&u+w>-11){u=11.5;continue;}if(u+w>53)break;
         mettre(nom,u+w/2,c*(nom==='c_longere'?9.6:10.6),c>0?0:Math.PI);if(R()<0.6)mettre(['c_buches','c_table','c_caisses'][Math.floor(R()*3)],u+w/2+(R()-0.5)*3,c*17,R()*0.4);
         arbre(R()<0.5?'fruit':bois(),u+w+1.6,c*(12+R()*5),0.75);for(let k=0;k<4;k++)arbre('shrub',u+w*R(),c*5.3,0.4);u+=w+3.4+R()*3;}
       mettre('c_puits',0,0.5,0.3);mettre('c_table',5.5,5.5,0.4);mettre('c_table',-6,-5.5,2);mettre('c_caisses',-5.5,6.5,0.2);mettre('c_tonneaux',7,-6,1);arbre('oak',-1,9.5,1.1);arbre('maple',1.5,-9.5,1);mettre('c_tracteur',-38,0.6,0.05);}}
@@ -65,7 +65,7 @@ export function planCampagne({flora,addPente,addCirc}){
     addPente(o.s,o.y-o.sens*4.6,o.s,o.y-o.sens*6,0.6,h+1.2,h+0.44,h-0.6);}
   return {B,P};}
 
-export async function creerCampagne({root,plan,kit,mtx,addFill,T,ANISO}){
+export async function creerCampagne({root,plan,kit,mtx,addFill,T}){
   const t0=performance.now(),fiche=await fetch(new URL('campagne.json',BASE)).then(r=>r.json()),N=fiche.palette.length;
   const tex=(url,srgb,k=1)=>{const t=T(url,srgb,k,k);t.flipY=false;return t;};
   const paire=(nom,cote)=>[tex('modeles/campagne/'+nom+'_c.webp',true,1/cote),tex('modeles/campagne/'+nom+'_n.webp',false,1/cote)];

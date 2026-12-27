@@ -160,7 +160,7 @@ function kitPour(b,H,cap,R){const K=kitStyles();if(!K)return null;const [ls,ly]=
 
 // ---------- plan ----------
 export function planCity(){
-  const r=rng(9071),L=lut(),TAU=Math.PI*2;
+  const r=rng(9071),L=lut();
   // main axes: tilted cross streets, long streets following the ring (the one under the monorail is the widest)
   const X=[];{let s=CT0+70+r()*40;while(s<CT1-60){const bq=s>SEC,a=(r()-0.5)*(bq?0.6:0.45);X.push({s0:s,t:Math.tan(a),c:Math.cos(a),hw:bq?3+r()*1.5:4.5+r()*2});s+=bq?110+r()*120:160+r()*150;}}
   const LG=[{b:-96,a:6,p:510,f:0.5,hw:3},{b:MONO_Y,a:0,p:1,f:0,hw:12.5},{b:38,a:14,p:700,f:1,hw:4.5},{b:92,a:6,p:450,f:4,hw:3}];
@@ -367,7 +367,7 @@ export function planCity(){
     return false;}
   for(let i=0;i<nGround;i++){const A=batiments[i],oA=O[i],[s0,s1,y0,y1]=bbox(oA),ville=A.quartier==='Ville',R=ville?70:40;
     const nb=[];grid.each(s0-R,s1+R,y0-R,y1+R,j=>{if(j>i&&j<nGround)nb.push(j);});
-    for(const j of nb){const Bb=batiments[j],oB=O[j];
+    for(const j of nb){
       const fwd=r()<0.5,[iA,iB]=fwd?[i,j]:[j,i],X0=batiments[iA],X1=batiments[iB],o0=O[iA],o1=O[iB];
       const f=faceTo(o0,o1.s,o1.y);
       // overlap of B's projection on A's face
@@ -376,7 +376,7 @@ export function planCity(){
       const pr=ville?0.42:0.6;if(r()>pr)continue;
       const levels=1+(r()<(ville?0.45:0.3)?1:0)+(r()<0.15?1:0);
       for(let lv=0;lv<levels;lv++){
-        const across=0;let type,w;
+        let type,w;
         const o=Math.max(p0,-f.e)+1.6,o1e=Math.min(p1,f.e)-1.6;if(o1e<o)break;
         // on a kit building, most links leave from the middle of the face: the anchor of the module (ancre_<n>, § 4)
         const u=X0.kit&&o<=0&&o1e>=0&&r()<0.65?0:o+r()*(o1e-o),ps=f.f[0]+f.t[0]*u,py=f.f[1]+f.t[1]*u,hit=rayIn(o1,ps,py,f.n[0],f.n[1]);
@@ -588,7 +588,7 @@ function intervalles(u0,u1,du,ok){const out=[];let a=null,prev=ok(u0),up=u0;if(p
   for(let u=u0+du;;u+=du){const uu=Math.min(u,u1),v=ok(uu);if(v!==prev){const x=bis(up,uu,prev);if(v)a=x;else{out.push([a,x]);a=null;}}prev=v;up=uu;if(uu>=u1)break;}
   if(a!==null&&u1-a>0.05)out.push([a,u1]);return out.filter(([x,y])=>y-x>0.3);}
 // one end of an interval found on a line parallel to the axis, moved to where that line crosses the same boundary
-function affiner(u,du,ok,entree){const a=u-du,b=u+du;if(ok(a)===ok(b))return u;let x0=a,x1=b;const v0=ok(a);
+function affiner(u,du,ok){const a=u-du,b=u+du;if(ok(a)===ok(b))return u;let x0=a,x1=b;const v0=ok(a);
   for(let k=0;k<14;k++){const m=(x0+x1)/2;if(ok(m)===v0)x0=m;else x1=m;}return (x0+x1)/2;}
 
 class GeoRue{constructor(){this.p=[];this.n=[];this.uv=[];this.c=[];}
@@ -720,7 +720,7 @@ function rues({root,RU,T,addFill}){
 // {nom, s, y, h, rot, c}; trees in pits and planter shrubs go to flora at once; obstacles for the walker
 const TEINTES_SCOOTER=[[0.62,0.1,0.08],[0.95,0.95,0.93],[0.12,0.12,0.13],[0.18,0.3,0.55],[0.7,0.72,0.74],[0.45,0.68,0.58],[0.85,0.66,0.18],[0.95,0.6,0.62]];
 const TEINTES_ETAL=[[0.75,0.14,0.1],[0.2,0.35,0.62],[0.22,0.48,0.3],[0.92,0.55,0.12],[0.85,0.82,0.72],[0.55,0.22,0.42]];
-function mobilierRues({RU,plan,flora,free,addCirc:addCirc0,lampPts,jardinieres}){
+function mobilierRues({RU,flora,free,addCirc:addCirc0,lampPts,jardinieres}){
   // obstacles kept in MOB.obs: they go (h = −1000) if the furniture cannot be drawn after all (kit unavailable)
   const obs=[],addCirc=(...a)=>{const o=addCirc0(...a);obs.push(o);return o;};
   const R=rng(7319),{HK,BORD}=RUE,MOB=[],occ=hashGrid(6),pris=[],blanc=new THREE.Color(1,1,1);
@@ -1106,7 +1106,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
       for(let k=0;k<n;k++){const A=p.a.pt(p.u0+(p.u1-p.u0)*k/n,p.sg*p.o),B=p.a.pt(p.u0+(p.u1-p.u0)*(k+1)/n,p.sg*p.o),ds=B[0]-A[0],dy=B[1]-A[1];
         quay.push([(A[0]+B[0])/2,(A[1]+B[1])/2,p.sg,Math.atan2(dy,ds),Math.hypot(ds,dy),RUE.HK]);addPente(...A,...B,0.1,1.25,1.25,0);}}}
   // ---- (lot « sol, rues et lisières ») after every draw of the shared rnd(): own random numbers from here on
-  const MOB=RU?mobilierRues({RU,plan,flora,free,addCirc,lampPts,jardinieres:!!CATALOGUE}):[];
+  const MOB=RU?mobilierRues({RU,flora,free,addCirc,lampPts,jardinieres:!!CATALOGUE}):[];
   // passerelles piétonnes du canal (interior.js en pose le tablier et les obstacles) : travées de 2 m
   if(RU)for(const s of pietons){const yr=riverY(s),L=riverHalf(zoneW(s),s)*2+3,n=Math.round(L/2);if(towerD(s,yr)>=30)for(let k=0;k<n;k++)MOB.push({nom:'pont',s,y:yr-L/2+(k+0.5)*L/n,h:0,rot:Math.PI/2,lx:L/n/2,c:new THREE.Color(1,1,1)});}
   if(RU)placesRayons({flora,addCirc,MOB});
@@ -1146,7 +1146,7 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     // night of the kit (§ 1): grey, dirty, dull signs by day; by night, windows in their own colours (not burnt white
     // under the bloom of the city, threshold ≈ 1.45) and neons that bleed into the haze
     let reg=null,nuitK=0;const regler=()=>{if(!reg)return;const k=nuitK;reg.fenJour.value=0.025;reg.fenNuit.value=0.55;reg.neonJour.value=0.55;reg.neonNuit.value=5.0;reg.sale.value=1.12-0.22*k;};
-    const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,onKit:kit=>{reg=kit.reglages;regler();},...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;})
+    const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addCirc,addPente,free,attente,lampes,onKit:kit=>{reg=kit.reglages;regler();},...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;})
       // street furniture once the kit (its material library) is in and the lamps under low decks are known
       .then(async r=>{const sans=()=>{for(const x of MOB.obs||[])x.h=-1e3;};if(!RU)return r;
         if(r?.kit_)try{r.rue=await poserMobilier({root,kit:r.kit_,mtx,MOB,lampPts,cachees,register:o.register,remplaces:[pole,head]});}catch(e){sans();console.warn('Ville : mobilier urbain indisponible, lampadaires provisoires conservés',e);}
@@ -1222,13 +1222,11 @@ function majProches(player){fabriquer(player);if(aRevoir){aRevoir--;detailP=null
     const o=d<x.demi+R_OMBRE?1:0;if(o!==x.o){x.o=o;x.meshes.forEach((m,i)=>m.castShadow=!!o&&x.cs[i]);}}}
 function majLoin(player,fog){const D=player&&fog&&fog.density?2.3/fog.density:Infinity;
   for(const x of LOINS){let v=true;if(D<Infinity){let d=1e9;for(const o of[0,C,-C]){const p=player.s+o;d=Math.min(d,p<x.s0?x.s0-p:p>x.s1?p-x.s1:0);}v=d<D;}x.m.visible=v;}}
-let BUDGET=60000;   // triangles of a near kit building (modules first, then the add-ons up to this cap)
-export const reglerBudget=b=>{BUDGET=b;};
+const BUDGET=60000;   // triangles of a near kit building (modules first, then the add-ons up to this cap)
 const P3=(s,y,h,v=new THREE.Vector3())=>{const f=s/FLOOR;return v.set(Math.cos(f)*(FLOOR-h),y,Math.sin(f)*(FLOOR-h));};
 const UP3=(s,v=new THREE.Vector3())=>{const f=s/FLOOR;return v.set(-Math.cos(f),0,-Math.sin(f));};
 // ring coordinates of a point and of a horizontal direction given in station coordinates
 function ringOf(p){let s=Math.atan2(p.z,p.x)*FLOOR;if(s<0)s+=C;return {s,y:p.y,h:FLOOR-Math.hypot(p.x,p.z)};}
-function ringDir(n,s){const f=s/FLOOR;return [-n.x*Math.sin(f)+n.z*Math.cos(f),n.y];}
 
 // same footprint (ring coordinates: s is an angle, so a footprint widens along s by h / FLOOR as it rises, 1 m at most)
 const sameObb=(a,b)=>Math.abs(a.s-b.s)<0.3&&Math.abs(a.y-b.y)<0.3&&Math.abs(a.hx-b.hx)<0.3&&Math.abs(a.hz-b.hz)<0.3;
@@ -1279,8 +1277,8 @@ function fusionLoin(bm,parent,tronconDe,proxies){const M=new THREE.Matrix4(),p=n
     if(!pr){let vis=true;const L=[];pr={L,get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,I] of L)for(const i of I)m.setVisibleAt(i,v);}};proxies.set(ch,pr);}
     pr.L.push([bm,ids]);}}
 
-async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,ANISO=8,register,onEtape=null,onFichier=null,onKit=null}){
-  const t0=performance.now(),yieldUI=()=>new Promise(r=>setTimeout(r,0)),B=plan.batiments,K=kitStyles();
+async function assemblerVille({root,plan,mtx,U,fillU,addCirc,addPente,free,attente,lampes,ANISO=8,register,onEtape=null,onFichier=null,onKit=null}){
+  const t0=performance.now(),yieldUI=()=>new Promise(r=>setTimeout(r,0)),B=plan.batiments;
   const {chargerKit}=await import('./ville/kit.js');
   const kit=await chargerKit({nuit:U.uNight,fill:fillU,anisotropie:ANISO,onEtape:onFichier});onKit&&onKit(kit);
   const base=new URL('./modeles/ville/passerelles/',import.meta.url);

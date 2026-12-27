@@ -134,15 +134,6 @@ def normal_from_height(hgt, strength):
     return np.stack([nx / l * 0.5 + 0.5, ny / l * 0.5 + 0.5, nz / l * 0.5 + 0.5], 2)
 
 def srgb(h): return np.array([((h >> s) & 255) / 255 for s in (16, 8, 0)], np.float32)
-def rect(a, x0, y0, x1, y1, col, alpha=None):
-    """Remplit un rectangle (coordonnées 0..1, y vers le bas) d'une couleur, avec mélange facultatif."""
-    h, w = a.shape[:2]
-    X0, X1 = int(round(x0 * w)), int(round(x1 * w)); Y0, Y1 = int(round(y0 * h)), int(round(y1 * h))
-    if X1 <= X0 or Y1 <= Y0: return
-    c = np.asarray(col, np.float32)
-    if alpha is None: a[Y0:Y1, X0:X1, :len(c)] = c
-    else: a[Y0:Y1, X0:X1, :len(c)] = a[Y0:Y1, X0:X1, :len(c)] * (1 - alpha) + c * alpha
-
 # ---------------------------------------------------------------- 1 bis. repli sans téléchargement : textures CC0 du dépôt + procédural
 #  tex/f, tex/g : photos Poly Haven (CC0) déjà publiées avec le diorama ; le reste est généré ici.
 SOURCES = {}

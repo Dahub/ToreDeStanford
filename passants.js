@@ -10,7 +10,7 @@
 // Hasard privé : la suite commune rnd du diorama n'est pas touchée.
 // =====================================================================================================================
 import * as THREE from 'three';
-import {FLOOR,dS,sm,wrapS} from './zones.js';
+import {FLOOR,dS,wrapS} from './zones.js';
 import {NOEUDS,TSL,cleUnique,partage} from './rendu.js';
 
 const BASE=new URL('./modeles/ville/passants/',import.meta.url);

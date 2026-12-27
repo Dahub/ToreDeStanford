@@ -6,7 +6,7 @@
 // ============================================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, uniform, attribute, varying, vec2, vec3, vec4, float, fract, mod, dot, mix, smoothstep, clamp, max, abs, pow, exp, sqrt,
+  Fn, uniform, attribute, varying, vec3, vec4, float, fract, mod, dot, mix, smoothstep, clamp, max, abs, pow, exp, sqrt,
   length, normalize, select, If, Discard, positionGeometry, positionView, cameraProjectionMatrix, cameraViewMatrix, modelViewMatrix,
   screenSize,
 } from 'three/tsl';

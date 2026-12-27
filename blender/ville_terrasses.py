@@ -30,7 +30,6 @@
 #  Couleurs de sommets cuites sur le processeur (VILLE_Q : 0,25 essais → 1 final).
 # ============================================================================
 import bpy, math, os, sys, json, time
-from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ville_commun as VC
 from ville_commun import Maillage, V3, log
@@ -78,10 +77,6 @@ def meneaux(m, xs, z0, z1, mm, sail=0.12, ep=0.07, prof=0.1):
 
 def traverse(m, z0, z1, mm, sail=0.1):
     m.box(-u, -sail, z0, u, 0.05, z1, mm, skip=('-x', '+x'))
-
-def fond(m, mm=ALUS, y=0.12):
-    """Arrière de la travée (jamais vu de face) : ferme le volume derrière les vitres pour la cuisson."""
-    m.quad((u, 3.0, 0.0), (-u, 3.0, 0.0), (-u, 3.0, H), (u, 3.0, H), mm)
 
 # ---------------------------------------------------------------- secteur Ville : métal et verre
 def v_rideau():

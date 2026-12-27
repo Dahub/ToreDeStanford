@@ -12,7 +12,7 @@
 // ============================================================================
 //  ui : l'interface commune (interface.js), qui dessine mesures et actions d'après desc.mode, et écoute Espace et Échap
 export function createDescent(o) {
-  const { THREE, ui, scene, elev, ELEV, canvas, sunDir, SUN0, spinAxis, sky, farScene, sunLight, sunCol, starsU, P_RAD, P_DIST, ALT_KM, MU, T_DAY, audio } = o;
+  const { THREE, ui, scene, elev, ELEV, canvas, sunDir, SUN0, spinAxis, sky, farScene, sunLight, sunCol, starsU, P_RAD, P_DIST, ALT_KM, T_DAY } = o;
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -70,7 +70,7 @@ export function createDescent(o) {
   }
 
   // ------------------------------------------------ caméra : autour de la cabine (glisser, molette, flèches)
-  let active = false, tau = 0, yawU = 0, pitchU = 0, dist = 95, fast = false, arrived = false, drag = null, warp = 1, capped = {}, lastT = 0, prevPos = V3();
+  let active = false, tau = 0, yawU = 0, pitchU = 0, dist = 95, fast = false, arrived = false, drag = null, warp = 1, capped = {}, prevPos = V3();
   const yaw0 = Math.atan2(U2.x, U2.z), yawN = Math.atan2(spinAxis.x, spinAxis.z), dYaw = Math.atan2(Math.sin(yaw0 - yawN), Math.cos(yaw0 - yawN)); // départ côté nord (quai des passagers), puis côté éclairé
   const keys = new Set();
   canvas.addEventListener('pointerdown', e => { if (!active) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
@@ -85,7 +85,7 @@ export function createDescent(o) {
   addEventListener('blur', () => keys.clear());
 
   // ------------------------------------------------ ciel qui tourne (le temps passe), lumière sur la cabine
-  const _q = new THREE.Quaternion(), _rc = V3(), _e = new THREE.Euler();
+  const _q = new THREE.Quaternion(), _rc = V3();
   // repère local de la colonie : nord = axe de rotation, haut = +Y ; l'est est du côté où le soleil se lève
   // (le ciel tourne de +angle autour de spinAxis dans setSky, donc est = haut × nord)
   const EAST = V3().crossVectors(V3(0, 1, 0), spinAxis).normalize();
@@ -120,7 +120,7 @@ export function createDescent(o) {
 
   // ------------------------------------------------ entrée / sortie
   function start() {
-    active = true; tau = 0; arrived = false; yawU = 0; pitchU = 0; dist = 80; fast = false; capped = {}; keys.clear(); drag = null; lastT = 0;
+    active = true; tau = 0; arrived = false; yawU = 0; pitchU = 0; dist = 80; fast = false; capped = {}; keys.clear(); drag = null;
     cabin.visible = true; elev.setTraffic(false); elev.setQuai(0, false);
     cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
     state(0); prevPos.copy(st.pos); update(0);

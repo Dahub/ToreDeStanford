@@ -14,10 +14,10 @@
 # ============================================================================
 import bpy, math, os, sys, json, random, time
 import numpy as np
-from mathutils import Vector, Matrix
+from mathutils import Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ville_commun as VC
-from ville_commun import Maillage, Facade, V3, UP, log, mat
+from ville_commun import Maillage, Facade, V3, log
 import atelier as ATL
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -38,9 +38,6 @@ MOTS_V = ['HÔTEL', 'BAR', 'BAINS', 'JEUX', 'THÉ', 'CAFÉ', 'NUIT', 'SOINS', 'P
 
 RAJ = []    # (Maillage, méta)
 def ajout(m, typ, **meta): RAJ.append((m, dict(type=typ, **meta)))
-
-def mrot(ang):   # rotation autour de Z
-    return Matrix.Rotation(ang, 4, 'Z')
 
 # ---------------------------------------------------------------- climatiseurs
 def clim(var):

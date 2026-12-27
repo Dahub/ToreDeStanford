@@ -18,7 +18,6 @@
 #  courbes de ceinture et de toit, d'où des vitrages aux bords nets ; feux, joints et témoins sont projetés sur la tôle.
 # ============================================================================
 import bpy, bmesh, math, os, sys, json
-import numpy as np
 from mathutils import Vector as V3, Matrix
 from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

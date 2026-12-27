@@ -26,10 +26,10 @@ import math, os, sys, random
 from contextlib import contextmanager
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import colonie_commun as C
-from colonie_commun import Piece, V3, UP, Matrix, log
-from colonie_commun import PEINT, SOMBRE, GRILLE, GARDE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
+from colonie_commun import Piece, V3, UP, Matrix
+from colonie_commun import PEINT, SOMBRE, GRILLE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
 import numpy as np
-import bpy, bmesh
+import bpy
 
 rng = random.Random(1001)
 

@@ -135,7 +135,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   // ---------------------------------------------------------------- chaîne de rendu (EffectComposer en WebGL, RenderPipeline en WebGPU)
   const pr = renderer.getPixelRatio(), W0 = Math.max(1, dom.clientWidth), H0 = Math.max(1, dom.clientHeight);
   const PP = NOEUDS ? SN.postSurface({ renderer, scene, camera, lowEnd }) : await postWebGL();
-  const { composer, ao, bloom, finish, rt } = PP;
+  const { composer, finish } = PP;
   async function postWebGL() {
     const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }, { ShaderPass }, { GTAOPass }, { bloomR170 }] = await Promise.all([
       import('three/addons/postprocessing/EffectComposer.js'), import('three/addons/postprocessing/RenderPass.js'), import('three/addons/postprocessing/UnrealBloomPass.js'),
@@ -271,7 +271,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     camera.position.copy(seatAt(endY)); goTo('tour', 3.2); }
 
   // ---------------------------------------------------------------- temps, tempête
-  let simT = ((hour % 4) + 4) % 4 * 3600, scale = timeScale, stormTarget = 0, storm = 0, lastSun = null;
+  let simT = ((hour % 4) + 4) % 4 * 3600, scale = timeScale, stormTarget = 0, storm = 0;
   const sunDir = V3(), focusV = V3(), sk = {}, camAlt = { v: 0 };
   let exposure = 1;
   function sunAt(s) { const a = 2 * Math.PI * (s / DAY - 0.5); sunDir.set(-Math.sin(a), Math.cos(a) * Math.cos(TILT), Math.cos(a) * Math.sin(TILT)).normalize(); return sunDir; }

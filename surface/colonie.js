@@ -622,7 +622,7 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     };
     // ateliers et hangars : variante d'après la longueur tirée ; portes (Blender : x, hauteur) pour les halos
     const HANGARS = { urb_atelier_A: [20, 12, [[-3, 5.5]]], urb_atelier_B: [30, 16, [[-5.5, 5.5], [5.5, 5.5]]], urb_hangar_C: [38, 20, [[-12, 7.5], [0, 7.5], [12, 7.5]]], urb_hangar_D: [16, 14, [[0, 5.5]]] };
-    for (const [cx, cz, zi] of cells) {
+    for (const [cx, cz] of cells) {
       if (placed >= N) break;
       const x = cx + (rnd() - 0.5) * 4, z = cz + (rnd() - 0.5) * 4;
       const k = rnd(), ry = -TH;
@@ -1183,21 +1183,4 @@ export function buildColony(THREE, M, own, lowEnd, plan0 = null, kit = null) {
     own.mat.add(mat); const halos = halo || new THREE.Points(g, mat); halos.frustumCulled = false; halos.userData.noAO = true; halos.name = 'halos'; root.add(halos);
     anim.push((t, simT, night) => { mat.uniforms.uN.value = night * 0.9; mat.uniforms.uPx.value = innerHeight; halos.visible = night > 0.02; }); }
   return { group: root, plan, anim, portPads, domes };
-}
-
-// fusion simple de géométries non indexées (sans dépendre d'un import)
-function mergeSimple(THREE, list) {
-  const gs = list.map(g => g.index ? g.toNonIndexed() : g); let n = 0; gs.forEach(g => n += g.attributes.position.count);
-  const p = new Float32Array(n * 3), no = new Float32Array(n * 3); let o = 0;
-  gs.forEach(g => { p.set(g.attributes.position.array, o * 3); no.set(g.attributes.normal.array, o * 3); o += g.attributes.position.count; });
-  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.BufferAttribute(p, 3)); out.setAttribute('normal', new THREE.BufferAttribute(no, 3)); return out;
-}
-// petit assembleur pour les objets mobiles (géométrie en repère local)
-class BatchLite {
-  constructor(THREE, M, own) { this.b = new Batch(THREE, M, own); this.T = THREE; this.G = { box: new THREE.BoxGeometry(1, 1, 1), c16: new THREE.CylinderGeometry(1, 1, 1, 16), c24: new THREE.CylinderGeometry(1, 1, 1, 24), c32: new THREE.CylinderGeometry(1, 1, 1, 32), cone: new THREE.ConeGeometry(1, 1, 24), sph: new THREE.SphereGeometry(1, 10, 8) }; }
-  box(k, x, y, z, w, h, d, ry = 0) { this.b.add(k, this.G.box, x, y, z, ry, 0, 0, w, h, d); }
-  cyl(k, x, y, z, r, h, seg, open) { const g = open ? (this.G.o32 ||= new this.T.CylinderGeometry(1, 1, 1, 32, 1, true)) : seg >= 32 ? this.G.c32 : seg >= 24 ? this.G.c24 : this.G.c16; this.b.add(k, g, x, y, z, 0, 0, 0, r, h, r); }
-  cone(k, x, y, z, r, h, rx) { this.b.add(k, this.G.cone, x, y, z, 0, rx, 0, r, h, r); }
-  sph(k, x, y, z, r) { this.b.add(k, this.G.sph, x, y, z, 0, 0, 0, r, r, r); }
-  build(name) { const g = this.b.build(name, { blanc: 3, gris: 2, sombre: 2, orange: 2, tole: 3 }); Object.values(this.G).forEach(x => x.dispose()); return g; }
 }

@@ -4,6 +4,8 @@ Ce document est la référence des sessions qui étendent le pilote « ville de 
 `pilote-ville-verre`). Il remplace la direction artistique de `docs/ville-cyberpunk.md` § 1. Les § 2 à 6 de ce
 document restent valables : géographie, zones réservées, repère, kit modulaire, formats.
 
+> Pilote et lots terminés : tout est dans `main`, et la branche `pilote-ville-verre` citée ici est abandonnée.
+
 Une session ne modifie ni ce fichier ni le `README.md`. Elle signale dans son rapport ce qu'il faudrait y changer.
 
 ## 1. Direction artistique
@@ -18,7 +20,7 @@ des murs qui ne vont pas avec la ville.
   graphite, exosquelettes, verre émaillé, socles de granit. La nuit : filets de LED, enseignes géantes, bureaux
   allumés. Il n'y a plus de béton sale ni de brique.
 - **Bas-Quartiers : la rue d'Asie de l'Est, la nuit.** Photo de référence de David :
-  `C:\Users\David\Documents\sources\repos\ToreDeStanford\blender\_cuisson\references\reference-bas-quartiers.webp`.
+  `blender/_cuisson/references/reference-bas-quartiers.webp`.
   Elle n'est pas dans git : la lire à ce chemin absolu, ne pas la copier dans le dépôt.
   - immeubles de 4 à 8 étages, façades en petit carrelage gris ou beige (mosaïque de 5 cm), dalles en saillie ;
   - devant presque chaque fenêtre, une cage à barreaux d'inox en saillie (« iron window »), avec un auvent de tôle,

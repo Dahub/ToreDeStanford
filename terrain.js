@@ -152,13 +152,13 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
   dataTex.wrapS=THREE.RepeatWrapping;dataTex.wrapT=THREE.ClampToEdgeWrapping;dataTex.minFilter=dataTex.magFilter=THREE.LinearFilter;dataTex.needsUpdate=true;
 
   // ---------- water ----------
-  function waterNormal(seed){const S=512,cv=document.createElement('canvas');cv.width=cv.height=S;const x=cv.getContext('2d'),img=x.createImageData(S,S);
+  function waterNormal(){const S=512,cv=document.createElement('canvas');cv.width=cv.height=S;const x=cv.getContext('2d'),img=x.createImageData(S,S);
     const waves=[];for(let k=0;k<14;k++){const a=Math.random()*Math.PI*2,f=1+Math.floor(Math.random()*9);waves.push([Math.round(Math.cos(a)*f),Math.round(Math.sin(a)*f)||1,Math.random()*6.28,1/(f*0.8+1)]);}
     const Hf=(u,v)=>{let s=0;for(const w of waves)s+=Math.sin((w[0]*u+w[1]*v)*Math.PI*2/S+w[2])*w[3];return s;};
     for(let j=0;j<S;j++)for(let i=0;i<S;i++){const dx=Hf(i+1,j)-Hf(i-1,j),dy=Hf(i,j+1)-Hf(i,j-1);let nx=-dx*9,ny=-dy*9,nz=1;const l=Math.hypot(nx,ny,nz);const q=(j*S+i)*4;
       img.data[q]=(nx/l*0.5+0.5)*255;img.data[q+1]=(ny/l*0.5+0.5)*255;img.data[q+2]=(nz/l*0.5+0.5)*255;img.data[q+3]=255;}
     x.putImageData(img,0,0);const t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=ANISO;return t;}
-  const wn1=waterNormal(1),wn2=waterNormal(2);wn1.repeat.set(Math.round(C/3.36),Math.round(2*WY/3.9));wn2.repeat.set(Math.round(C/6.1),Math.round(2*WY/7.2));
+  const wn1=waterNormal(),wn2=waterNormal();wn1.repeat.set(Math.round(C/3.36),Math.round(2*WY/3.9));wn2.repeat.set(Math.round(C/6.1),Math.round(2*WY/7.2));
   const waterMat=new THREE.MeshPhysicalMaterial({color:0x07242a,roughness:0.06,metalness:0,transparent:true,opacity:0.9,normalMap:wn1,normalScale:new THREE.Vector2(0.28,0.28),
     clearcoat:0.6,clearcoatRoughness:0.03,clearcoatNormalMap:wn2,clearcoatNormalScale:new THREE.Vector2(0.2,0.2),envMapIntensity:1.0,depthWrite:false,side:THREE.DoubleSide});
   const wU={uData:{value:dataTex},uWT:{value:0},tRefl:{value:null},uTexMat:{value:new THREE.Matrix4()},uReflOn:{value:0}};

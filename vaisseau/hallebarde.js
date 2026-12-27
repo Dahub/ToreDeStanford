@@ -9,14 +9,14 @@
 //  · deux sponsons blindés portant les tourelles doubles, deux tourelles ventrales, 6 secondaires, ~100 PDC
 //  · ailes-radiateurs horizontales à l'arrière, trois tuyères
 // ============================================================================
-import { getAtelier, sec, secLerp, rosterIndex, vec } from './kit-mil.js';
+import { getAtelier, sec, rosterIndex, vec } from './kit-mil.js';
 const { add, mul, nrm } = vec;
 
 export function buildHallebarde({ THREE, ANISO = 8, onProgress, texBase, atelier, key = 'hallebarde', seed = 211 } = {}) {
   const A = atelier ? (atelier.refs++, atelier) : getAtelier({ THREE, ANISO, onProgress, texBase });
   const R = A.ROSTER[rosterIndex(key)], ri = rosterIndex(key);
   const F = A.forge({ name: R.name, seed, uvS: 64 });
-  const { rnd, V3, light, turret, decal, engine, rcs, addI, gb, on, body, pdcAlong } = F;
+  const { light, turret, decal, engine, rcs, addI, gb, on, body, pdcAlong } = F;
   const LV = A.LV;
   const INFO = {
     name: R.name.charAt(0) + R.name.slice(1).toLowerCase(), registry: `${R.code} ${R.num}`, operator: A.NAVY.name,
@@ -29,7 +29,7 @@ export function buildHallebarde({ THREE, ANISO = 8, onProgress, texBase, atelier
   const H = [D(-400, 0.85), D(-330, 1), D(-20, 1), D(200, 0.96), D(290, 0.72), D(330, 0.42)];
 
   // --------- marquages (avant le blindage)
-  for (const [k, s] of [[1, 1], [3, -1]]) { // pans inclinés bâbord (+X) / tribord (−X)
+  for (const k of [1, 3]) { // pans inclinés bâbord (+X) / tribord (−X)
     { const f = on(H, k, 40, 0.42); decal(f.P, f.en, [0, 1, 0], 150, 18.75, LV.name(ri), 1.6, { sink: 2 }); }
     { const f = on(H, k, 255, 0.45); decal(f.P, f.en, [0, 1, 0], 40, 40, LV.num(ri), 1.6, { sink: 2 }); }
     { const f = on(H, k, -260, 0.5); decal(f.P, f.en, [0, 1, 0], 34, 34, LV.emblem, 1.6, { sink: 2 }); }

@@ -30,7 +30,7 @@
 import math, os, sys, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import colonie_commun as C
-from colonie_commun import Piece, V3, UP, Matrix, rot_vers, decale, log
+from colonie_commun import Piece, V3, UP, Matrix, rot_vers, decale
 from colonie_commun import PEINT, SOMBRE, ROUILLE, SACS, GRILLE, GARDE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
 import numpy as np
 

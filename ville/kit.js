@@ -86,7 +86,6 @@ export function hasard(graine) {
   f.ent = (a, b) => a + Math.floor(f() * (b - a + 1));
   return f;
 }
-const hashP = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return s - Math.floor(s); };
 
 // ---------------------------------------------------------------- matériaux
 const GLSL_HASH = `float kitH(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }`;

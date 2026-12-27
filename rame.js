@@ -1,7 +1,7 @@
 // Plan d'une rame du monorail, partagé par life.js (portes), bord.js (le promeneur) et voyageurs.js. Il suit
 // blender/monorail.py : y toucher ici sans refaire le modèle (ou l'inverse) décale les gens des sièges et des portes.
 // Repère : x le long de l'anneau depuis le milieu de la rame (l'avant vers +x), y en travers ; mètres.
-export const NC=4,PAS_V=14.1,BAIE=3.2,DEMI_BAIE=0.7;
+export const NC=4,PAS_V=14.1,BAIE=3.2;
 const NEZ=3.2,L_NEZ=3.4;                         // le nez commence à 3,2 m du milieu des voitures de tête
 // voiture où tombe x, et abscisse l dans cette voiture ; en queue, l est comptée vers le nez elle aussi
 export const voiture=x=>{const c=Math.max(0,Math.min(NC-1,Math.round((NC-1)/2-x/PAS_V))),l=x-((NC-1)/2-c)*PAS_V,q=c===NC-1;return {c,bout:c===0||q,l:q?-l:l,sens:q?-1:1};};

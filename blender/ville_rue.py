@@ -45,11 +45,6 @@ def bruit(n, echelle, pente=2.0, graine=None):
     r = np.real(np.fft.ifft2(np.fft.fft2(w) * k))
     return (r - r.mean()) / (r.std() + 1e-9)
 
-def flou(a, r):
-    """Flou gaussien périodique de rayon r px."""
-    n = a.shape[0]; f = np.fft.fftfreq(n)[:, None] ** 2 + np.fft.fftfreq(n)[None, :] ** 2
-    return np.real(np.fft.ifft2(np.fft.fft2(a) * np.exp(-f * (2 * math.pi * r) ** 2 / 2)))
-
 def normales(h, force):
     """Normales OpenGL (+Y vers le haut de l'image) d'une hauteur périodique (en px de hauteur × force)."""
     dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5 * force

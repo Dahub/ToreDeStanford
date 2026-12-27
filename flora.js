@@ -7,7 +7,7 @@ import { NOEUDS } from './rendu.js';
 const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: the foliage shader in TSL
 import { register as lodRegister, thinCards } from './lod.js';
 import { textureFeuillage, textureDessin, SEUIL } from './feuillage.js';
-import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,dS,beachW,routeD,ROUTE_HW,reserve} from './zones.js';
+import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,dS,beachW,routeD,ROUTE_HW,reserve} from './zones.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -148,7 +148,7 @@ export function createFlora({ANISO,addCirc}){
   const rockMat=new THREE.MeshStandardMaterial({map:T('tex/g/mossy_rock_diff.jpg',true,2,2),normalMap:T('tex/g/mossy_rock_nor_gl.jpg',false,2,2),roughness:0.9});
 
   // ---------- instances ----------
-  const NCH=24,CH=C/NCH,NCH_LOW=160,TREE_NEAR=450,nearOnly=[],items=[],LOW=new Set(['shrub','vine','lavender','flowers','fern','hedge']),NOSHADOW=new Set(['lavender','flowers','fern']);
+  const NCH=24,NCH_LOW=160,TREE_NEAR=450,nearOnly=[],items=[],LOW=new Set(['shrub','vine','lavender','flowers','fern','hedge']),NOSHADOW=new Set(['lavender','flowers','fern']);
   const add=(type,s,y,sc,tint=1,rot=Math.random()*Math.PI*2,lift=null)=>{s=wrapS(s);const h=lift??heightAt(s,y)-0.15;
     // rien ne pousse sur la route de campagne ni sur ses accotements (l'obstacle reste posé, inerte : free() inchangé)
     if(lift===null&&reserve(s,y))return;   // cours de ferme, abords des chalets, chemins

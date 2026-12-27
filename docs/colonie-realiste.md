@@ -4,6 +4,8 @@ Document de référence pour toutes les sessions qui passent la colonie de Port-
 session **ne modifie pas** ce fichier ni le `README.md` : elle signale dans son rapport final ce qu'il faudrait y
 changer, la session de pilotage s'en charge à la fusion.
 
+> Chantier terminé : tout est dans `main`, et la branche `pilote-colonie-habitats` citée ici n'existe plus.
+
 Point de départ : la branche `pilote-colonie-habitats`. Les habitats modulaires y sont déjà faits : c'est
 **la référence visuelle et technique** (`blender/colonie_habitats.py`, section « habitats modulaires » de
 `surface/colonie.js`, lieu « Habitats modulaires » du menu Colonie).

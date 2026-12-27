@@ -12,7 +12,7 @@
 // ============================================================================
 import * as THREE from 'three/webgpu';
 import {
-  pass, uniform, screenUV, vec2, vec3, vec4, float, dot, mix, smoothstep, max, abs, exp, length, cos, sin, Fn, If, Loop,
+  pass, uniform, screenUV, vec2, vec3, vec4, float, dot, mix, smoothstep, max, abs, exp, length, Fn, If,
 } from 'three/tsl';
 import { bloomR170, occlusion, tonalite, finitionStation } from './post-tsl.js';
 import { compilerPasse } from './rendu.js';

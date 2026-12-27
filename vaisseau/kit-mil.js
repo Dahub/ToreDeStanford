@@ -203,7 +203,7 @@ function makeAtelier({ THREE, ANISO = 8, onProgress = () => { }, texBase }) {
     bridge: [1536, 1024, 512, 128], grille: [1536, 1152, 512, 128], bayWall: [1536, 1280, 512, 256],
     plain: [0, 1536, 1024, 512], plainDark: [1024, 1536, 1024, 512],
   };
-  const INK = '#e6e3da', RED = '#9a2a20', DARKINK = '#1b1c1f';
+  const INK = '#e6e3da', RED = '#9a2a20';
   // insigne inventé de la MCA : étoile à huit branches dans un anneau brisé, deux chevrons dessous
   function emblem(g, cx, cy, R, fg, acc) {
     g.save(); g.translate(cx, cy);
@@ -518,11 +518,9 @@ function forge(A, { name = 'vaisseau', seed = 1, uvS = 64 } = {}) {
     out.setIndex(new THREE.BufferAttribute(idx, 1)); out.computeBoundingSphere(); own.geo.add(out); return out;
   };
   const lightSets = [], turretSets = [];
-  let lodDist = {};
   function assemble({ parents = {}, secZ = {}, lod = {}, shadow = true } = {}) {
     const P = { S: group, ...parents };
     const dG = lod.greeble ?? 1500, dR = lod.rcs ?? 2500, dL = lod.light ?? 2000, farK = lod.lightScale ?? 4, dP = lod.pdc ?? 2200, dS = lod.sec ?? 6000;
-    lodDist = { dG, dR, dL, dP, dS };
     for (const [k, g] of gbs) if (g.count) put(k, g.geo());
     gbs.clear();
     const parentOf = grp => P[grp] || P.S;
