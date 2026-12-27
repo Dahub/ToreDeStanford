@@ -21,7 +21,7 @@ function hasard(g){let a=(g>>>0)^0x9e3779b9;return ()=>{a|=0;a=(a+0x6d2b79f5)|0;
 
 const PEINTURES=[[0.72,0.73,0.74],[0.72,0.73,0.74],[0.36,0.38,0.40],[0.10,0.11,0.12],[0.035,0.037,0.042],[0.03,0.075,0.19],[0.30,0.03,0.025],[0.16,0.23,0.18],[0.45,0.37,0.26],[0.05,0.19,0.24]];
 const TYPES={citadine:{part:0.30,teintes:PEINTURES},berline:{part:0.22,teintes:PEINTURES},taxi:{part:0.13,teintes:[[0.80,0.36,0.03]]},fourgon:{part:0.14,teintes:[[0.74,0.75,0.75],[0.74,0.75,0.75],[0.42,0.47,0.44],[0.09,0.14,0.22]]},
-  scooter:{part:0.21,teintes:[[0.55,0.07,0.05],[0.75,0.75,0.72],[0.06,0.06,0.07],[0.07,0.16,0.36],[0.22,0.42,0.32],[0.70,0.42,0.06]]},bus:{part:0,teintes:[[0.68,0.70,0.70],[0.06,0.30,0.33]]}};
+  scooter:{part:0.21,teintes:[[0.55,0.07,0.05],[0.75,0.75,0.72],[0.06,0.06,0.07],[0.07,0.16,0.36],[0.22,0.42,0.32],[0.70,0.42,0.06]]},scooter_gare:{part:0,teintes:[]},bus:{part:0,teintes:[[0.68,0.70,0.70],[0.06,0.30,0.33]]}};
 
 // ---------------------------------------------------------------------------------------------------------------- réseau
 export function reseau({RU,world,heightAt,inEsplanade,towerD}){
@@ -73,13 +73,13 @@ function matiere(addFill,reg){
   if(NOEUDS){const {attribute,uv,mix,vec3,step,float}=TSL;addFill(m);
     const te=attribute('aTeinte','vec4'),coul=attribute('color','vec3'),u0=uv(0),u1=uv(1),av=step(0.2,u1.y).mul(float(1).sub(step(0.6,u1.y))),ar=step(0.6,u1.y);
     m.colorNode=coul.mul(mix(vec3(1),te.rgb,u1.x)).mul(partage(reg.corps));m.roughnessNode=u0.x;m.metalnessNode=u0.y;
-    m.emissiveNode=m.emissiveNode.add(coul.mul(av.mul(partage(reg.avant)).add(ar.mul(partage(reg.arriere)).mul(te.a))));}
+    m.emissiveNode=m.emissiveNode.add(coul.mul(av.mul(partage(reg.avant)).mul(step(0.01,te.a)).add(ar.mul(partage(reg.arriere)).mul(te.a))));}
   else addFill(m,'vehicule',sh=>{sh.uniforms.uAvant=reg.avant;sh.uniforms.uArriere=reg.arriere;sh.uniforms.uCorps=reg.corps;
     const v='varying vec3 vCoul;varying vec4 vTe;varying vec2 vMa;varying vec2 vLu;\n';
     sh.vertexShader='attribute vec4 aTeinte;attribute vec3 aCoul;attribute vec2 aMat;attribute vec2 aLum;\n'+v+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvCoul=aCoul;vTe=aTeinte;vMa=aMat;vLu=aLum;');
     sh.fragmentShader='uniform float uAvant,uArriere,uCorps;\n'+v+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=uCorps*vCoul*mix(vec3(1.0),vTe.rgb,vLu.x);')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=vMa.x;').replace('#include <metalnessmap_fragment>','float metalnessFactor=vMa.y;')
-      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vCoul*(step(0.2,vLu.y)*(1.0-step(0.6,vLu.y))*uAvant+step(0.6,vLu.y)*uArriere*vTe.a);');});
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vCoul*(step(0.2,vLu.y)*(1.0-step(0.6,vLu.y))*uAvant*step(0.01,vTe.a)+step(0.6,vLu.y)*uArriere*vTe.a);');});
   return m;}
 
 async function charger(){
@@ -94,7 +94,7 @@ async function charger(){
   return {G,F};}
 
 // ----------------------------------------------------------------------------------------------------------- circulation
-export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex}){
+export async function creerCirculation({root,RU,abris=[],scooters=[],world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex}){
   const {G,F}=await charger(),R=hasard(0x7ea1),Q=reseau({RU,world,heightAt,inEsplanade,towerD}),V=[],GARES=[];
   // ---- flotte
   const noms=Object.keys(TYPES).filter(n=>F[n]&&G.has(n)&&G.has(n+'_loin'));
@@ -113,17 +113,21 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
       GARES.push({nom,f,s:wrapS(s),y,h:HAUT,rot:Math.atan2(d[1],d[0])+(R()-0.5)*0.03,t:t[Math.floor(R()*t.length)],frein:0,roule:R()*6,gare:true});
       const l=f.longueur/2-0.1;addPente(s-d[0]*l,y-d[1]*l,s+d[0]*l,y+d[1]*l,f.largeur/2-0.05,f.hauteur,f.hauteur,-1,true);}}
 
+  // ---- scooters garés en rang le long des trottoirs et des façades (city.js, prises bq_scooters du kit)
+  if(F.scooter_gare)for(const o of scooters){const t=TYPES.scooter.teintes;GARES.push({nom:'scooter_gare',f:F.scooter_gare,s:wrapS(o.s),y:o.y,h:o.h,rot:o.rot,t:t[Math.floor(R()*t.length)],frein:0,roule:0,gare:true,m:null});}
+  const SCOOTERS=GARES.filter(v=>v.nom==='scooter_gare');
+
   // ---- maillages : un par type et par distance, matériau et clé propres (voir terrasses.js)
-  const grp=new THREE.Group();grp.name='circulation';root.add(grp);const reg={avant:{value:0.9},arriere:{value:0.5},corps:{value:0.8}},NMAX=V.length+GARES.length;
-  const lot=(nom,n)=>{const geo=G.get(nom),te=new THREE.InstancedBufferAttribute(new Float32Array(n*4),4);te.setUsage(THREE.DynamicDrawUsage);geo.setAttribute('aTeinte',te);
+  const grp=new THREE.Group();grp.name='circulation';root.add(grp);const reg={avant:{value:0.9},arriere:{value:0.5},corps:{value:0.8}},NMAX=V.length+GARES.length-SCOOTERS.length;
+  const lot=(nom,n,copie)=>{const geo=copie?G.get(nom).clone():G.get(nom),te=new THREE.InstancedBufferAttribute(new Float32Array(n*4),4);te.setUsage(THREE.DynamicDrawUsage);geo.setAttribute('aTeinte',te);
     const m=matiere(addFill,reg);cleUnique(m,'vehicule');const im=new THREE.InstancedMesh(geo,m,n);im.name='vehicule:'+nom;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.frustumCulled=false;im.castShadow=false;im.receiveShadow=true;im.count=0;im.visible=false;grp.add(im);
     return {im,te,n:0};};
-  const compte=nom=>Math.max(1,[...V,...GARES].filter(v=>v.nom===nom).length),L1={},L2={};for(const n of noms){L1[n]=lot(n,Math.min(60,compte(n)));L2[n]=lot(n+'_loin',compte(n));L2[n].im.layers.set(1);L2[n].im.userData.noAO=true;}
-  const RO=lot('roue',400);
+  const compte=nom=>Math.max(1,[...V,...GARES].filter(v=>v.nom===nom).length),L1={},L2={};for(const n of noms){L1[n]=lot(n,Math.min(n==='scooter_gare'?130:60,compte(n)));L2[n]=lot(n+'_loin',compte(n));L2[n].im.layers.set(1);L2[n].im.userData.noAO=true;}
+  const RO=lot('roue',400),ROS=lot('roue',260,true);
   // ombre de contact sous chaque véhicule, faisceau des phares sur la chaussée la nuit : deux plans par véhicule
   const plan=(tex,o,n)=>{const im=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),cleUnique(new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,...o}),'vehicule-sol'),n);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.frustumCulled=false;im.count=0;im.visible=false;im.userData.noAO=true;grp.add(im);return {im,n:0};};
-  const OM=plan(canvasTex(128,64,(x,w,h)=>{const d=x.createImageData(w,h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const a=Math.abs(i/(w-1)*2-1),b=Math.abs(j/(h-1)*2-1),k=(1-sm(0.62,1,a))*(1-sm(0.45,1,b));d.data[(j*w+i)*4+3]=255*k;}x.putImageData(d,0,0);}),{color:0x000000,opacity:0.62},NMAX);OM.im.renderOrder=1;
+  const texOmbre=canvasTex(128,64,(x,w,h)=>{const d=x.createImageData(w,h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const a=Math.abs(i/(w-1)*2-1),b=Math.abs(j/(h-1)*2-1),k=(1-sm(0.62,1,a))*(1-sm(0.45,1,b));d.data[(j*w+i)*4+3]=255*k;}x.putImageData(d,0,0);}),OM=plan(texOmbre,{color:0x000000,opacity:0.62},NMAX),OMS=plan(texOmbre,{color:0x000000,opacity:0.62},Math.max(1,SCOOTERS.length));OM.im.renderOrder=OMS.im.renderOrder=1;
   const FA=plan(canvasTex(128,64,(x,w,h)=>{const d=x.createImageData(w,h);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const a=i/(w-1),b=j/(h-1)*2-1,l=0.18+0.7*a,k=sm(0,0.10,a)*(1-sm(0.25,1,a))*Math.exp(-((Math.abs(b)-0.2*(1-a))**2)/(l*l*0.35))*(1-sm(0.8,1,Math.abs(b)));const q=(j*w+i)*4;d.data[q]=d.data[q+1]=d.data[q+2]=255*k;d.data[q+3]=255;}x.putImageData(d,0,0);}),{color:new THREE.Color(0.15,0.16,0.175),opacity:0,blending:THREE.AdditiveBlending},V.length);FA.im.renderOrder=2;
 
   // matrice d'un véhicule : repère local (tangente, haut, −axe) tourné de rot autour du haut
@@ -195,7 +199,17 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
   // le promeneur ne traverse pas la carrosserie des véhicules qui roulent (ceux garés sont dans la grille d'obstacles)
   const pres=[];world.mobile=(s,y,h,rad)=>{for(const v of pres){if(h>v.h+v.f.hauteur)continue;const dx=dS(s,v.s),dy=y-v.y,c=Math.cos(v.rot),n=Math.sin(v.rot);if(Math.abs(dx*c+dy*n)<v.f.longueur/2-0.1+rad*0.6&&Math.abs(-dx*n+dy*c)<v.f.largeur/2-0.1+rad*0.6)return true;}return false;};
 
-  const tous=[...V,...GARES],listes=[...Object.values(L1),...Object.values(L2),RO,OM,FA];let nuit=0,actif=true;
+  const tous=[...V,...GARES.filter(v=>v.nom!=='scooter_gare')],S1=L1.scooter_gare,S2=L2.scooter_gare,listes=[...Object.values(L1),...Object.values(L2),RO,OM,FA].filter(l=>l!==S1&&l!==S2);let nuit=0,actif=true;
+  const envoyer=l=>{l.im.count=l.n;l.im.visible=l.n>0;if(!l.n)return;l.im.instanceMatrix.clearUpdateRanges();l.im.instanceMatrix.addUpdateRange(0,l.n*16);l.im.instanceMatrix.needsUpdate=true;
+    if(l.te){l.te.clearUpdateRanges();l.te.addUpdateRange(0,l.n*4);l.te.needsUpdate=true;}};
+  // scooters garés : très nombreux et immobiles, rangés par tranches de 40 m et repris seulement quand le promeneur a bougé de 1,5 m
+  const TR=40,NT=Math.ceil(C/TR),tranches=Array.from({length:NT},()=>[]),vu=[1e9,1e9,1e9],RS=300,RSP=22;for(const v of SCOOTERS){poser(v.m=new THREE.Matrix4(),v.s,v.y,v.h,v.rot);tranches[Math.floor(wrapS(v.s)/TR)%NT].push(v);}
+  function garerScooters(p){const al=p.alt||0;if(!S1||Math.hypot(dS(p.s,vu[0]),p.y-vu[1],al-vu[2])<1.5)return;vu[0]=p.s;vu[1]=p.y;vu[2]=al;const L=[S1,S2,ROS,OMS];for(const l of L)l.n=0;
+    const k0=Math.floor(wrapS(p.s)/TR),K=Math.ceil(RS/TR)+1;for(let k=-K;k<=K;k++)for(const v of tranches[((k0+k)%NT+NT)%NT]){const D=Math.hypot(dS(v.s,p.s),v.y-p.y,al);if(D>RS)continue;
+      if(D<RSP&&ajouter(S1,v.m,v))for(const [x,y,r] of v.f.roues){const k=r/0.32,q=y>0?1:-1;X.set(q*k,0,0,x, 0,k,0,r, 0,0,q*k,-y, 0,0,0,1);ajouter(ROS,W.multiplyMatrices(v.m,X),v);}
+      else ajouter(S2,v.m,v);
+      if(D<140){W.copy(v.m).multiply(X.makeScale(v.f.longueur*1.16,1,v.f.largeur*1.42).setPosition(0,0.028,0));ajouter(OMS,W,v);}}
+    for(const l of L)envoyer(l);}
   function dessiner(player){for(const l of listes)l.n=0;pres.length=0;
     for(const v of tous){const dx=dS(v.s,player.s),D=Math.hypot(dx,v.y-player.y,player.alt||0);if(D>R_LOIN||!L1[v.nom])continue;
       poser(M,v.s,v.y,v.h,v.rot);if(D<14&&!v.gare)pres.push(v);
@@ -205,8 +219,7 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
       else ajouter(L2[v.nom],M,v);
       if(D<420){W.copy(M).multiply(X.makeScale(v.f.longueur*1.16,1,v.f.largeur*1.42).setPosition(0,0.028,0));ajouter(OM,W,v);
         if(nuit>0.05&&!v.gare){W.copy(M).multiply(X.makeScale(15,1,6.4).setPosition(v.f.longueur/2+7.2,0.034,0));ajouter(FA,W,v);}}}
-    for(const l of listes){l.im.count=l.n;l.im.visible=l.n>0;if(!l.n)continue;l.im.instanceMatrix.clearUpdateRanges();l.im.instanceMatrix.addUpdateRange(0,l.n*16);l.im.instanceMatrix.needsUpdate=true;
-      if(l.te){l.te.clearUpdateRanges();l.te.addUpdateRange(0,l.n*4);l.te.needsUpdate=true;}}}
+    for(const l of listes)envoyer(l);garerScooters(player);}
   function update(dt,player){grp.visible=actif&&!!player;if(!grp.visible){pres.length=0;return;}promeneur=player;
     dt=Math.min(dt,0.1);for(const v of V){avancer(v,dt);situer(v);}dessiner(player);}
   function setNight(k){nuit=k;reg.avant.value=0.9+k*1.7;reg.arriere.value=0.7+k*2.6;reg.corps.value=0.8-0.52*k;   // la nuit, une carrosserie blanche sous un lampadaire saturerait l'image

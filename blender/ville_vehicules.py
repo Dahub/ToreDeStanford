@@ -389,7 +389,7 @@ def bus(nom, proche=True):
         parts.append(tuyau('bras', [(a - 0.25, sg * 1.12, 2.62), (a + 0.12, sg * 1.30, 2.60), (a + 0.16, sg * 1.34, 2.40)], 0.025, 'cadre', 6)); parts.append(boite('retro', a + 0.10, a + 0.20, sg * 1.34 - 0.11, sg * 1.34 + 0.11, 1.98, 2.42, 'cadre', 0.03 if q else 0))
     return joindre(nom, parts)
 
-def scooter(nom, proche=True):
+def scooter(nom, proche=True, conducteur=True):
     """Scooter électrique et son conducteur casqué. Roues de rayon 0,21 m comprises (trop petites pour qu'on les voie tourner)."""
     n = 10 if proche else 5; L = []
     for x in (0.62, -0.58):
@@ -411,6 +411,8 @@ def scooter(nom, proche=True):
     L.append(sec('garde_ar', [((-0.36, 0, 0.44), 0.07, 0.015), ((-0.62, 0, 0.475), 0.075, 0.015), ((-0.86, 0, 0.36), 0.065, 0.012)], 'cadre'))
     # coffre de livraison
     L.append(boite('coffre', -1.10, -0.66, -0.22, 0.22, 0.90, 1.32, 'tole', 0.04 if proche else 0, 3)); L.append(boite('bande', -1.105, -0.655, -0.225, 0.225, 1.19, 1.21, 'cadre', 0.002 if proche else 0, 1))
+    if not conducteur:   # garé : béquille latérale
+        L.append(tuyau('bequille', [(-0.18, 0.06, 0.26), (-0.12, 0.20, 0.10), (-0.10, 0.27, 0.01)], 0.014, 'chrome', 5)); return joindre(nom, L)
     # conducteur : bassin, buste, bras, jambes, casque
     L.append(tuyau('buste', [(-0.27, 0, 0.84), (-0.25, 0, 0.98), (-0.19, 0, 1.18), (-0.13, 0, 1.36), (-0.10, 0, 1.45)], [0.155, 0.16, 0.185, 0.165, 0.07], 'veste', n + 2))
     for sg in (1, -1):
@@ -485,6 +487,7 @@ def main():
     O += deux_versions('fourgon', fourgon, essieux((1.72, -1.62), 0.89, 0.35), 5.24, 2.0, 2.32, 560)
     O += deux_versions('bus', bus, essieux((10.8 / 2 - 2.55, -10.8 / 2 + 2.75), 1.12, 0.46), 10.8, 2.5, 3.29, 700)
     O += deux_versions('scooter', scooter, [], 1.95, 0.7, 1.75, 520)
+    O += deux_versions('scooter_gare', lambda n, p: scooter(n, p, False), [], 1.95, 0.7, 1.3, 330)
     O.append(finir(roue(), sol=False)); log('roue', len(O[-1].data.polygons), 'triangles')
     os.makedirs(OUTDIR, exist_ok=True)
     if APERCU: apercu(O)

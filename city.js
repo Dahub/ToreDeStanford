@@ -801,7 +801,8 @@ async function poserMobilier({root,kit,mtx,MOB,lampPts,cachees,register,remplace
     if(rot===undefined)rot=(p[1]-riverY(p[0])>=0)?0:Math.PI;   // canal lamps: the arm over the water
     L.push({nom:p[3]||(vil(p[0])>0.5?'lampadaire_bas':'lampadaire'),s:p[0],y:p[1],h:p[4]||0,rot,c:new THREE.Color(1,1,1)});});
   const chunks=new Map();
-  for(const x of L){if(!geos.has(x.nom))continue;const ch=Math.floor(wrapS(x.s)/PAS),m=mtx(x.s,x.y,x.h,1,1,1,x.rot).clone();let C=chunks.get(ch);
+  for(const x of L){if(x.nom==='scooter'||!geos.has(x.nom))continue;   // les scooters garés : vehicules.js
+    const ch=Math.floor(wrapS(x.s)/PAS),m=mtx(x.s,x.y,x.h,1,1,1,x.rot).clone();let C=chunks.get(ch);
     if(!C)chunks.set(ch,C={proche:new Map(),loin:new Map()});(C.proche.get(x.nom)||C.proche.set(x.nom,[]).get(x.nom)).push({m,c:x.c});
     const nl=x.nom+'_loin';if(geos.has(nl))(C.loin.get(nl)||C.loin.set(nl,[]).get(nl)).push({m,c:x.c});}
   let appels=0,tris=0;const proxies=new Map(),parMat=new Map(),grp=new THREE.Group();grp.name='ville-mobilier';root.add(grp);
@@ -1320,7 +1321,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   // stairs: index of the link they serve; a stair whose link went goes too
   {const keep=liens.map(l=>l.lien===undefined||map.has(l.lien)),idx2=[];let n=0;keep.forEach((k,i)=>{idx2[i]=k?n++:-1;});
     const fin=[];liens.forEach((l,i)=>{if(!keep[i]){retirees++;return;}if(l.lien!==undefined)l.lien=idx2[map.get(l.lien)];fin.push(l);});liens.length=0;liens.push(...fin);}
-  plan.liensPlan=plan.liens;plan.liens=liens;plan.tiers=T;plan.toits=roof;
+  plan.liensPlan=plan.liens;plan.liens=liens;plan.tiers=T;plan.toits=roof;plan.infos=infos;
   // ---- walkways: Blender pieces along the spans, near and far versions per stretch
   const P=await piecesP;let stP=null;
   if(P){stP=poserPasserelles({root,liens,geos:P[0],D:P[1],register,free,addCirc,streetD:plan.streetD});}

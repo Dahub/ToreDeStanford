@@ -375,6 +375,9 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
         const ok = cands.filter(r => (!pr.l || !r.l || r.l <= pr.l + 0.01) && (!pr.h || !r.h || r.h <= pr.h + 0.01) && (!pr.r || !r.r || r.r <= pr.r + 0.01));
         if (!ok.length) continue;
         const r = R.choix(ok);
+        if (pr.type === 'bq_scooters') {   // dessinés par vehicules.js (vrai modèle) : on ne garde que leurs places
+          R.choix(r.teintes || [0]); (info.scooters ||= []).push({ m: M.clone().multiply(local(pr)), n: Math.max(1, Math.round((r.l - 0.1) / 0.78)) }); continue;
+        }
         const c = col.set(R.choix(r.teintes || ['#d8d4cc', '#a8b0b4', '#c8bca8', '#8a9098', '#e0dcd4'])).clone();
         if (info.tris.proche + kit.tris(r.nom) > budget) continue;
         ajoute(r.nom, M.clone().multiply(local(pr)), c, !!r.loin);
@@ -403,6 +406,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     }
     if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans'), 'trans'); z += mods('trans')[0].h; }   // surélévation
     const toit = choisir(rep && mods('toit_repere').length ? 'toit_repere' : 'toit'); info.toit = z; dalleToit.set(ib, base + z); poser(toit, 'toit'); info.hauteur = z + (toit.haut ?? toit.h);
+    info.prisesToit = (toit.prises || []).filter(p => p.type === 'toit').map(p => [p.p[0], p.p[2], p.r || 1.5]);   // équipements : toitures.js s'installe autour
     // rajouts dosés pour tenir le budget de triangles (modules d'abord, puis rajouts au prorata, plafond strict)
     let est = 0;
     for (const [mod] of poses) for (const pr of (mod.prises || [])) {

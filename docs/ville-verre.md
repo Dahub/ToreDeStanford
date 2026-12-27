@@ -104,6 +104,19 @@ des murs qui ne vont pas avec la ville.
   sont garés. Entre deux ruelles à sens unique, un morceau de ceinture ne sert que dans un sens. Dans un
   virage, `virage` prend l'arc le plus ample qui ne touche ni borne ni trottoir occupé. La nuit, `corps`
   assombrit les carrosseries, qui satureraient l'image sous les lampadaires.
+  - Croisements : plusieurs véhicules traversent ensemble si leurs trajectoires ne se coupent pas. Un véhicule ne s'engage
+    que si la sortie est libre ; un bus traverse seul.
+  - Scooters garés (16 471, modèle `scooter_gare`) : leurs places viennent du mobilier des rues et des prises `bq_scooters` du kit.
+    Ils sont immobiles : `garerScooters` ne refait leurs matrices que si le promeneur a bougé de 1,5 m.
+  - `aTeinte.a` = 0 pour un véhicule garé : phares et feux éteints.
+- **Passants** (`passants.js`, `blender/ville_passants.py`) : dix silhouettes, 4 600 personnes sur 60 km de trottoirs. Elles
+  marchent, traversent aux passages, attendent le bus, s'assoient, discutent. Les poids de la marche sont dans les UV des
+  sommets. Elles testent la trajectoire réelle des véhicules (`devant`), qui leur cèdent le passage. Contrôle : simuler
+  120 s au moins, compter les contacts (0 attendu). `world.indexSol(h)` donne les mêmes réponses que `blocked`, bien plus vite.
+- **Toits** (`toitures.js`, `blender/ville_toits.py`) : 2 177 toits reçoivent un usage (jardin, détente, machines, solaire,
+  potager, linge) tiré selon le quartier. La place libre vient de la géométrie réelle du toit, des prises et des immeubles
+  empilés. Un toit dont la dalle couvre moins de 45 % de l'emprise reste nu. Les sols ont leurs propres textures
+  (`modeles/ville/toits/`) : celles du kit, très abîmées, faisaient des taches.
 - **Intérieurs** (`blender/ville_interieurs.py`) : boutiques, logements et bureaux modélisés puis rendus par Cycles dans
   `vitrines_c.webp` et `fenetres_c.webp` (4 × 4 pièces, alpha = lumière). `ville_materiaux.py` ne les produit plus.
 - **Clés de `materiaux.json`** : `jour` (lumière des vitrines en plein jour), `sale` (dose de salissure ; à pleine dose, les

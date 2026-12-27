@@ -26,11 +26,11 @@ const LOIN={ville_vitre_claire:null,ville_neon_cyan:'ville_neon_blanc',ville_pla
 const BASE=new URL('./modeles/ville/terrasses/',import.meta.url);
 
 // hasard privé reproductible
-function hasard(g){let a=(g>>>0)^0x9e3779b9;return ()=>{a|=0;a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
+export function hasard(g){let a=(g>>>0)^0x9e3779b9;return ()=>{a|=0;a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
 const h2=(i,j,k=0)=>{const s=Math.sin(i*127.1+j*311.7+k*74.7)*43758.5453;return s-Math.floor(s);};
 
 // glTF → Map(nom → [{geometrie, materiau}]) ; matériaux : bibliothèque du kit (par nom), ou ceux de la page (extra)
-async function charger(url,kit,extra){
+export async function charger(url,kit,extra){
   const [{GLTFLoader},{DRACOLoader}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/DRACOLoader.js')]);
   const draco=new DRACOLoader().setDecoderPath(new URL('libs/draco/gltf/',import.meta.resolve('three/addons/')).href);
   const g=await new GLTFLoader().setDRACOLoader(draco).loadAsync(url);draco.dispose();

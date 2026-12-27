@@ -10,6 +10,7 @@ import {createFlora} from './flora.js';
 import {textureFeuillage,SEUIL} from './feuillage.js';
 import {creerCirculation} from './vehicules.js';
 import {creerPassants} from './passants.js';
+import {poserToitures} from './toitures.js';
 import {planCity,cityGround,buildCity,cityCollide,GARES,pontsPietons,inEsplanade,surCanal,piliersPont} from './city.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
@@ -546,13 +547,18 @@ export function buildInterior(ctx){
   let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
   // the city's kit buildings and walkways are assembled the first time someone is inside the ring
   // then the wall terraces (terrasses.js), with the kit's materials; without the models, the provisional state stays
-  let assemblage=null,murs=null,circulation=null,passants=null;
+  let assemblage=null,murs=null,circulation=null,passants=null,toitures=null;
+  // scooters garés : ceux du mobilier des rues, et ceux des façades des Bas-Quartiers (rangs de n, l'avant vers la façade)
+  const scootersGares=()=>{const L=city.mobilier.filter(m=>m.nom==='scooter').map(m=>({s:m.s,y:m.y,h:m.h,rot:m.rot})),a=new THREE.Vector3(),b=new THREE.Vector3();
+    (plan.infos||[]).forEach((inf,j)=>{for(const [k,g] of (inf?.scooters||[]).entries())for(let i=0;i<g.n;i++){if(Math.abs(Math.sin(j*12.9898+k*78.233+i*37.719)*43758.5453)%1<0.3)continue;const x=-g.n*0.39+0.39+i*0.78;a.set(x,0,0).applyMatrix4(g.m);b.set(x+Math.sin(j*3.1+k+i*1.7)*0.2,0,-1).applyMatrix4(g.m);
+        const s=wrapS(Math.atan2(a.z,a.x)*FLOOR),h=FLOOR-Math.hypot(a.x,a.z);if(h>1||city.mobilier.some(m=>Math.abs(m.y-a.y)<1&&Math.abs(dS(m.s,s))<1))continue;L.push({s,y:a.y,h:Math.max(0,h),rot:Math.atan2(b.y-a.y,dS(Math.atan2(b.z,b.x)*FLOOR,s))});addCirc(s,a.y,0.38,h+1.1);}});return L;};
   const assembler=()=>assemblage||(assemblage=city.assembler({ANISO,register:lodRegister}).then(async r=>{
     if(MURS&&r?.kit_){try{murs=await poserTerrasses({root,kit:r.kit_,homes:terraceHomes,mobilier:murMob,niveaux:{NCT,CT0,CT1,FLOOR,TER_C,debut:lvS,fin:lvE,escaliers:cityStairs,bords:plan.bords,mobBords},mtx,addFill,T,addRect});
       murProv.removeFromParent();murProv.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
       catch(e){console.warn('Terrasses : modules indisponibles, façades provisoires conservées',e);murs=null;}}
+    if(r?.kit_&&plan.infos)try{toitures=await poserToitures({root,kit:r.kit_,plan,mtx,addFill,T,addPente});}catch(e){console.warn('Toitures indisponibles',e);toitures=null;}
     // les véhicules, une fois connus les escaliers, piliers et bâtiments définitifs (obstacles des voies)
-    if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex});circulation.setNight(nuitK);}
+    if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),scooters:scootersGares(),world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex});circulation.setNight(nuitK);}
       catch(e){console.warn('Circulation : véhicules indisponibles',e);circulation=null;}
     // puis les passants, dont les chemins contournent le mobilier et qui traversent entre les véhicules
     if(city.rues)try{passants=await creerPassants({root,RU:city.rues,mobilier:city.mobilier,world,circulation,addFill,canvasTex,
@@ -566,7 +572,7 @@ export function buildInterior(ctx){
     else if(!sansOmbre){sansOmbre=[];root.traverse(o=>{if(o.isInstancedMesh&&o.castShadow){o.castShadow=false;sansOmbre.push(o);}});}}
   function update(t,dt,player,rider){
     if(player)assembler();
-    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);circulation?.update(dt,player);passants?.update(dt,player);shores.update(t);
+    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);toitures?.update(player||rider);circulation?.update(dt,player);passants?.update(dt,player);shores.update(t);
     // lifts: dwell at the lobby with doors open, close, climb to the spoke, wait, come back down
     for(const tw of towers){tw.cabs.forEach((c,i)=>{let y,door;
         if(tw.ride&&i===tw.rideCab){y=tw.rideY;door=tw.rideDoor;}
