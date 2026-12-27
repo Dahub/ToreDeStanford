@@ -22,7 +22,7 @@ import { NOEUDS } from './rendu.js';
 import {tableauVide} from './terrain.js';
 const CT=NOEUDS?await import('./city-tsl.js'):null; // WebGPU: the facade and sign shaders in TSL
 import {canalStairs,bridgeS} from './canal.js';
-import {C,FLOOR,SEC,OFF,TUBE,MONO_Y,zoneW,riverY,riverHalf,towerD,cityPark,fbm,sm,wrapS,NS,NY,HALF,TER_C,spokeS} from './zones.js';
+import {C,FLOOR,SEC,OFF,TUBE,MONO_Y,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,fbm,sm,wrapS,NS,NY,HALF,TER_C,spokeS} from './zones.js';
 
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 // catalogue of the building kit (modeles/ville/catalogue.json, § 4 and § 7): read before the plan, which picks the styles,
@@ -347,7 +347,7 @@ export function planCity(){
     // keep clear of the monorail piers (links low enough to meet them: the beam itself is checked above)
     if(Math.min(a.h,b.h)-lo<PILE_TOP&&y0<MONO_Y+w/2+PILE_CLR&&y1>MONO_Y-w/2-PILE_CLR)
       for(const ps of PILES)if(ps>s0-w-PILE_CLR&&ps<s1+w+PILE_CLR&&segD(a.s,a.y,b.s,b.y,ps,MONO_Y,ps,MONO_Y)<w/2+PILE_CLR)return false;
-    if(lg.each(s0-4,s1+4,y0-4,y1+4,k=>{if(k===skip)return false;const l=liens[k];if(Math.min(Math.abs(l.a.h-a.h),Math.abs(l.b.h-b.h),Math.abs((l.a.h+l.b.h)/2-(a.h+b.h)/2))>5.5)return false;
+    if(lg.each(s0-4,s1+4,y0-4,y1+4,k=>{if(k===skip||skip.has?.(k))return false;const l=liens[k];if(Math.min(Math.abs(l.a.h-a.h),Math.abs(l.b.h-b.h),Math.abs((l.a.h+l.b.h)/2-(a.h+b.h)/2))>5.5)return false;
       return segD(a.s,a.y,b.s,b.y,l.a.s,l.a.y,l.b.s,l.b.y)<(w+l.largeur)/2+0.6;}))return false;
     return true;}
   function addLink(a,b,type,w,de,vers){const i=liens.length;liens.push({a,b,type,largeur:+w.toFixed(2),de,vers});
@@ -417,8 +417,76 @@ export function planCity(){
       for(let j=Math.max(0,Math.floor(y0-4)+HALF);j<=Math.min(NY-1,Math.ceil(y1+4)+HALF);j++){const [lx,lz]=toLoc(o,s,j-HALF);
         const dd=Math.hypot(Math.max(0,Math.abs(lx)-o.hx),Math.max(0,Math.abs(lz)-o.hz)),c=kk*NY+j;if(dd<dist[c])dist[c]=dd;}}}
   const axes={travers:X.map(x=>({s0:x.s0,pente:x.t,largeur:2*x.hw})),long:LG.map(l=>({y0:l.b,amplitude:l.a,periode:l.p,phase:l.f,largeur:2*l.hw}))};
-  return {batiments,liens,axes,dist,NS,NY,ds,streetD,nGround};
+  // la ceinture et la route de campagne s'ajoutent après coup (elles sont hors de la zone bâtie, le plan ne bouge pas)
+  const coupes=coupesCeinture(axes.travers),demi=x=>x.largeur/2;
+  const rueD=(s,y)=>Math.min(streetD(s,y),coupeCeint(plan,s,y,demi)?1e9:Math.abs(ceintureD(s,y))-CEINT_HW,routeD(s,y)-ROUTE_HW);
+  const plan={batiments,liens,axes,dist,NS,NY,ds,streetD:rueD,nGround,coupes};plan.bords=bordsVille(plan,O,streetD);
+  // un escalier de passerelle ne débouche pas au milieu d'une chaussée : retourné de l'autre côté de la passerelle quand
+  // il y tient, sinon retiré à l'assemblage (marqué seulement : le nombre de liens, donc la suite de rnd(), ne change pas)
+  {const AX=axesRues(plan),sur=(s,y)=>AX.some(a=>a.dans(s,y)&&Math.abs(a.lat(s,y))<a.rh+0.9);
+    const gene=(a,b)=>{const n=32;for(let i=0;i<=n;i++){const t=i/n;if(b.h*t>4.6)break;if(sur(a.s+(b.s-a.s)*t,a.y+(b.y-a.y)*t))return true;}return false;};
+    liens.forEach((l,i)=>{if(l.type!=='escalier'||l.de!==null||!gene(l.a,l.b))return;const p=liens[l.lien];
+      if(p){const L=Math.hypot(l.b.s-l.a.s,l.b.y-l.a.y),t=[(l.b.s-l.a.s)/L,(l.b.y-l.a.y)/L],q=p.vers===l.vers?p.b:p.a,m=o=>{const d=(o.s-q.s)*t[0]+(o.y-q.y)*t[1];return P(o.s-2*d*t[0],o.y-2*d*t[1],o.h);};
+        const a=m(l.a),b=m(l.b);let ok=!gene(a,b)&&linkOK(a,b,'escalier',l.largeur,[l.vers],new Set([i,l.lien]));
+        for(let k=0;k<=6&&ok;k++){const s=a.s+(b.s-a.s)*k/6,y=a.y+(b.y-a.y)*k/6;if(reservedAt(s,y,1)===5||inObb(O[l.vers],s,y,0.05))ok=false;}
+        if(ok){l.a=a;l.b=b;return;}}
+      l.surRue=true;});}
+  return plan;
 }
+// ceinture : rectangle arrondi (demi-côtés SEC − CEINT_S et CEINT_Y, congés CEINT_R) ; distance signée, positive dedans
+export const CEINT_HW=5.2,CEINT_R=16;
+const ceintureD=(s,y)=>{const a=Math.abs((s>C/2+SEC?s-C:s)-SEC)-(SEC-CEINT_S-CEINT_R),b=Math.abs(y)-(CEINT_Y-CEINT_R);
+  return CEINT_R-Math.hypot(Math.max(a,0),Math.max(b,0))-Math.min(Math.max(a,b),0);};
+// ---------- bords fondus dans la ville : les murs en terrasses avancent jusqu'aux immeubles ----------
+// La rue de ceinture ne reste, au pied des murs, qu'un intervalle sur deux entre rues transversales (chaque transversale
+// garde un voisin relié : pas d'impasse) ; ailleurs, la bande se remplit. plan.coupes : intervalles sans ceinture
+// {sg, a, b} (côté, transversales de part et d'autre). plan.bords.V : volumes adossés {side, s0, s1, d, b, n, g} (du plan
+// |y| = TER_C − d jusqu'à la terrasse du niveau n − 1, niveaux b à n − 1 de 6 m ; b > 0 : immeuble-pont au-dessus de la
+// rue) ; leur toit prolonge la terrasse du niveau n − 1. plan.bords.P : placettes et jardins {side, s0, s1, d, jardin}.
+// Posés par terrasses.js (modules) et interior.js (obstacles, plantations). Tirages privés : la suite de r() ne change pas.
+// piliers d'un immeuble-pont : [s, |y|], du côté des murs et, sauf s'il s'appuie sur un immeuble, côté ville
+export function piliersPont(v){const L=[],n=v.s1-v.s0>15?3:2;for(let i=0;i<n;i++){const s=v.s0+0.7+(v.s1-v.s0-1.4)*i/(n-1);L.push([s,TER_C-5.3],[s,TER_C-v.d+0.5]);}return L;}
+const latX=(x,s,y)=>(s-x.s0-x.pente*y)/Math.hypot(1,x.pente);
+function coupeCeint(plan,s,y,m){if(Math.abs(y)<CEINT_Y-10)return false;
+  for(const c of plan.coupes)if(c.sg*y>0&&latX(c.a,s,y)>m(c.a)&&latX(c.b,s,y)<-m(c.b))return true;return false;}
+function coupesCeinture(X){const L=[];
+  for(const [sg,par] of[[1,1],[-1,0]])for(let i=1;i<X.length;i++){if(i%2!==par)continue;const a=X[i-1],b=X[i],y=sg*CEINT_Y;
+    if(b.s0+b.pente*y-a.s0-a.pente*y>45)L.push({sg,a,b});}
+  return L;}
+function bordsVille(plan,O,croixD){
+  const R=rng(0x6b0d),V=[],P=[],esc=[];for(let s=CT0+170;s<CT1-170;s+=330)if(towerD(s,0)>60)esc.push(s);   // escaliers des murs (interior.js)
+  for(const sg of[1,-1]){
+    const L=[];for(let i=0;i<plan.nGround;i++){const o=O[i];if(sg*o.y>95)L.push({o,h:plan.batiments[i].hauteur});}
+    // profondeur libre devant le mur sur [s0, s1] : jusqu'au premier immeuble (contact) ou à la première rue
+    const libre=(s0,s1,y,base,LL)=>{const n=Math.ceil((s1-s0)/1.5);for(let k=0;k<=n;k++){const s=s0+(s1-s0)*k/n;
+        if(LL.some(q=>q.h>base&&inObb(q.o,s,sg*y,0.05))||croixD(s,sg*y)<1.2||(!base&&plan.streetD(s,sg*y)<1))return false;}return true;};
+    const prof=(s0,s1,base)=>{const LL=L.filter(q=>Math.abs(q.o.s-(s0+s1)/2)<60);let d=0;while(d<27&&libre(s0,s1,TER_C-d-0.5,base,LL))d+=0.5;return d;};
+    const coupe=(s0,s1)=>plan.coupes.some(c=>c.sg===sg&&latX(c.a,s0,sg*CEINT_Y)>c.a.largeur/2+0.8&&latX(c.b,s1,sg*CEINT_Y)<-c.b.largeur/2-0.8);
+    let s=CT0+75,avant='';
+    while(s<CT1-90){const w=3*(3+Math.floor(R()*6)),s1=s+w,e=esc.find(c=>s1>c-6&&s<c+28);
+      if(e!=null){const a=Math.min(s,e-6),b=e+28;P.push({side:sg,s0:Math.max(a,s),s1:b,d:Math.min(20,prof(Math.max(a,s),b,0)),jardin:R()<0.6,esc:true});s=b;avant='place';continue;}
+      const nM=Math.max(1,Math.min(8,1+Math.floor((Math.min(s-CT0,CT1-s1)-40)/75))),haut=q=>Math.min(nM,1+Math.floor(8*Math.pow(R(),q))),vol=(d,b,n)=>V.push({side:sg,s0:s,s1,d,b,n,g:Math.floor(R()*1e9)}),r=R();
+      if(coupe(s,s1)){
+        if(r<0.74||avant==='place'){const D=prof(s,s1,0);if(D<3){s+=3;continue;}
+          const u=R();let d=u<0.72?D:u<0.88?Math.max(3,D*0.65):Math.max(3,D*0.35);if(D-d<3.5)d=D;
+          vol(d,0,haut(1.5));avant='vol';s=s1+(R()<0.78?0:3+R()*3);continue;}
+        const b=s+12+R()*14;if(!coupe(s,b)){s+=3;continue;}
+        P.push({side:sg,s0:s,s1:b,d:Math.min(20,prof(s,b,0)),jardin:R()<0.65});avant='place';s=b;continue;}
+      if(r<0.42&&nM>=3&&w>=12){const b=R()<0.6?1:2,D=prof(s,s1,6*b);
+        if(D>=17.5){vol(D>=24?18.2:D,b,Math.min(nM,b+2+Math.floor(R()*4)));avant='pont';s=s1+9+R()*24;continue;}}
+      if(r<0.82){const D=prof(s,s1,0);if(D>=3){vol(R()<0.55?D:3,0,haut(1.8));avant='vol';s=s1+(R()<0.6?0:3+R()*6);continue;}s+=3;continue;}
+      avant='';s+=6+R()*12;}}
+  // au niveau k du côté side, l'abscisse s est-elle prise dans un volume (façade du niveau cachée, terrasse prolongée) ?
+  const parCote={1:V.filter(v=>v.side===1),'-1':V.filter(v=>v.side===-1)};
+  // parties libres de [a, b] une fois ôtés les volumes qui satisfont f
+  const libres=(side,a,b,f)=>{let L=[[a,b]];for(const v of parCote[side]){if(v.s1<=a||v.s0>=b||!f(v))continue;L=L.flatMap(([p,q])=>[[p,Math.min(q,v.s0)],[Math.max(p,v.s1),q]].filter(([x,y])=>y-x>0.12));}return L;};
+  // pelouse des placettes en jardin (cityGround) : 0 à 1, allée centrale et abords du mur dallés
+  const pelouse=(s,y)=>{const a=Math.abs(y);if(a<TER_C-20||a>TER_C-3.5)return 0;for(const p of P){if(!p.jardin||s<p.s0||s>p.s1||p.side*y<0||p.d<8)continue;
+      const c=(p.s0+p.s1)/2;return sm(0.8,1.8,s-p.s0)*sm(0.8,1.8,p.s1-s)*sm(1,2,Math.abs(s-c))*sm(1,2.2,a-(TER_C-p.d))*sm(3.5,4.5,TER_C-a);}return 0;};
+  return {V,P,libres,pelouse};}
+// ponts piétons du canal gardés : ceux que ne double pas un pont de rue
+export const pontsPietons=plan=>bridgeS.filter(b=>{const yr=riverY(b),h=riverHalf(zoneW(b),b);for(const ds of[-3,0,3])for(const f of[-1.2,-0.6,0,0.6,1.2])if(plan.streetD(b+ds,yr+f*h)<1.6)return false;return true;});
+
 
 // collisions: an oriented footprint from `bottom` to `top`, as one oriented block of the collision world (addPente)
 function collideObb(addPente,o,top,bottom){return [addPente(o.s-o.ux*o.hx,o.y-o.uy*o.hx,o.s+o.ux*o.hx,o.y+o.uy*o.hx,o.hz,top,top,bottom,true)];}
@@ -441,6 +509,8 @@ export function cityGround(s,y,o,plan){
   // ends of the city: paving far from any building and off the streets turns to lawn and meadow
   if(L>0&&w[5]>0.001){const sd=plan.streetD(s,y),open=sm(4,9,d)*sm(0.5,3,sd),g=w[5]*open*Math.min(1,L*1.7);
     if(g>0){w[5]-=g;w[0]+=g*0.75;w[7]+=g*0.25;o.grass=Math.min(1,o.grass+g*0.85);}}
+  // placettes en jardin au pied des murs
+  {const g=plan.bords.pelouse(s,y);if(g>0){const q=(w[5]+w[8])*g;w[5]*=1-g;w[8]*=1-g;w[0]+=q*0.8;w[7]+=q*0.2;o.grass=Math.max(o.grass,g*0.9);}}
   // buildings standing in a park keep a forecourt of slabs
   if(w[0]>0.001&&d<2.6){const f=w[0]*(1-sm(1.4,2.6,d));w[0]-=f;w[8]+=f;}
   const pave=w[5];
@@ -457,7 +527,7 @@ export function cityGround(s,y,o,plan){
   if(o.grass>0)o.grass*=sm(1.2,2.4,plan.streetD(s,y));
   let t=0;for(let k=0;k<w.length;k++)t+=w[k];if(t>0)for(let k=0;k<w.length;k++)w[k]/=t;
 }
-import {lisiere,vil,parcSol,cityEndD,allee} from './zones.js';
+import {lisiere,vil,parcSol,cityEndD,allee,CEINT_S,CEINT_Y,ROUTE_HW,routeY,routeD} from './zones.js';
 import {cleUnique} from './rendu.js';
 
 // ---------- streets (lot « sol, rues et lisières ») ----------
@@ -473,23 +543,45 @@ export const RUE={PAS:500,HK:0.14,HR:0.05,BORD:0.2};
 const RUE_OK=await fetch(new URL('./modeles/ville/rue/rue.glb',import.meta.url),{method:'HEAD'}).then(r=>r.ok).catch(()=>false);
 function axesRues(plan){const A=[];
   for(const l of plan.axes.long){const hw=l.largeur/2,f=s=>l.y0+l.amplitude*Math.sin(s/l.periode+l.phase),df=s=>l.amplitude/l.periode*Math.cos(s/l.periode+l.phase);
-    A.push({long:true,hw,mono:hw>10,u0:CT0,u1:CT1,f,
+    A.push({long:true,rang:1,hw,mono:hw>10,u0:CEINT_S,u1:2*SEC-CEINT_S,f,
       pt:(u,o)=>{const d=df(u),n=Math.hypot(1,d);return [u-o*d/n,f(u)+o/n];},
       dir:u=>{const d=df(u),n=Math.hypot(1,d);return [1/n,d/n];},
-      lat:(s,y)=>(y-f(s))/Math.hypot(1,df(s)),uOf:(s,y)=>s,len:u=>u,dans:(s,y)=>s>CT0-2&&s<CT1+2});}
+      lat:(s,y)=>(y-f(s))/Math.hypot(1,df(s)),uOf:(s,y)=>s,len:u=>u,dans:(s,y)=>s>CEINT_S-1&&s<2*SEC-CEINT_S+1});}
   for(const x of plan.axes.travers){const t=x.pente,c=1/Math.hypot(1,t),hw=x.largeur/2;
-    A.push({long:false,hw,mono:false,u0:-YM-2,u1:YM+2,s0:x.s0,
-      pt:(u,o)=>[x.s0+t*u+o*c,u-o*t*c],dir:()=>[t*c,c],
-      lat:(s,y)=>(s-x.s0-t*y)*c,uOf:(s,y)=>((s-x.s0)*t+y)*c*c,len:u=>u/c,dans:(s,y)=>Math.abs(y)<YM+4});}
-  for(const a of A){const bas=vil(a.long?(CT0+CT1)/2:a.s0)>0.5;a.bas=a.long?null:bas;
+    // (o > 0 à gauche du sens de marche, comme sur les rues longues)
+    A.push({long:false,rang:0,hw,mono:false,trav:x,u0:-CEINT_Y-3.1,u1:CEINT_Y+3.1,s0:x.s0,
+      pt:(u,o)=>[x.s0+t*u-o*c,u+o*t*c],dir:()=>[t*c,c],
+      lat:(s,y)=>-(s-x.s0-t*y)*c,uOf:(s,y)=>((s-x.s0)*t+y)*c*c,len:u=>u/c,dans:(s,y)=>Math.abs(y)<CEINT_Y+1,dansT:(s,y)=>Math.abs(y)<CEINT_Y+3.12});}   // dansT : trottoirs (tour du coin quand la ceinture s'arrête)
+  A.push(axeCeinture(plan));A.push(axeRoute());
+  for(const a of A){if(a.route){a.sw=0;a.rh=a.hw;a.med=0;a.bas=null;continue;}
+    const bas=vil(a.long?(CT0+CT1)/2:a.s0)>0.5;a.bas=a.long?null:bas;
     // cross-section: sidewalk sw (kerb included), carriageway |o| < rh; the monorail axis has a 3.2 m median under its piers
     // (long streets keep one width through both quarters: only the sidewalk material changes at the boundary)
-    a.sw=a.mono?3.6:a.long?(a.hw<=3.6?1.4:Math.min(3.6,0.5*a.hw)):bas?Math.min(2.0,Math.max(1.3,0.48*a.hw)):Math.min(3.6,Math.max(1.5,0.52*a.hw));
-    a.rh=a.hw-a.sw;a.med=a.mono?1.6:0;}
+    // (Ville, ceinture et rue longue centrale : deux voies d'au moins 2,7 m ; ailleurs une seule voie, à sens unique)
+    a.sw=a.mono?3.6:a.rang===2?2.1:a.long?(a.hw<=3.6?1.4:a.hw-2.8):bas?Math.min(2.0,Math.max(1.3,0.48*a.hw)):a.hw-Math.min(3.3,Math.max(2.75,0.56*a.hw));
+    a.rh=a.hw-a.sw;a.med=a.mono?1.6:0;if(a.trav)a.trav.rh=a.rh;}
   return A;}
+// la ceinture, d'un seul tenant (u : abscisse curviligne, sens direct, la ville à gauche)
+function axeCeinture(plan){const HS=SEC-CEINT_S-CEINT_R,HY=CEINT_Y-CEINT_R,q=Math.PI/2*CEINT_R,L=[HS,q,2*HY,q,2*HS,q,2*HY,q,HS],B=[0];for(const l of L)B.push(B[B.length-1]+l);
+  const P=B[B.length-1],cs=[[1,-1],[1,1],[-1,1],[-1,-1]],DR=[[1,0],[0,1],[-1,0],[0,-1],[1,0]];
+  const at=u=>{u=((u%P)+P)%P;let i=0;while(i<8&&u>=B[i+1])i++;const d=u-B[i];
+    if(i%2===0){const k=i/2,[dx,dy]=DR[k];const o=k===0?[SEC,-HY-CEINT_R]:[SEC+cs[k-1][0]*HS+(k%2?CEINT_R*cs[k-1][0]:0),cs[k-1][1]*HY+(k%2?0:CEINT_R*cs[k-1][1])];return [o[0]+dx*d,o[1]+dy*d,dx,dy];}
+    const k=(i-1)/2,a=-Math.PI/2+k*Math.PI/2+d/CEINT_R;return [SEC+cs[k][0]*HS+Math.cos(a)*CEINT_R,cs[k][1]*HY+Math.sin(a)*CEINT_R,-Math.sin(a),Math.cos(a)];};
+  return {long:true,rang:2,ceint:true,hw:CEINT_HW,mono:false,u0:0,u1:P,pt:(u,o)=>{const [s,y,dx,dy]=at(u);return [s-dy*o,y+dx*o];},dir:u=>{const r=at(u);return [r[2],r[3]];},
+    lat:(s,y)=>ceintureD(s,y),len:u=>u,
+    dans:(s,y)=>!coupeCeint(plan,s,y,x=>x.rh+0.05),dansT:(s,y)=>!coupeCeint(plan,s,y,x=>x.largeur/2+0.8)};}
+// la route de campagne (u : abscisse d'anneau, de 2·SEC − CEINT_S à C + CEINT_S)
+function axeRoute(){const dy=s=>(routeY(s+1.5)-routeY(s-1.5))/3,U0=2*SEC-CEINT_S,U1=C+CEINT_S;
+  const cu=[0];for(let s=U0+2;s<=U1+2;s+=2)cu.push(cu[cu.length-1]+Math.hypot(2,routeY(s)-routeY(s-2)));
+  return {long:true,rang:3,route:true,hw:ROUTE_HW,mono:false,u0:U0,u1:U1,pt:(u,o)=>{const d=dy(u),n=Math.hypot(1,d);return [u-o*d/n,routeY(u)+o/n];},dir:u=>{const d=dy(u),n=Math.hypot(1,d);return [1/n,d/n];},
+    lat:(s,y)=>(y-routeY(s))/Math.hypot(1,dy(s)),len:u=>{const x=(u-U0)/2,i=Math.max(0,Math.min(cu.length-2,Math.floor(x)));return cu[i]+(cu[i+1]-cu[i])*(x-i);},
+    dans:(s,y)=>routeD(s,y)<20};}
+// où passe la chaussée : le canal ne coupe plus les rues (tablier, pontsRues) ; restent les parvis des gares et le pied des rayons
+const solVoie=(s,y,m=0)=>!inEsplanade(s,y,m)&&towerD(s,y)>30+m;
+export const surCanal=(s,y,m=0)=>{const w=wrapS(s);return w>CEINT_S-20&&w<2*SEC-CEINT_S+20&&Math.abs(y-riverY(w))<riverHalf(zoneW(w),w)+m;};
 // ground of a street: inside the built area, off the forecourts, spoke feet and canal (m: margin, m)
-function solRue(s,y,m=0){const L=lut();if(s<CT0-1||s>CT1+1||L.zc(s)<0.97||Math.abs(y)>YM+6)return false;
-  if(inEsplanade(s,y,m)||towerD(s,y)<41+m)return false;return Math.abs(y-L.ry(s))>L.rh(s)+1.6+m;}
+function solRue(s,y,m=0){const L=lut();if(s<CEINT_S-7||s>2*SEC-CEINT_S+7||L.zc(s)<0.9||Math.abs(y)>CEINT_Y+7)return false;
+  if(inEsplanade(s,y,m)||towerD(s,y)<30+m)return false;return Math.abs(y-L.ry(s))>L.rh(s)+1.6+m;}
 // intervals of [u0, u1] where ok(u) holds, ends refined by bisection
 function intervalles(u0,u1,du,ok){const out=[];let a=null,prev=ok(u0),up=u0;if(prev)a=u0;
   const bis=(x0,x1,v0)=>{for(let k=0;k<12;k++){const m=(x0+x1)/2;if(ok(m)===v0)x0=m;else x1=m;}return (x0+x1)/2;};
@@ -516,7 +608,7 @@ export function planRues(plan){
   const G=(s,mat)=>{const k=Math.floor(wrapS(s)/RUE.PAS)+'|'+mat;let g=geo.get(k);if(!g)geo.set(k,g=new GeoRue());return g;};
   // other streets' carriageways (and the long streets' sidewalks, which keep the corners)
   const surChaussee=(a,s,y,m=0)=>A.some(b=>b!==a&&b.dans(s,y)&&Math.abs(b.lat(s,y))<b.rh+BORD+m);
-  const surTrottoirLong=(a,s,y)=>!a.long&&A.some(b=>b.long&&b.dans(s,y)&&Math.abs(b.lat(s,y))<b.hw+0.8);
+  const surTrottoirLong=(a,s,y)=>A.some(b=>!b.route&&b.rang>a.rang&&b.dans(s,y)&&Math.abs(b.lat(s,y))<b.hw+0.8);
   const basAt=s=>vil(s)>0.5;
   // a band of the cross-section [oA, oB] at heights hA, hB, cut where ok fails (ends refined on each edge)
   function bande(a,oA,oB,hA,hB,mat,col,ok,vers,uvMode,embouts){
@@ -537,26 +629,28 @@ export function planRues(plan){
     return runs;}
   const lateral=(a,sg)=>(u,s,y)=>{const d=a.dir(u),f=s/FLOOR;const ls=-d[1]*sg,ly=d[0]*sg;return [-Math.sin(f)*ls,ly,Math.cos(f)*ls];};   // horizontal, towards +o·sg
   const slots=[];
-  for(const a of A){
-    const okR=(s,y)=>a.dans(s,y)&&solRue(s,y,0.5);
+  for(const a of A){if(a.route){routeCampagne(a);continue;}
+    const okR=(s,y)=>a.dans(s,y)&&solVoie(s,y,0.5);
+    const okM=(s,y)=>okR(s,y)&&!surChaussee(a,s,y);   // terre-plein : ouvert aux carrefours
     // carriageway (world uv: overlapping carriageways at a junction draw the same texels)
     const roads=[];
     if(a.mono){for(const sg of[-1,1]){const o0=sg*a.med,o1=sg*a.rh;roads.push(...bande(a,Math.min(o0,o1),Math.max(o0,o1),HR,HR,'asphalte',1,okR,'haut','monde',false));}}
     else roads.push(...bande(a,-a.rh-0.05,a.rh+0.05,HR,HR,'asphalte',1,okR,'haut','monde',false));
     // kerbs and sidewalks on both sides (the sidewalk material follows the quarter of the stretch)
     for(const sg of[-1,1]){
-      const okT=(s,y)=>okR(s,y)&&!surChaussee(a,s,y)&&!surTrottoirLong(a,s,y);
+      const okS=a.dansT&&!(a.ceint&&sg>0)?a.dansT:a.dans;
+      const okT=(s,y)=>okS(s,y)&&solVoie(s,y,0.5)&&!surChaussee(a,s,y)&&!surTrottoirLong(a,s,y);
       for(const bas of[false,true]){if(!a.long&&a.bas!==bas)continue;
         const okQ=a.long?(s,y)=>okT(s,y)&&basAt(s)===bas:okT,mat=bas?'carreaux':'dalles',o=k=>sg*k,lo=(x,y)=>[Math.min(x,y),Math.max(x,y)];
         const sw=a.sw,rh=a.rh;
         let [p,q]=lo(o(rh),o(rh+BORD));bande(a,p,q,HK,HK,'dalles',bas?0.5:0.62,okQ,'haut','axe',true);              // kerb top (granite, darker)
         bande(a,o(rh),o(rh),HR,HK,'dalles',bas?0.42:0.55,okQ,lateral(a,-sg),'axe',false);                        // kerb face
         [p,q]=lo(o(rh+BORD),o(a.hw+0.8));const runs=bande(a,p,q,HK,HK,mat,1,okQ,'haut','axe',true);             // sidewalk
-        bande(a,o(a.hw+0.8),o(a.hw+1.25),HK,0,mat,0.8,okQ,lateral(a,sg),'axe',false);                         // bevel
+        bande(a,o(a.hw+0.8),o(a.hw+1.25),HK,0,mat,0.8,(s,y)=>okQ(s,y)&&!surCanal(s,y,0.5),lateral(a,sg),'axe',false);                         // bevel
         for(const [u0,u1] of runs)slots.push({a,sg,u0,u1,bas,rh,sw});}
       if(a.mono){const [p,q]=[Math.min(o2(sg,a.med-BORD),o2(sg,a.med)),Math.max(o2(sg,a.med-BORD),o2(sg,a.med))];
-        bande(a,p,q,HK,HK,'dalles',0.62,okR,'haut','axe',true);bande(a,sg*a.med,sg*a.med,HR,HK,'dalles',0.55,okR,lateral(a,sg),'axe',false);}}
-    if(a.mono){bande(a,-a.med+BORD,a.med-BORD,HK,HK,'dalles',0.9,okR,'haut','axe',true);slots.push({a,sg:0,mediane:true,runs:intervalles(a.u0,a.u1,DU,u=>okR(...a.pt(u,0)))});}
+        bande(a,p,q,HK,HK,'dalles',0.62,okM,'haut','axe',true);bande(a,sg*a.med,sg*a.med,HR,HK,'dalles',0.55,okM,lateral(a,sg),'axe',false);}}
+    if(a.mono){bande(a,-a.med+BORD,a.med-BORD,HK,HK,'dalles',0.9,okM,'haut','axe',true);slots.push({a,sg:0,mediane:true,runs:intervalles(a.u0,a.u1,DU,u=>okM(...a.pt(u,0)))});}
     // markings: dashed lanes (two-way carriageways of 5.6 m and more), patches and sealed cracks in the Bas-Quartiers
     const marque=(u0,u1,o0,o1,col,lift=0.018)=>{const [s0,y0]=a.pt(u0,o0),[s1,y1]=a.pt(u1,o0),[s2,y2]=a.pt(u1,o1),[s3,y3]=a.pt(u0,o1);
       G(s0,'asphalte').quad(P3a(s0,y0,HR+lift),P3a(s1,y1,HR+lift),P3a(s2,y2,HR+lift),P3a(s3,y3,HR+lift),[s0,y0],[s1,y1],[s2,y2],[s3,y3],col,UPa(s0));};
@@ -571,19 +665,41 @@ export function planRues(plan){
         if(bas&&R()<0.35){let uu=u+L+1,oo=(R()*2-1)*a.rh*0.7;for(let k=0;k<4+R()*5&&libre(uu+1.5,oo);k++){const o2=Math.max(-a.rh+0.2,Math.min(a.rh-0.2,oo+(R()-0.5)*0.5));marque(uu,uu+1.5,Math.min(oo,o2)-0.03,Math.max(oo,o2)+0.03,0.5,0.006);uu+=1.5;oo=o2;}}}}
   }
   function o2(sg,k){return sg*k;}
+  // route de campagne : enrobé posé sur le terrain aplani, lignes de rive et axe en pointillés
+  function routeCampagne(a){const DS=4,hR=(s,y)=>Math.max(0,heightAt(s,y))+HR;
+    const pose=(u0,u1,o0,o1,col,lift)=>{const q=[[u0,o0],[u1,o0],[u1,o1],[u0,o1]].map(([u,o])=>a.pt(u,o));
+      G(q[0][0],'asphalte').quad(...q.map(p=>P3a(p[0],p[1],hR(p[0],p[1])+lift)),...q.map(p=>[p[0],p[1]]),col,UPa(q[0][0]));};
+    const n=Math.round((a.u1-a.u0)/DS),d=(a.u1-a.u0)/n;
+    for(let k=0;k<n;k++){const u=a.u0+k*d;pose(u,u+d,-a.hw,0,1,0);pose(u,u+d,0,a.hw,1,0);
+      if(k>1&&k<n-2)for(const sg of[-1,1])pose(u,u+d,sg*(a.hw-0.28)-0.05,sg*(a.hw-0.28)+0.05,3.4,0.018);
+      if(k>1&&k<n-3&&k%3===0)pose(u,u+3,-0.055,0.055,3.6,0.018);}}
+  // tabliers au-dessus du canal : rives et sous-face, sous la chaussée et les trottoirs, qui passent sans interruption
+  const ponts=[];
+  for(const a of A){if(a.route)continue;const E=a.hw+0.8,EP=-0.5,okP=(s,y)=>a.dans(s,y)&&solVoie(s,y,0.5)&&surCanal(s,y,0.7);
+    const autre=(s,y)=>A.some(b=>b!==a&&!b.route&&b.dans(s,y)&&Math.abs(b.lat(s,y))<b.hw+0.8);
+    for(const sg of[-1,1]){const okF=(s,y)=>okP(s,y)&&!autre(s,y);
+      for(const [u0,u1] of bande(a,sg*E,sg*E,EP,HK,'dalles',0.7,okF,lateral(a,sg),'axe',false))ponts.push({a,sg,u0,u1,o:E-0.18});}
+    const nb=Math.max(2,Math.ceil(2*E/4));for(let k=0;k<nb;k++)bande(a,-E+2*E*k/nb,-E+2*E*(k+1)/nb,EP,EP,'dalles',0.45,okP,(u,s)=>UPa(s).map(v=>-v),'monde',false);}
+  // parvis des gares : l'avenue continue de plain-pied entre les poteaux, en pavés de granit sombre
+  const parvis=[];
+  {const a=A.find(x=>x.mono),okPv=(s,y)=>inEsplanade(s,y,0.5);
+    for(const [u0,u1] of intervalles(a.u0,a.u1,2,u=>okPv(...a.pt(u,0)))){parvis.push([u0,u1]);
+      bande({...a,u0,u1},-4.2,4.2,0.085,0.085,'dalles',0.42,(s)=>s>=u0-0.01&&s<=u1+0.01,'haut','axe',false);
+      for(const sg of[-1,1])bande({...a,u0,u1},sg*4.3-0.1,sg*4.3+0.1,0.09,0.09,'dalles',0.95,(s)=>s>=u0-0.01&&s<=u1+0.01,'haut','axe',false);}}
   // zebra crossings on each carriageway, just outside the other street's sidewalk, at every junction
-  for(const a of A)for(const b of A){if(a===b||a.long===b.long)continue;
+  for(const a of A)for(const b of A){if(a===b||a.route||b.route||a.rang===b.rang)continue;
     const g=u=>{const [s,y]=a.pt(u,0);return b.dans(s,y)?b.lat(s,y):NaN;};
-    let uc=null;for(let u=a.u0;u<a.u1-DU;u+=DU){const g0=g(u),g1=g(u+DU);if(g0*g1<=0){let x0=u,x1=u+DU;for(let k=0;k<20;k++){const m=(x0+x1)/2;if(g(m)*g0>0)x0=m;else x1=m;}uc=(x0+x1)/2;break;}}
-    if(uc===null)continue;
-    for(const sg of[-1,1]){let x0=uc,x1=uc+sg*40;const D=b.hw+0.8+1.8;
+    const croix=[];for(let u=a.u0;u<a.u1-DU;u+=DU){const g0=g(u),g1=g(u+DU);if(g0*g1<=0){let x0=u,x1=u+DU;for(let k=0;k<20;k++){const m=(x0+x1)/2;if(g(m)*g0>0)x0=m;else x1=m;}croix.push((x0+x1)/2);}}
+    // une rue qui débouche sur l'autre (ceinture, bouts) la touche à son extrémité sans changer de côté
+    if(b.rang>a.rang)for(const u of[a.u0,a.u1])if(Math.abs(g(u))<1.5&&!croix.some(c=>Math.abs(c-u)<4))croix.push(u);
+    for(const uc of croix)for(const sg of[-1,1]){if(uc+sg*6<a.u0||uc+sg*6>a.u1)continue;let x0=uc,x1=uc+sg*40;const D=b.hw+0.8+1.8;
       for(let k=0;k<24;k++){const m=(x0+x1)/2;if(Math.abs(g(m))<D)x0=m;else x1=m;}const u=(x0+x1)/2;
-      const [s,y]=a.pt(u,0);if(!a.dans(s,y)||!solRue(s,y,1)||A.some(c=>c!==a&&c!==b&&c.dans(s,y)&&Math.abs(c.lat(s,y))<c.hw+3))continue;
+      const [s,y]=a.pt(u,0);if(!a.dans(s,y)||!solVoie(s,y,1)||A.some(c=>c!==a&&c!==b&&!c.route&&c.dans(s,y)&&Math.abs(c.lat(s,y))<c.hw+3))continue;
       const bas=basAt(s),col=bas?2.4:4.0,ro=a.mono?a.rh:a.rh;
       for(let o=-ro+0.4;o+0.5<=ro-0.3;o+=1.0){if(a.mono&&Math.abs(o)<a.med+0.3)continue;
         const [sA,yA]=a.pt(u-1.5,o),[sB,yB]=a.pt(u+1.5,o),[sC,yC]=a.pt(u+1.5,o+0.5),[sD,yD]=a.pt(u-1.5,o+0.5);
         G(sA,'asphalte').quad(P3a(sA,yA,HR+0.018),P3a(sB,yB,HR+0.018),P3a(sC,yC,HR+0.018),P3a(sD,yD,HR+0.018),[sA,yA],[sB,yB],[sC,yC],[sD,yD],col,UPa(sA));}}}
-  return {A,geo,slots};}
+  return {A,geo,slots,ponts,parvis};}
 
 // street meshes: one per stretch of RUE.PAS m and material, added once the street textures are known to be there
 function rues({root,RU,T,addFill}){
@@ -649,6 +765,9 @@ function mobilierRues({RU,plan,flora,free,addCirc:addCirc0,lampPts,jardinieres})
       if(larg>=1.9)for(let u=sl.u0+6+R()*8;u<sl.u1-3;u+=7+R()*12){if(R()>0.22)continue;const k=a.hw+0.8-0.62;if(k-1.1<kin||!ok(u,k,1.1))continue;
         const [s,y]=P(u,k);MOB.push({nom:'etal',s,y,h:HK,rot:rotU(u),c:col(TEINTES_ETAL[Math.floor(R()*TEINTES_ETAL.length)])});addCirc(s,y,0.75,HK+1.0);prendre(s,y,1.2);}}
   }
+  // une rue arrêtée par le parvis d'une gare finit sur une rangée de bornes, d'un trottoir à l'autre
+  for(const a of RU.A){if(a.long||a.route)continue;let p=solVoie(...a.pt(a.u0,0),0.5);for(let u=a.u0+0.5;u<a.u1;u+=0.5){const v=solVoie(...a.pt(u,0),0.5);if(v===p)continue;p=v;const [s0,y0]=a.pt(u,0);
+      if(!inEsplanade(s0,y0,2))continue;for(let o=-a.rh+0.3;o<=a.rh-0.25;o+=1.35){const [s,y]=a.pt(u+(v?0.9:-0.9),o),d=a.dir(u);MOB.push({nom:'borne',s,y,h:RUE.HR,rot:Math.atan2(d[1],d[0]),c:blanc});addCirc(s,y,0.1,RUE.HR+0.9);}}}
   MOB.obs=obs;return MOB;}
 
 // the two ends of the city: groves that thicken towards the countryside (trees on the park ground of the end belt and of
@@ -945,13 +1064,23 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
   const okCity=(s,y,m)=>{const z=zoneW(s);return z.c>0.9&&Math.abs(y-riverY(s))>riverHalf(z,s)+m;};
   for(let s=CT0+20;s<CT1-20;s+=10){const z=zoneW(s);if(z.c<0.9)continue;const yr=riverY(s),hw=riverHalf(z,s);
     for(const sg of[-1,1]){const y=yr+sg*(hw+3.2);if(Math.abs(y)>YM+4||towerD(s,y)<22||inEsplanade(s,y,2))continue;if(rnd()<0.3&&free(s,y,1.5)){const sp=rnd()<0.5?'willow':'birch',sc=0.5+rnd()*0.2;if(horsRue(s,y))flora.add(sp,s,y,sc,1);else fantome(s,y,sc);}
-      const yl=yr+sg*(hw+1.0);if(Math.abs(s%20)<10&&towerD(s,yl)>16&&!reservedAt(s,yl,-hw+0.5)&&!inEsplanade(s+5,yl,2))lampPts.push([s+5,yl]);}}
+      const yl=yr+sg*(hw+1.0);if(Math.abs(s%20)<10&&(!RU||plan.streetD(s+5,yl)>0.4)&&towerD(s,yl)>16&&!reservedAt(s,yl,-hw+0.5)&&!inEsplanade(s+5,yl,2))lampPts.push([s+5,yl]);}}
   for(let s=CT0;s<CT1;s+=9)for(let y=-YM;y<=YM;y+=9){const ss=s+rnd()*6,yy=y+rnd()*6;if(cityPark(ss,yy)<0.6||rnd()>0.35)continue;
     if(!okCity(ss,yy,4)||towerD(ss,yy)<20||inEsplanade(ss,yy,3)||!free(ss,yy,3))continue;const sp=rnd()<0.6?'birch':'conifer',sc=0.45+rnd()*0.3,ti=0.95+rnd()*0.1;if(horsRue(ss,yy))flora.add(sp,ss,yy,sc,ti);else fantome(ss,yy,sc);}
   for(const o of fantomes)o.h=-1e3;
+  // les escaliers de quai qui tomberaient sous le pont d'une rue disparaissent
+  for(let i=canalStairs.length-1;i>=0;i--){const c=canalStairs[i];if([-3,0,3,7].some(d=>[0,2.5].some(e=>plan.streetD(c.s+d,riverY(c.s+d)+c.side*(riverHalf(zoneW(c.s+d),c.s+d)-e))<1.4)))canalStairs.splice(i,1);}
+  const pietons=pontsPietons(plan);
   // quay copings and railings along the canal (open where bridges cross)
-  for(let s=CT0+10;s<CT1-10;s+=2){const z=zoneW(s+1);if(z.c<0.95)continue;if(bridgeS.some(b=>Math.abs(b-(s+1))<4.2))continue;if(towerD(s+1,riverY(s+1))<24)continue;
-    const hw=riverHalf(z,s+1);for(const sg of[-1,1]){if(canalStairs.some(c=>c.side===sg&&(s+1)>c.s-2.6&&(s+1)<c.s+1.4))continue;const y=riverY(s+1)+sg*(hw+0.25);quay.push([s+1,y,sg]);addRect(s,s+2,y-0.1,y+0.1,1.1);}}
+  for(let s=CT0+10;s<CT1-10;s+=2){const z=zoneW(s+1);if(z.c<0.95)continue;if((RU?pietons:bridgeS).some(b=>Math.abs(b-(s+1))<4.2))continue;if(towerD(s+1,riverY(s+1))<24)continue;
+    const hw=riverHalf(z,s+1);for(const sg of[-1,1]){if(canalStairs.some(c=>c.side===sg&&(s+1)>c.s-2.6&&(s+1)<c.s+1.4))continue;const y=riverY(s+1)+sg*(hw+0.25);if(RU&&plan.streetD(s+1,y)<0.7)continue;quay.push([s+1,y,sg]);addRect(s,s+2,y-0.1,y+0.1,1.1);}}
+  // ponts des rues : tablier praticable (canal comblé pour le promeneur) et garde-corps le long des trottoirs
+  if(RU){for(const a of RU.A){if(a.route)continue;const E=a.hw+0.8;
+      for(const [u0,u1] of intervalles(a.u0,a.u1,3,u=>{for(const o of[-E,0,E])if(surCanal(...a.pt(u,o),1.2))return true;return false;})){
+        const n=Math.max(1,Math.ceil((u1-u0)/6));for(let k=0;k<n;k++){const p=a.pt(u0+(u1-u0)*k/n,0),q=a.pt(u0+(u1-u0)*(k+1)/n,0);addPente(...p,...q,E,0.1,0.1,-0.55);}}}
+    for(const p of RU.ponts){const L=p.a.len(p.u1)-p.a.len(p.u0),n=Math.max(1,Math.round(L/2));
+      for(let k=0;k<n;k++){const A=p.a.pt(p.u0+(p.u1-p.u0)*k/n,p.sg*p.o),B=p.a.pt(p.u0+(p.u1-p.u0)*(k+1)/n,p.sg*p.o),ds=B[0]-A[0],dy=B[1]-A[1];
+        quay.push([(A[0]+B[0])/2,(A[1]+B[1])/2,p.sg,Math.atan2(dy,ds),Math.hypot(ds,dy),RUE.HK]);addPente(...A,...B,0.1,1.25,1.25,0);}}}
   // ---- (lot « sol, rues et lisières ») after every draw of the shared rnd(): own random numbers from here on
   const MOB=RU?mobilierRues({RU,plan,flora,free,addCirc,lampPts,jardinieres:!!CATALOGUE}):[];
   lisiereArbres({plan,flora,free});
@@ -974,7 +1103,9 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     flaques.forEach((f,k)=>{pool.setMatrixAt(k,mtx(f.s,f.y,RUE.HK+0.02,f.r,1,f.r));pool.setColorAt(k,new THREE.Color(...f.c));});
     pool.computeBoundingSphere();pool.visible=false;pool.renderOrder=2;pool.userData.noAO=true;pool.name='ville-flaques';root.add(pool);
     const stone=M(0x9d978d,{roughness:0.85});const qc=new THREE.InstancedMesh(box,stone,quay.length),qp=new THREE.InstancedMesh(box,metal,quay.length),qr=new THREE.InstancedMesh(box,metal,quay.length);
-    quay.forEach((q,i)=>{qc.setMatrixAt(i,mtx(q[0],q[1],0,2.02,0.22,0.55));qp.setMatrixAt(i,mtx(q[0]-0.95,q[1],0.2,0.05,0.9,0.05));qr.setMatrixAt(i,mtx(q[0],q[1],1.08,2.0,0.05,0.05));});
+    // (quais : q = [s, y, côté] ; ponts des rues : + [orientation, longueur, hauteur du trottoir])
+    quay.forEach((q,i)=>{const r=q[3]||0,L=q[4]||2,h=q[5]||0,d=L/2-0.05;qc.setMatrixAt(i,mtx(q[0],q[1],h,L+0.02,0.22,h?0.36:0.55,r));
+      qp.setMatrixAt(i,mtx(q[0]-d*Math.cos(r),q[1]-d*Math.sin(r),h+0.2,0.05,0.9,0.05,r));qr.setMatrixAt(i,mtx(q[0],q[1],h+1.08,L,0.05,0.05,r));});
     for(const x of[pole,head,qc,qp,qr]){x.castShadow=x!==head;x.receiveShadow=true;x.computeBoundingSphere();root.add(x);}
     // assembly with the kit (async, once): see assemblerVille below
     let assemblage=null;
@@ -983,14 +1114,14 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
       flaques.forEach((f,k)=>{if(f.i===i){pool.setMatrixAt(k,Z0);pool.instanceMatrix.needsUpdate=true;}});}};
     // night of the kit (§ 1): grey, dirty, dull signs by day; by night, windows in their own colours (not burnt white
     // under the bloom of the city, threshold ≈ 1.45) and neons that bleed into the haze
-    let reg=null,nuitK=0;const regler=()=>{if(!reg)return;const k=nuitK;reg.fenJour.value=0.025;reg.fenNuit.value=1.5;reg.neonJour.value=0.55;reg.neonNuit.value=5.0;reg.sale.value=1.12-0.22*k;};
+    let reg=null,nuitK=0;const regler=()=>{if(!reg)return;const k=nuitK;reg.fenJour.value=0.025;reg.fenNuit.value=0.55;reg.neonJour.value=0.55;reg.neonNuit.value=5.0;reg.sale.value=1.12-0.22*k;};
     const assembler=(o={})=>assemblage||(assemblage=assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,onKit:kit=>{reg=kit.reglages;regler();},...o}).catch(e=>{console.warn('Ville : kit indisponible, volumes provisoires conservés',e);return null;})
       // street furniture once the kit (its material library) is in and the lamps under low decks are known
       .then(async r=>{const sans=()=>{for(const x of MOB.obs||[])x.h=-1e3;};if(!RU)return r;
         if(r?.kit_)try{r.rue=await poserMobilier({root,kit:r.kit_,mtx,MOB,lampPts,cachees,register:o.register,remplaces:[pole,head]});}catch(e){sans();console.warn('Ville : mobilier urbain indisponible, lampadaires provisoires conservés',e);}
         else sans();return r;}));
     let scene=null;
-    return {facadeMesh,loadTextures,U,assembler,prochesPrets,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);poolMat.opacity=0.4*sm(0.15,0.8,k);pool.visible=k>0.15;},
+    return {rues:RU,mobilier:MOB,facadeMesh,loadTextures,U,assembler,prochesPrets,update(player){if(!scene?.isScene){scene=root;while(scene.parent)scene=scene.parent;}majLoin(player,scene.fog);majProches(player);},setNight(k){U.uNight.value=k;sU.value=k;nuitK=k;regler();lampMat.color.setRGB(1.8+k*1.5,1.9+k*1.5,2.1+k*1.6);poolMat.opacity=0.4*sm(0.15,0.8,k);pool.visible=k>0.15;},
       footprints(){return lampPts.map(p=>({s:p[0],y:p[1],r:0.8,k:0.2}));}};
   }
 }
@@ -1174,7 +1305,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
     return false;};
   const liens=[],map=new Map();let retirees=0;
   plan.liens.forEach((l,li)=>{const a={...l.a},b={...l.b};let ok=true;
-    if(l.type==='escalier'&&l.de===null){ok=b.h<=roof[l.vers]-2.4;}
+    if(l.type==='escalier'&&l.de===null){ok=!l.surRue&&b.h<=roof[l.vers]-2.4;}
     else if(l.type==='escalier'){a.h=roof[l.de];const d=[b.s-a.s,b.y-a.y],L=Math.hypot(...d);d[0]/=L;d[1]/=L;
       const t=tierAt(l.vers,a.h+0.75*L),hit=t&&rayIn(t.o,a.s,a.y,d[0],d[1]);
       if(!hit||hit.t<1.5||hit.t>12)ok=false;else{b.s=a.s+d[0]*hit.t;b.y=a.y+d[1]*hit.t;b.h=a.h+0.75*hit.t;ok=b.h<=roof[l.vers]-3;}}
@@ -1191,7 +1322,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
   plan.liensPlan=plan.liens;plan.liens=liens;plan.tiers=T;plan.toits=roof;
   // ---- walkways: Blender pieces along the spans, near and far versions per stretch
   const P=await piecesP;let stP=null;
-  if(P){stP=poserPasserelles({root,liens,geos:P[0],D:P[1],register,free,addCirc});}
+  if(P){stP=poserPasserelles({root,liens,geos:P[0],D:P[1],register,free,addCirc,streetD:plan.streetD});}
   collisionsLiens(liens,addPente,addCirc);
   let lampesOtees=0;
   if(lampes){const L=lampes.pts.map((p,i)=>[p[0],p[1],i]).sort((a,b)=>a[0]-b[0]);
@@ -1207,7 +1338,7 @@ async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,fr
 // walkway pieces along the links (pieces.json gives each piece's nominal length, width, deck thickness):
 // a span takes n = round(L / long) segments stretched to fit, both ends a collar against the facade; stairs repeat a
 // flight of `run` × `rise`; long low spans get a pier where the ground is free
-function poserPasserelles({root,liens,geos,D,register,free,addCirc}){
+function poserPasserelles({root,liens,geos,D,register,free,addCirc,streetD}){
   const chunks=new Map(),has=n=>geos.has(n);
   const add=(ch,nom,m,c)=>{if(!has(nom))return;let C=chunks.get(ch);if(!C)chunks.set(ch,C={proche:new Map(),loin:new Map()});
     (C.proche.get(nom)||C.proche.set(nom,[]).get(nom)).push({m,c});const nl=has(nom+'_loin')?nom+'_loin':null;
@@ -1231,7 +1362,7 @@ function poserPasserelles({root,liens,geos,D,register,free,addCirc}){
     // a pier under long low spans, where the ground is free
     const L2=Math.hypot(l.b.s-l.a.s,l.b.y-l.a.y);
     if(D.pilier&&L2>26&&Math.min(l.a.h,l.b.h)<35){const ms=(l.a.s+l.b.s)/2,my=(l.a.y+l.b.y)/2,mh=(l.a.h+l.b.h)/2-(E.ep||0.4);
-      if(!reservedAt(ms,my,1)&&!inEsplanade(ms,my,1)&&free(ms,my,0.9)){UP3(ms,Y);const Xh=X.clone().addScaledVector(Y,-X.dot(Y)).normalize();
+      if(!reservedAt(ms,my,1)&&!inEsplanade(ms,my,1)&&!(streetD&&streetD(ms,my)<0.9)&&free(ms,my,0.9)){UP3(ms,Y);const Xh=X.clone().addScaledVector(Y,-X.dot(Y)).normalize();
         const m=new THREE.Matrix4().makeBasis(Xh,Y,new THREE.Vector3().crossVectors(Xh,Y)).setPosition(P3(ms,my,0,q)).multiply(S.makeScale(1,mh/D.pilier.haut,1));
         add(ch,D.pilier.nom,m,c);addCirc(ms,my,0.6,mh);nPil++;}}}
   // near: one BatchedMesh per material and stretch; far: one per material and km, toggled per stretch

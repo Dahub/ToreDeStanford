@@ -84,6 +84,34 @@ des murs qui ne vont pas avec la ville.
 - **Pilotage** : option `ombre: false` d'un matériau (`materiaux.json`), lue par le kit et les lots de pièces :
   l'inox des cages ne projette pas d'ombre.
 
+### Rues continues, véhicules et bords fondus dans la ville
+
+- **Rues** (`city.js` `planRues`, `zones.js`) : aucune rue ne finit dans le vide. Les transversales débouchent sur la
+  rue de ceinture, au pied des murs (|y| = 136 m) ; une route de campagne prolonge la ville dans les champs ; une rue qui
+  bute sur un parvis de gare s'arrête sur une rangée de bornes. Un escalier de passerelle qui gênait une chaussée est
+  retourné, sinon retiré (`surRue`, 49 retirés).
+- **Bords** (`city.js` `coupesCeinture`, `bordsVille`) : l'allée uniforme entre les immeubles et les murs n'existe plus.
+  - La ceinture n'est gardée qu'un intervalle sur deux entre transversales, en décalant les deux côtés : chaque
+    transversale tourne toujours vers un voisin.
+  - Ailleurs, des volumes adossés avancent du mur jusqu'aux immeubles (`plan.bords.V` : côté, abscisses, profondeur,
+    niveaux). Leur toit prolonge la terrasse du niveau et reçoit bacs, parasols, pergolas et lames de bois.
+  - Au-dessus de la ceinture gardée, des immeubles-ponts sur piliers. Entre les volumes, des placettes et des
+    cours-jardins (`plan.bords.P`), toujours au pied des escaliers des murs.
+  - Le mur lui-même varie : failles plantées, immeubles-tours plus fréquents, immeubles récents dans les Bas-Quartiers.
+  - Tirages privés : la suite de `r()` et de `rnd()` ne change pas (1 756 liens tirés, 1 707 gardés). Les volumes se posent avec les modules
+    de `terrasses.js` ; sans `terrasses.glb`, des volumes simples les remplacent.
+- **Véhicules** (`vehicules.js`, `blender/ville_vehicules.py`) : 449 véhicules roulent sur le réseau de `planRues`, 474
+  sont garés. Entre deux ruelles à sens unique, un morceau de ceinture ne sert que dans un sens. Dans un
+  virage, `virage` prend l'arc le plus ample qui ne touche ni borne ni trottoir occupé. La nuit, `corps`
+  assombrit les carrosseries, qui satureraient l'image sous les lampadaires.
+- **Intérieurs** (`blender/ville_interieurs.py`) : boutiques, logements et bureaux modélisés puis rendus par Cycles dans
+  `vitrines_c.webp` et `fenetres_c.webp` (4 × 4 pièces, alpha = lumière). `ville_materiaux.py` ne les produit plus.
+- **Clés de `materiaux.json`** : `jour` (lumière des vitrines en plein jour), `sale` (dose de salissure ; à pleine dose, les
+  coulures rayent les métaux), `intensite` (0,42 pour le néon blanc, qui éblouit à puissance égale).
+- **Lumière** : jour `AMB` 5,5 / 0,35 / 2,1 (soleil, ciel, environnement) ; fenêtres de nuit `fenNuit` 0,55.
+- **Obstacles en hauteur** : un arbre posé sur un toit (`flora.add` avec `lift`) ne bloque que son niveau. Sans cela, il
+  barrait la rue en dessous.
+
 ## 3. Pipeline, budgets, outils
 
 - Blender 5.2 : `"/c/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b --factory-startup -P blender/<script>.py -- . [styles]`.

@@ -53,6 +53,34 @@ export const vig=s=>{s=wrapS(s);return sm(2.85*SEC,3.15*SEC,s);};
 export const lac=s=>{s=wrapS(s);return sm(4.85*SEC,5.15*SEC,s);};
 export function wallH(y){const ay=Math.abs(y);if(ay<=FLOOR_W-3)return 0;return Math.max(0,OFF-Math.sqrt(Math.max(0,TUBE*TUBE-ay*ay)))+0.4;}
 
+// ---------- voirie hors du plan des bâtiments : ceinture de la ville et route de campagne ----------
+// Rue de ceinture (city.js axesRues) : au pied des murs (|y| = CEINT_Y) et aux deux bouts de la ville (s = CEINT_S et
+// 2·SEC − CEINT_S). Route de campagne : part de la ceinture, longe la rivière sur sa rive +y, contourne le lac et rejoint
+// l'autre bout de la ville : une seule boucle, aucune impasse. Le relief s'aplanit autour des deux (heightAt).
+export const CEINT_S=47,CEINT_Y=136,ROUTE_HW=2.9;
+const RT_N=Math.round(C/2),RT=(()=>{const T=new Float32Array(RT_N+1),S0=2*SEC-CEINT_S,S1=C+CEINT_S;
+  const yL3=s=>92+6*Math.sin(s/450+4);                       // rue longue du haut (planCity, LG), que la route prolonge
+  // 17 m de l'axe de la rivière ; au lac, la route passe au large de la rive nord
+  // et elle évite la gare « Rive du Lac » (voie en y = −47, quais de s0 − 60 à s0 + 60)
+  const g5=wrapS(spokeS(5)-0.13*SEC),base=s=>{const d=Math.abs(dS(s,LAKE.s)),w=1-sm(300,700,d),y=(riverY(s)+17)*(1-w)+76*w,k=1-sm(260,420,Math.abs(dS(s,g5))),b=-26;
+    return y+k*(0.5*(y+b+Math.sqrt((y-b)*(y-b)+60))-y);};
+  // la route croise la voie du monorail en biais : elle s'écarte de la rivière de quelques mètres pour passer entre deux piles
+  const NP=316,pas=C/NP,ec=[];
+  for(let s=S0+60;s<S1-60;s+=1){const a=base(s)-MONO_Y,b=base(s+1)-MONO_Y;if(a*b>0)continue;const p=b-a;
+    let q=((s-7)/pas)%1;const ds=(q-0.5)*pas;let e=ds*p;const tour=Math.abs(p)*pas;while(e<0)e+=tour;while(e>=tour)e-=tour;ec.push([s,e]);}
+  for(let i=0;i<=RT_N;i++){let s=i*2;if(s<2*SEC-CEINT_S-4)s+=C;let y=base(s);
+    for(const [c,e] of ec){const d=(s-c)/150;y+=e*Math.exp(-d*d*d*d);}
+    const a=1-sm(0,120,s-S0),b=1-sm(0,120,S1-s);y=y*(1-a)*(1-b)+yL3(2*SEC-CEINT_S)*a+yL3(CEINT_S)*b;T[i]=y;}
+  // et elle traverse plus franchement : à mi-chemin des deux piles, au moins 6 m entre leur axe et le sien
+  const X=[];for(let i=Math.ceil(S0/2)+30;i<Math.floor(C/2)-1;i++){const a=T[i]-MONO_Y,b=T[i+1]-MONO_Y;if(a*b<=0&&a!==b)X.push(2*i+2*a/(a-b));}
+  for(const c of X)for(let i=Math.floor(c/2)-75;i<=Math.ceil(c/2)+75;i++){const d=Math.abs(2*i-c),k=6.5*sm(0,24,d)*(1-sm(70,150,d)),r=T[i]-MONO_Y;if(k>0)T[i]=MONO_Y+(r<0?-1:1)*Math.sqrt(r*r+k*k);}
+  return T;})();
+export const enRoute=s=>{s=wrapS(s);return s<=CEINT_S||s>=2*SEC-CEINT_S;};
+export function routeY(s){const x=wrapS(s)/2,i=Math.min(RT_N-1,Math.floor(x)),f=x-i;return RT[i]+(RT[i+1]-RT[i])*f;}
+// distance (m) à l'axe de la route de campagne (99 en ville), et à l'axe des boulevards de bout de ville
+export const routeD=(s,y)=>enRoute(s)?Math.abs(y-routeY(s)):99;
+export const ceintD=s=>{s=wrapS(s);return Math.min(Math.abs(dS(s,CEINT_S)),Math.abs(s-(2*SEC-CEINT_S)));};
+
 export function heightAt(s,y){
   const z=zoneW(s),ay=Math.abs(y);
   let nat=0,agr=0;
@@ -67,7 +95,8 @@ export function heightAt(s,y){
   base*=sm(hw,hw+38,dr);
   let e=9;if(z.n>0.01){e=lakeE(s,y);base*=sm(1.0,2.4,e);}
   base*=sm(15,36,towerD(s,y));
-  base+=(z.n*0.35+z.a*0.12)*fbm(s,y+3,N(1200),6,2)*sm(hw,hw+6,dr)*sm(1.0,1.6,e);
+  const plat=z.c<0.999?Math.min(sm(4.5,26,routeD(s,y)),sm(9,45,ceintD(s))):1;base*=plat;
+  base+=(z.n*0.35+z.a*0.12)*fbm(s,y+3,N(1200),6,2)*sm(hw,hw+6,dr)*sm(1.0,1.6,e)*(plat<0.02?0:Math.min(1,plat*4));
   let h=base;
   if(bk&&dr>=hw){const nat=1-z.c;h+=nat*0.75*bk.cut*sm(hw-0.2,hw+0.5,dr)*(1-sm(hw+0.8,hw+5,dr))*(0.75+0.25*fbm(s,y+19,N(900),8,2));}
   if(dr<hw){const t=dr/hw;
@@ -132,6 +161,8 @@ export function sample(s,y,o){
     w[0]+=z.a*gw;w[4]+=z.a*sw;w[7]+=z.a*mw;w[3]+=z.a*pw;grass+=z.a*(gw+mw*0.95+sw*0.05);}
   // ville : pavage (réparti en dalles, pavés et trottoirs par city.js cityGround) et parcs, dont les allées en dalles claires
   if(z.c>0){const park=parcSol(s,y),al=park>0.02?allee(s,y)*park:0;w[5]+=z.c*(1-park);w[0]+=z.c*(park-al);w[8]+=z.c*al;grass+=z.c*(park-al)*0.85;}
+  // accotements de la route de campagne : gravier, puis herbe rase
+  if(z.c<0.98){const rd=routeD(s,y);if(rd<7){const g=1-sm(3.5,4.6,rd);for(let i=0;i<10;i++)w[i]*=1-g;w[3]+=g;grass*=sm(3.7,5.5,rd);cover*=sm(4.4,6.5,rd);}}
   // rock on steep ground
   const rk=Math.min(1,sm(0.55,1.15,slope)*(1-z.c)+(ay>FLOOR_W-8?sm(0.7,1.2,slope):0));
   if(rk>0){for(let i=0;i<10;i++)w[i]*=1-rk;grass*=1-rk;cover*=1-rk;
@@ -160,5 +191,7 @@ export function sample(s,y,o){
   if(z.c<0.5&&h>WATER-0.42&&h<WATER+0.5&&dt>16){const e=z.n>0.2?lakeE(s,y):9;
     if(((dr<hw&&dr>hw*0.5&&bk.cut<0.4&&bk.bar<0.55)||(e>0.72&&e<1.2))&&beachW(s,y)<0.05){const rn=0.5+0.5*fbm(s,y+211,N(700),9,2);if(rn>0.47){o.crop=5;o.cover=sm(0.47,0.6,rn);}}}
   const tv=fbm(s,y+55,N(160),40,2),ao=1-0.4*(z.c+z.a)*sm(TER_C-5,TER_C+0.3,ay)*(ay<TER_C+4?1:0);o.tint=[(1+0.08*tv)*ao,(1+0.04*tv)*ao,(1-0.06*tv)*ao];
+  // Ville : le dallage du terrain (couches 5 et 8, brunes) prend la teinte gris clair des trottoirs de granit
+  if(z.c>0&&s<SEC+40){let q=0;for(let i=0;i<10;i++)q+=w[i];if(q>0){const v=(1-vil(s)),a=w[5]/q*v,b=w[8]/q*v;o.tint[0]*=1+0.16*a+0.16*b;o.tint[1]*=1+0.38*a+0.24*b;o.tint[2]*=1+0.6*a+0.32*b;}}
   return o;
 }

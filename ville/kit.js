@@ -107,7 +107,7 @@ function creerMateriau(nom, def, K) {
   if (fen) m.emissive.set(0xffffff);
   if (trans) Object.assign(m, { transparent: true, opacity: def.transparence, depthWrite: false, side: THREE.DoubleSide });
   const U = {
-    uNuit: K.nuit, uFill: K.fill, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale,
+    uNuit: K.nuit, uFill: K.fill, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale, uSaleMat: { value: def.sale ?? 1 },
     uUsure: { value: new THREE.Color(def.usure ?? (def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6)) },
     uPous: { value: new THREE.Color(K.poussiere ?? 0) },
     uNeonJour: K.reglages.neonJour, uNeonNuit: K.reglages.neonNuit, uFenJour: K.reglages.fenJour, uFenNuit: K.reglages.fenNuit,
@@ -128,7 +128,7 @@ function creerMateriau(nom, def, K) {
           vSeed = floor(fract(dot(batchingMatrix[3].xyz, vec3(0.01031, 0.01137, 0.00973))) * 997.0);
         #endif`);
     let frag = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform float uNuit, uFill, uTeinte, uSale, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
+        uniform float uNuit, uFill, uTeinte, uSale, uSaleMat, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
         uniform vec3 uUsure, uPous; uniform vec2 uRangs; uniform sampler2D tCoul;
         varying vec3 vUs; varying vec2 vUvM; flat varying float vSeed;
         ${GLSL_HASH}`);
@@ -149,7 +149,7 @@ function creerMateriau(nom, def, K) {
         : `diffuseColor.rgb = room.rgb * 0.16 * mix(0.45, 1.0, vig);`}
         vec3 fenE = room.rgb * (0.3 + 1.6 * room.a) * mix(0.25, 1.0, lit) * mix(0.0, 1.0, lit + 0.12) * mix(0.4, 1.0, vig)${def.reflet ? ' * mix(0.4, 1.0, uNuit)' : ''};`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance = fenE * mix(uFenJour, uFenNuit, uNuit);`)
+        totalEmissiveRadiance = fenE * mix(uFenJour * ${(def.jour ?? 1).toFixed(2)}, uFenNuit, uNuit);`)
         .replace('#include <color_fragment>', '');
     } else {
       const sale = !neon && !vitre, pous = sale && K.poussiere != null;
@@ -163,9 +163,9 @@ function creerMateriau(nom, def, K) {
         ${sale ? `{
           vec3 cl = texture2D(tCoul, vUvM * vec2(0.21, 0.13)).rgb;
           float ao = mix(1.0, vUs.r, 0.82);
-          float sl = clamp(vUs.g * (0.3 + 1.2 * cl.r) + 0.18 * cl.g, 0.0, 1.0) * uSale;
+          float sl = clamp(vUs.g * (0.3 + 1.2 * cl.r) + 0.18 * cl.g, 0.0, 1.0) * uSale * uSaleMat;
           diffuseColor.rgb *= ao;
-          ${pous ? `kitCl = cl; kitPou = clamp(vUs.g * (0.5 + 0.7 * cl.g) + 0.06 * cl.b, 0.0, 1.0) * uSale * 0.85;`
+          ${pous ? `kitCl = cl; kitPou = clamp(vUs.g * (0.5 + 0.7 * cl.g) + 0.06 * cl.b, 0.0, 1.0) * uSale * uSaleMat * 0.85;`
             : `diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.32, 0.27), sl);`}
           float w = vUs.b * smoothstep(0.35, 0.75, cl.b);
           diffuseColor.rgb = mix(diffuseColor.rgb, uUsure, w * 0.5);
@@ -191,7 +191,7 @@ function creerMateriau(nom, def, K) {
     }
     sh.fragmentShader = frag;
   };
-  m.customProgramCacheKey = () => 'villekit:' + (fen ? (def.reflet ? 'fr' : 'f') : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
+  m.customProgramCacheKey = () => 'villekit:' + (fen ? (def.reflet ? 'fr' : 'f' + (def.jour ?? 1)) : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
   m.userData.kit = { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false };
   return m;
 }

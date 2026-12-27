@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { update as lodUpdate, chunkify, register as lodRegister } from './lod.js';
 import { fusionner } from './fusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm} from './zones.js';
+import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm,routeD,ROUTE_HW} from './zones.js';
 import {buildTerrain} from './terrain.js';
 import {createFlora} from './flora.js';
 import {textureFeuillage,SEUIL} from './feuillage.js';
-import {planCity,cityGround,buildCity,cityCollide,GARES} from './city.js';
+import {creerCirculation} from './vehicules.js';
+import {planCity,cityGround,buildCity,cityCollide,GARES,pontsPietons,inEsplanade,surCanal,piliersPont} from './city.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
 import {poserTerrasses} from './terrasses.js';
@@ -43,6 +44,7 @@ export function buildInterior(ctx){
   function each(s,fn){const k=Math.floor(wrapS(s)/16);for(let i=-1;i<=1;i++)for(const o of grid[wk(k+i)])if(fn(o))return true;return false;}
   function hit(o,s,y,rad){if(o.t===3){const [u,v]=locP(o,s,y);return Math.abs(u)<o.hl+rad&&Math.abs(v)<o.hw+rad;}if(o.t!==1)return Math.abs(dS(s,o.m))<o.hs+rad&&y>o.y0-rad&&y<o.y1+rad;return Math.hypot(dS(s,o.s),y-o.y)<o.r+rad;}
   const free=(s,y,r)=>!each(s,o=>hit(o,s,y,r));
+  const free0=(s,y,r,h)=>!each(s,o=>o.h>h+0.2&&o.b<h+2&&hit(o,s,y,r));   // libre à la hauteur h (toits)
   // obstacles that older versions of the monorail leave on the city station forecourts (§ 3), still declared by life.js:
   // the piers the station's frame replaced (r 0.65 on the track axis, within ±37 m) and the old access tower (r 2.2 at
   // Δs +34 m, Δy −6.5 m). The new columns (r 0.45) and lift tower (r 2.6) of gare_ville.glb are left alone.
@@ -54,7 +56,7 @@ export function buildInterior(ctx){
   const world={C,L:C/24,
     groundAt(s,y,h){let g=heightAt(s,y);each(s,o=>{const oh=topH(o,s,y);if(oh<=h+0.6&&oh>g&&hit(o,s,y,0))g=oh;return false;});return g;},
     blocked(s,y,h,rad,walk){
-      const g=heightAt(s,y);if(g>h+1.1)return true;
+      const g=heightAt(s,y);if(g>h+1.1||world.mobile?.(s,y,h,rad))return true;
       if(walk&&g<WATER-0.6&&!each(s,o=>Math.abs(topH(o,s,y)-h)<0.7&&hit(o,s,y,0)))return true;
       return each(s,o=>h+0.6<topH(o,s,y)&&h>o.b-1.7&&hit(o,s,y,o.t===2||(o.t===3&&!o.mur)?Math.min(rad,0.1):rad));
     },
@@ -171,7 +173,7 @@ export function buildInterior(ctx){
           // glass balustrade on the terrace edge (left open where the stairs arrive)
           if(!near){if(keep){terraceProps.glass.push(mtx((ca+cb)/2,side*(yFront+0.04),h0+6,cb-ca-0.2,1.05,0.03).clone());
             terraceProps.cap.push(mtx((ca+cb)/2,side*(yFront+0.04),h0+7.05,cb-ca-0.1,0.05,0.07).clone());
-            addRect(ca,cb,side*(yFront+0.04)-0.06,side*(yFront+0.04)+0.06,h0+7.1,h0+6);}
+            for(const [p,q] of plan.bords.libres(side,ca,cb,v=>v.n>=k+1&&v.b<=k+1))addRect(p,q,side*(yFront+0.04)-0.06,side*(yFront+0.04)+0.06,h0+7.1,h0+6);}
             // garden furniture and plants on the terrace
             const dmid=yFront+1.0;let q=s+0.8;const ok=(a,b)=>keep&&(!MURS||((a+b)/2>=ca&&(a+b)/2<=cb));
             while(q<s+w-0.8){const r=rnd();
@@ -293,10 +295,38 @@ export function buildInterior(ctx){
         const m=new THREE.Mesh(lathe([[R+g2*Math.cos(ar),side*g2*Math.sin(ar)],[R+g2*Math.cos(ar+0.004),side*g2*Math.sin(ar+0.004)]],960),ramp);root.add(m);hullLining.push(m);}}
   }
 
+  // ---------- bords fondus dans la ville (city.js, bordsVille) : obstacles des volumes adossés, toits et placettes plantés ----------
+  const mobBords=[];
+  if(MURS){let g=0x3b0d;const pr=()=>{g=g+0x6D2B79F5|0;let t=Math.imul(g^g>>>15,1|g);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
+    const {V,P}=plan.bords,rs=(s0,s1,side,a,b,h,b0)=>addRect(s0,s1,side>0?a:-b,side>0?b:-a,h,b0),pose=(nom,s,y,h,rot,r,hh)=>{mobBords.push({nom,s,y,h,rot});addCirc(s,y,r,h+hh,h);};
+    const dedans=(v,s,a,h)=>V.some(w=>w!==v&&w.side===v.side&&s>w.s0-0.5&&s<w.s1+0.5&&a>TER_C-w.d-0.5&&6*w.n>h+0.1&&6*w.b<h+3);
+    for(const v of V){const {side,s0,s1,d,b,n}=v,y0=TER_C-d,y1=TER_C+3*(n-1),h=6*n;rs(s0,s1,side,y0,y1+0.4,h,b?6*b:-5);
+      // garde-corps : rive et deux flancs (ouverts vers un volume voisin de même hauteur)
+      rs(s0,s1,side,y0,y0+0.12,h+1.1,h);
+      for(const [x,dx] of[[s0,-0.4],[s1,0.4]]){const w=V.find(w=>w!==v&&w.side===side&&x+dx>w.s0&&x+dx<w.s1&&w.n===n);rs(x-0.06,x+0.06,side,y0,w?Math.max(y0,TER_C-w.d):y1,h+1.1,h);}
+      if(b){for(const p of piliersPont(v))for(let j=0;j<b;j++)addCirc(p[0],side*p[1],0.42,6*j+5.7,6*j-0.5);}
+      // toit : bacs plantés, parasols, pergola
+      if(d>=5&&n<9){const L=y1-y0,m=Math.floor((s1-s0)*L/17);for(let i=0;i<m;i++){const s=s0+1.6+pr()*(s1-s0-3.2),a=y0+1.3+pr()*Math.max(0.1,L-3),y=side*a,q=pr(),ro=pr()*6.28;
+          if(!free0(s,y,1.3,h)||dedans(v,s,a,h))continue;
+          if(q<0.62){pose('p_bac',s,y,h,pr()<0.5?0:Math.PI/2,0.45,0.6);const sp=pr();flora.add(sp<0.6?'shrub':sp<0.8?'olive':'birch',s,y,sp<0.6?0.5+pr()*0.3:sp<0.8?0.42:0.3+pr()*0.08,0.9+pr()*0.2,ro,h+0.45);}
+          else if(q<0.82)mobBords.push({nom:'p_parasol',s,y,h,rot:ro,c:[0xf1ece0,0x2f4a63,0xa4472f,0x3d5e3a,0xd7b04a][Math.floor(pr()*5)]});
+          else if(q<0.93)mobBords.push({nom:'p_transat',s,y,h,rot:ro});
+          else if(L>5&&s-s0>2&&s1-s>2&&a-y0>2&&y1-a>2)pose('p_pergola',s,y,h,0,0.1,0.1);}}}
+    // placettes : arbres en banquettes rondes, bosquets sur les pelouses, parasols
+    for(const p of P){const {side,s0,s1,d,jardin}=p;if(d<7)continue;const A=(s1-s0)*d,n=Math.round(A/(jardin?26:48));
+      for(let i=0;i<n;i++){const s=s0+1.8+pr()*(s1-s0-3.6),a=TER_C-d+2+pr()*Math.max(0.1,d-6),y=side*a,q=pr(),ro=pr()*6.28;if(plan.streetD(s,y)<2)continue;
+        if(jardin&&plan.bords.pelouse(s,y)>0.8){if(!free(s,y,1.1))continue;const sp=q<0.3?'maple':q<0.5?'birch':q<0.62?'olive':'shrub';flora.add(sp,s,y,sp==='shrub'?0.6+pr()*0.5:0.6+pr()*0.3,0.88+pr()*0.24,ro);if(sp!=='shrub')addCirc(s,y,0.3,4);}
+        else if(q<0.6){if(!free(s,y,2.4))continue;pose('p_banquette',s,y,0,0,1.75,0.45);flora.add(pr()<0.6?'maple':'birch',s,y,0.6+pr()*0.25,0.9+pr()*0.2,ro,0.5);addCirc(s,y,0.3,4);}
+        else if(q<0.85){if(!free(s,y,1.6))continue;mobBords.push({nom:'p_parasol',s,y,h:0,rot:ro,c:[0xa4472f,0x2f4a63,0xd7b04a][Math.floor(pr()*3)]});addCirc(s,y,0.5,0.75);}
+        else{if(!free(s,y,2.4))continue;pose('p_pergola',s,y,0,0,0.1,0.1);for(const x of[-1.5,1.5])for(const z of[-1.3,1.3])addCirc(s+x,y+z,0.1,2.6);}}}
+  }
+
   // ---------- city ----------
   const city=buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addPente,canvasTex,T,fillU,rnd,ANISO});
-  buildCanal({root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,rnd});
+  buildCanal({plan,root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,rnd});
   city.facadeMesh(terraceHomes,murProv);
+  if(MURS){const V=plan.bords.V,im=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),addFill(new THREE.MeshStandardMaterial({color:0x8a8d90,roughness:0.8})),V.length);   // volumes adossés, sans les modules
+    V.forEach((v,i)=>{const y0=TER_C-v.d,y1=TER_C+3*(v.n-1),h=6*(v.n-v.b);im.setMatrixAt(i,mtx((v.s0+v.s1)/2,v.side*(y0+y1)/2,6*v.b+h/2,v.s1-v.s0,h,y1-y0,0));});im.frustumCulled=false;im.receiveShadow=true;murProv.add(im);}
   {const box=new THREE.BoxGeometry(1,1,1).translate(0,0.5,0),propMeshes=[];
     const mk=(geo,mat,L,cols)=>{if(!L.length)return;const im=new THREE.InstancedMesh(geo,mat,L.length);L.forEach((m,i)=>{im.setMatrixAt(i,m);if(cols)im.setColorAt(i,cols[i]);});im.castShadow=im.receiveShadow=true;im.computeBoundingSphere();im.layers.set(1);im.userData.noAO=true;murProv.add(im);propMeshes.push(im);return im;};
     const white=addFill(new THREE.MeshStandardMaterial({color:0xeceae4,roughness:0.6})),steel=addFill(new THREE.MeshStandardMaterial({color:0x3a3f44,metalness:0.6,roughness:0.4}));
@@ -325,7 +355,10 @@ export function buildInterior(ctx){
     for(const o of[0.25,0.65,1.1,1.55])list.push([2*SEC+o*SEC,3.4,wood]);
     for(const o of[0.2,1.27,1.86])list.push([4*SEC+o*SEC,2.6,wood]);
     const box=new THREE.BoxGeometry(1,1,1),km=new Map(),lot=s=>{const k=Math.floor(s/1000);let g=km.get(k);if(!g){km.set(k,g=new THREE.Group());root.add(g);}return g;}; // merged per km (fusion.js)
+    // un pont piéton que double le pont d'une rue n'est pas construit ; ses obstacles restent posés, inertes (free() inchangé)
+    const gardes=pontsPietons(plan);
     for(const [s,w,mat] of list){const z=zoneW(s),yr=riverY(s),span=riverHalf(z,s)*2+3;if(towerD(s,yr)<30)continue;
+      if(mat===stone&&!gardes.includes(s)){for(const e of[-1,1])addRect(s+e*(w/2-0.1)-0.12,s+e*(w/2-0.1)+0.12,yr-span/2,yr+span/2,-1e3);addRect(s-w/2,s+w/2,yr-span/2,yr+span/2,-1e3);continue;}
       const deck=new THREE.Mesh(box,mat);deck.matrixAutoUpdate=false;deck.matrix.copy(mtx(s,yr,-0.15,w,0.6,span));deck.receiveShadow=deck.castShadow=true;lot(s).add(deck);
       for(const e of[-1,1]){const rl=new THREE.Mesh(box,mat);rl.matrixAutoUpdate=false;rl.matrix.copy(mtx(s+e*(w/2-0.1),yr,0.6,0.12,0.9,span));rl.castShadow=true;lot(s).add(rl);
         addRect(s+e*(w/2-0.1)-0.12,s+e*(w/2-0.1)+0.12,yr-span/2,yr+span/2,1.15,-0.2);}
@@ -371,7 +404,7 @@ export function buildInterior(ctx){
     const posts=[],rails=[],bales=[];
     for(let cs=Math.ceil((2*SEC+80)/56);cs<Math.floor((4*SEC-80)/56);cs++)for(let cy=0;cy<NROW;cy++){
       const sc0=cs*56,yc0=cy*21-FROW,f=field(sc0+28,yc0+10.5),z=zoneW(sc0+28);if(z.a<0.95)continue;
-      const inRiver=(ss,yy)=>Math.abs(yy-riverY(ss))<riverHalf(zoneW(ss),ss)+3||towerD(ss,yy)<26||Math.abs(yy-MONO_Y)<1.5;
+      const inRiver=(ss,yy)=>Math.abs(yy-riverY(ss))<riverHalf(zoneW(ss),ss)+3||towerD(ss,yy)<26||Math.abs(yy-MONO_Y)<1.5||routeD(ss,yy)<ROUTE_HW+1.4;
       if(f.type===4){
         const pts=[];const S0=sc0+1.6,S1=sc0+54.4,Y0=yc0+1.6,Y1=yc0+19.4;
         for(let q=S0;q<=S1;q+=2.6)pts.push([q,Y0],[q,Y1]);for(let q=Y0+2.6;q<Y1-0.5;q+=2.6)pts.push([S0,q],[S1,q]);
@@ -381,7 +414,7 @@ export function buildInterior(ctx){
         for(let q=S0;q<S1-0.1;q+=2.6){seg(q,Y0,Math.min(q+2.6,S1),Y0);seg(q,Y1,Math.min(q+2.6,S1),Y1);}
         for(let q=Y0;q<Y1-0.1;q+=2.6){seg(S0,q,S0,Math.min(q+2.6,Y1));seg(S1,q,S1,Math.min(q+2.6,Y1));}
       }
-      if(f.type===1&&hash2(cs,cy+77)<0.35){for(let k=0;k<9;k++){const bs=sc0+6+rnd()*44,by=yc0+4+rnd()*13;if(inRiver(bs,by))continue;bales.push([bs,by,rnd()*6.28]);}}
+      if(f.type===1&&hash2(cs,cy+77)<0.35){for(let k=0;k<9;k++){const bs=sc0+6+rnd()*44,by=yc0+4+rnd()*13;if(inRiver(bs,by)){if(routeD(bs,by)<ROUTE_HW+1.4)rnd();continue;}bales.push([bs,by,rnd()*6.28]);}}
     }
     const pm=new THREE.InstancedMesh(postG,woodM,posts.length);posts.forEach((m,i)=>pm.setMatrixAt(i,m));
     const rm=new THREE.InstancedMesh(railG,woodM,rails.length);rails.forEach((m,i)=>rm.setMatrixAt(i,m));
@@ -503,14 +536,17 @@ export function buildInterior(ctx){
   const stats=flora.finalize(root);
   terrain.darken([...flora.footprints(),...city.footprints(),...farmProps]);
 
-  function setNight(k){for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
+  let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
   // the city's kit buildings and walkways are assembled the first time someone is inside the ring
   // then the wall terraces (terrasses.js), with the kit's materials; without the models, the provisional state stays
-  let assemblage=null,murs=null;
+  let assemblage=null,murs=null,circulation=null;
   const assembler=()=>assemblage||(assemblage=city.assembler({ANISO,register:lodRegister}).then(async r=>{
-    if(MURS&&r?.kit_){try{murs=await poserTerrasses({root,kit:r.kit_,homes:terraceHomes,mobilier:murMob,niveaux:{NCT,CT0,CT1,FLOOR,TER_C,debut:lvS,fin:lvE,escaliers:cityStairs},mtx,addFill,T,addRect});
+    if(MURS&&r?.kit_){try{murs=await poserTerrasses({root,kit:r.kit_,homes:terraceHomes,mobilier:murMob,niveaux:{NCT,CT0,CT1,FLOOR,TER_C,debut:lvS,fin:lvE,escaliers:cityStairs,bords:plan.bords,mobBords},mtx,addFill,T,addRect});
       murProv.removeFromParent();murProv.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
       catch(e){console.warn('Terrasses : modules indisponibles, façades provisoires conservées',e);murs=null;}}
+    // les véhicules, une fois connus les escaliers, piliers et bâtiments définitifs (obstacles des voies)
+    if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex});circulation.setNight(nuitK);}
+      catch(e){console.warn('Circulation : véhicules indisponibles',e);circulation=null;}
     return r;}));
   // seen from space a texel of the station's shadow map is over a metre: trees, rocks and fences cast nothing visible there
   let sansOmbre=null;
@@ -519,7 +555,7 @@ export function buildInterior(ctx){
     else if(!sansOmbre){sansOmbre=[];root.traverse(o=>{if(o.isInstancedMesh&&o.castShadow){o.castShadow=false;sansOmbre.push(o);}});}}
   function update(t,dt,player,rider){
     if(player)assembler();
-    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);shores.update(t);
+    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);circulation?.update(dt,player);shores.update(t);
     // lifts: dwell at the lobby with doors open, close, climb to the spoke, wait, come back down
     for(const tw of towers){tw.cabs.forEach((c,i)=>{let y,door;
         if(tw.ride&&i===tw.rideCab){y=tw.rideY;door=tw.rideDoor;}
@@ -533,5 +569,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {get circulation(){return circulation;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }

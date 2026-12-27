@@ -7,7 +7,7 @@ import { NOEUDS } from './rendu.js';
 const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: the foliage shader in TSL
 import { register as lodRegister, thinCards } from './lod.js';
 import { textureFeuillage, textureDessin, SEUIL } from './feuillage.js';
-import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW} from './zones.js';
+import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW,routeD,ROUTE_HW} from './zones.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -144,8 +144,11 @@ export function createFlora({ANISO,addCirc}){
 
   // ---------- instances ----------
   const NCH=24,CH=C/NCH,NCH_LOW=160,TREE_NEAR=450,nearOnly=[],items=[],LOW=new Set(['shrub','vine','lavender','flowers','fern','hedge']),NOSHADOW=new Set(['lavender','flowers','fern']);
-  const add=(type,s,y,sc,tint=1,rot=Math.random()*Math.PI*2,lift=null)=>{s=wrapS(s);const h=lift??heightAt(s,y)-0.15;items.push({type,s,y,h,sc,tint,rot});
-    if(!LOW.has(type)&&addCirc)addCirc(s,y,0.3*sc+0.1,h+3.5*sc);};
+  const add=(type,s,y,sc,tint=1,rot=Math.random()*Math.PI*2,lift=null)=>{s=wrapS(s);const h=lift??heightAt(s,y)-0.15;
+    // rien ne pousse sur la route de campagne ni sur ses accotements (l'obstacle reste posé, inerte : free() inchangé)
+    if(lift===null&&routeD(s,y)<ROUTE_HW+(LOW.has(type)?0.8:2.2)){if(!LOW.has(type)&&addCirc)addCirc(s,y,0.3*sc+0.1,-1e3);return;}
+    items.push({type,s,y,h,sc,tint,rot});
+    if(!LOW.has(type)&&addCirc)addCirc(s,y,0.3*sc+0.1,h+3.5*sc,lift===null?-99:h-0.5);};   // arbre de toit : rien n'est bloqué dessous
   const rocks=[],logs=[];
   function populate(){
     const r=rng(7);
@@ -196,14 +199,14 @@ export function createFlora({ANISO,addCirc}){
       else if(F>0.15&&F<0.4&&r()<0.05)add('shrub',ss,yy,0.6+r()*0.8,0.85+r()*0.25);}
     // fallen logs in the forests
     for(let i=0;i<4000&&logs.length<1100;i++){const s=4*SEC+r()*2*SEC,y=(r()*2-1)*(YN-10),z=zoneW(s);if(z.n<0.6)continue;if(forestD(s,y)<0.35||towerD(s,y)<20)continue;
-      const h=heightAt(s,y),L=3+r()*5,rad=0.18+r()*0.22,rot=r()*6.28;if(h<WATER+0.4)continue;
+      const h=heightAt(s,y),L=3+r()*5,rad=0.18+r()*0.22,rot=r()*6.28;if(h<WATER+0.4||routeD(s,y)<ROUTE_HW+1+L/2)continue;
       const h2=Math.min(heightAt(s+Math.cos(rot)*L/2,y-Math.sin(rot)*L/2),heightAt(s-Math.cos(rot)*L/2,y+Math.sin(rot)*L/2));
       logs.push({s,y,h:Math.min(h,h2)+rad*0.55,L,rad,rot});if(addCirc)addCirc(s,y,L*0.35,h+rad*1.2);}
     // rocks: river banks, lake shore, slopes in the nature zone
     for(let i=0;i<6000;i++){const s=4*SEC+r()*2*SEC,y=(r()*2-1)*(YN-2),z=zoneW(s);if(z.n<0.5)continue;
       const h=heightAt(s,y),hx=heightAt(s+1,y),slope=Math.abs(hx-h),dr=Math.abs(y-riverY(s)),e=lakeE(s,y);
       const hw=riverHalf(z,s),ok=(dr>hw-1&&dr<hw+4)||(e>0.85&&e<1.4)||slope>0.6||r()<0.12;if(!ok||towerD(s,y)<18)continue;
-      const sc=0.5+Math.pow(r(),2)*2.6;rocks.push({s,y,h:h-0.35*sc,sc,v:Math.floor(r()*3),rot:r()*6.28});if(addCirc&&sc>0.7)addCirc(s,y,sc*0.8,h+sc*0.9);}
+      const sc=0.5+Math.pow(r(),2)*2.6;if(routeD(s,y)<ROUTE_HW+0.8+sc){r();r();continue;}rocks.push({s,y,h:h-0.35*sc,sc,v:Math.floor(r()*3),rot:r()*6.28});if(addCirc&&sc>0.7)addCirc(s,y,sc*0.8,h+sc*0.9);}
   }
   // wooded walls: groves along the rock faces of the nature zone and in the gaps between two rows of terraces (own random
   // numbers, planted after everything else: nothing already placed moves)

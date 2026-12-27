@@ -22,6 +22,8 @@
 #      b_enseigne_rose / b_enseigne_blanc
 #    Lisières (fin progressive de la ville) : j_mur (mur de soutènement en pierre sèche, retombées de feuillage)
 #    Communs : v_refend (refend d'alu entre deux immeubles), v_toit (toit d'une avancée, 1 × 1 m étiré),
+#      v_boutique (rez-de-chaussée commerçant), v_pilier et v_sousface (immeubles-ponts au-dessus de la rue du pied des
+#      murs), p_banquette (banc rond autour d'un arbre) et p_pergola (placettes et toits),
 #      v_retour_d / v_retour_g (joue d'une avancée, 1 m étiré), p_bac (jardinière), p_transat, p_parasol
 #  Textures : celles de la bibliothèque partagée du kit ; terrasse_feuillage (tex/leaf_broad.png, atlas 2 × 2) et
 #  terrasse_pierre (tex/f/stacked_stone_wall.jpg, comme les terrasses agricoles) sont créés par la page.
@@ -235,6 +237,73 @@ def v_retour(nom, sg):
     a, b = (x - 0.12, x) if sg > 0 else (x, x + 0.12)
     m.box(a, -1.0, 0.0, b, 0.0, H, ALU, skip=('bas', '+y'))
 
+# ---------------------------------------------------------------- bords fondus dans la ville (city.js, bordsVille)
+def v_boutique():
+    """Rez-de-chaussée commerçant du secteur Ville : vitrine sur socle de granit, bandeau d'enseigne, auvent mince, étage vitré."""
+    m = piece(Maillage('v_boutique')); f = F()
+    m.box(-u, -0.08, 0.0, u, 0.2, 0.35, GRA, skip=('-x', '+x'))
+    vitre(m, -1.32, 1.32, 0.35, 3.35, 0.18, BOU, f)
+    for x0, x1 in ((-u, -1.32), (1.32, u)): m.box(x0, -0.06, 0.35, x1, 0.18, 5.5, ALUS, skip=('bas', 'haut'))
+    m.box(-0.025, 0.1, 0.35, 0.025, 0.18, 3.35, ALU, skip=('bas', 'haut'))
+    m.box(-1.32, 0.02, 3.35, 1.32, 0.2, 4.1, ALUS, skip=('-x', '+x'))                 # bandeau d'enseigne
+    m.box(-1.1, -0.02, 3.62, 1.1, 0.02, 3.7, 'ville_neon_blanc', skip=('+y',))
+    m.box(-u, -1.35, 4.1, u, 0.05, 4.24, ALU, skip=('-x', '+x'))                       # auvent
+    m.box(-u, -1.37, 4.08, u, -1.33, 4.12, 'ville_neon_blanc', skip=('-x', '+x', 'haut'))
+    vitre(m, -1.32, 1.32, 4.24, 5.5, 0.14, RID, f)
+    nez_dalle(m, ALU)
+    g = piece(Maillage('v_boutique_loin'), False); f = F()
+    vitre(g, -1.32, 1.32, 0.35, 3.35, 0.0, BOU, f); vitre(g, -1.32, 1.32, 4.24, 5.5, 0.0, RID, f)
+    g.quad((-u, 0.02, 0.0), (u, 0.02, 0.0), (u, 0.02, 5.55), (-u, 0.02, 5.55), ALUS)
+    g.box(-u, -1.35, 4.1, u, 0.0, 4.24, ALU, skip=('-x', '+x', '+y'))
+    g.box(-u, -0.3, 5.55, u, 0.0, H, ALU, skip=('-x', '+x', 'bas'))
+
+def v_pilier():
+    """Pilier d'un immeuble-pont (un niveau), embase de granit, filet de LED côté rue."""
+    m = piece(Maillage('v_pilier')); e = 0.32
+    m.box(-e, -e, 0.6, e, e, H - 0.3, ALUS, skip=('bas', 'haut'))
+    m.box(-e - 0.08, -e - 0.08, 0.0, e + 0.08, e + 0.08, 0.6, GRA, skip=('bas',))
+    m.box(-e - 0.15, -e - 0.15, H - 0.75, e + 0.15, e + 0.15, H - 0.3, ALU, skip=('haut',))
+    for s in (-1, 1): m.box(-0.03, s * (e + 0.015) - 0.015, 0.9, 0.03, s * (e + 0.015) + 0.015, H - 0.9, 'ville_neon_blanc', skip=('bas', 'haut'))
+    g = piece(Maillage('v_pilier_loin'), False)
+    g.box(-e, -e, 0.0, e, e, H - 0.3, ALUS, skip=('bas', 'haut'))
+
+def v_sousface():
+    """Sous-face d'un immeuble-pont (3 × 3 m, vue d'en bas) : cassette d'aluminium et réglette lumineuse ; z = 0 au ras du plancher."""
+    m = piece(Maillage('v_sousface'))
+    m.quad((-u, 0.0, -0.02), (u, 0.0, -0.02), (u, -U, -0.02), (-u, -U, -0.02), ALUS)
+    m.box(-u, -U, -0.12, u, -U + 0.12, -0.02, ALU, skip=('-x', '+x', 'haut'))
+    m.box(-0.07, -2.5, -0.07, 0.07, -0.6, -0.02, 'ville_neon_blanc', skip=('haut',))
+
+    g = piece(Maillage('v_sousface_loin'), False)
+    g.quad((-u, 0.0, -0.02), (u, 0.0, -0.02), (u, -U, -0.02), (-u, -U, -0.02), ALUS)
+
+def v_dalle():
+    """Toit-terrasse d'un volume adossé (3 × 3 m) : dalle de béton clair, dessus à z = H."""
+    m = piece(Maillage('v_dalle')); m.box(-u, -U, H - 0.3, u, 0.0, H, ALU, skip=('-x', '+x', '+y', '-y'), mt=BCL)
+    g = piece(Maillage('v_dalle_loin'), False); g.quad((-u, -U, H), (u, -U, H), (u, 0.0, H), (-u, 0.0, H), BCL)
+
+def v_dalle_bois():
+    """Dalle du toit-terrasse en lames de bois (coin détente), même gabarit que v_dalle."""
+    m = piece(Maillage('v_dalle_bois')); m.box(-u, -U, H - 0.3, u, 0.0, H, ALU, skip=('-x', '+x', '+y', '-y'), mt='ville_bois')
+    g = piece(Maillage('v_dalle_bois_loin'), False); g.quad((-u, -U, H), (u, -U, H), (u, 0.0, H), (-u, 0.0, H), 'ville_bois')
+
+def p_banquette():
+    """Banc rond autour d'une fosse d'arbre (placettes) : socle de béton clair, assise de bois, terre."""
+    m = piece(Maillage('p_banquette'))
+    m.cyl((0, 0, 0.0), 1.42, 0.38, BCL, n=24, caps=False)
+    m.cyl((0, 0, 0.38), 1.75, 0.07, 'ville_bois', n=24)
+    m.cyl((0, 0, 0.45), 1.18, 0.14, BCL, n=24)
+    m.cyl((0, 0, 0.585), 1.06, 0.02, PIE, n=20)
+
+def p_pergola():
+    """Pergola d'aluminium à lames de bois (3,2 × 2,8 m), en partie couverte de feuillage."""
+    m = piece(Maillage('p_pergola'))
+    for x in (-1.5, 1.5):
+        for y in (-1.3, 1.3): m.box(x - 0.05, y - 0.05, 0.0, x + 0.05, y + 0.05, 2.5, ALUS, skip=('bas', 'haut'))
+        m.box(x - 0.05, -1.45, 2.5, x + 0.05, 1.45, 2.66, ALUS)
+    for i in range(10): y = -1.35 + i * 0.3; m.box(-1.65, y - 0.03, 2.66, 1.65, y + 0.03, 2.8, 'ville_bois')
+    feuillage(m, -1.5, 1.0, 2.9, 0.9, -1.0, n=3)
+
 # ---------------------------------------------------------------- Bas-Quartiers : carrelage, cages, auvents
 def mur_carrelage(m, fen, fenetres, vit=None):
     """Mur de carrelage à deux étages percé de fenêtres (u0, u1, z0, z1) en retrait de 0,15 m, appuis saillants."""
@@ -424,6 +493,7 @@ if __name__ == '__main__':
     v_retour('v_retour_d', 1); v_retour('v_retour_g', -1)
     b_cages(); b_cage_bas(); b_simple(); b_boutique(); b_linge(); b_plantes(); b_enseigne('b_enseigne_rose', 'ville_neon_rose'); b_enseigne('b_enseigne_blanc', 'ville_neon_blanc')
     j_mur(); p_bac(); p_transat(); p_parasol()
+    v_boutique(); v_pilier(); v_sousface(); v_dalle(); v_dalle_bois(); p_banquette(); p_pergola()
     objs = []; proches = []; meta = {}
     for m, proche in PIECES:
         o = m.build(); objs.append(o); meta[o.name] = m.tris()

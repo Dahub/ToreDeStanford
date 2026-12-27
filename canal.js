@@ -8,7 +8,7 @@ export const bridgeS=(()=>{const b=[];for(let s=CT0+70;s<CT1-40;s+=118)b.push(s)
 // stairs from the quay down to a landing just above the water, alternating sides
 export const canalStairs=(()=>{const L=[];let side=1;for(let s=CT0+130;s<CT1-60;s+=150){const s1=s+29;if(bridgeS.some(b=>Math.abs(b-s1)<14)||towerD(s1,riverY(s1))<40)continue;L.push({s:s1,side});side=-side;}return L;})();
 
-export function buildCanal({root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,rnd}){
+export function buildCanal({plan,root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,rnd}){
   const box=new THREE.BoxGeometry(1,1,1);
   // ashlar texture: courses of dressed blocks, darker and greener near the waterline
   const H0=0.05,H1=-2.85,wl=(WATER-H1)/(H0-H1);
@@ -42,7 +42,7 @@ export function buildCanal({root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,r
     addRect(s+0.65,s+6.65,yc-sg*0.86-0.05,yc-sg*0.86+0.05,LH+1.0,LH);addRect(s+6.6,s+6.75,yc-0.8,yc+0.8,LH+1.0,LH);}
   // bollards along both quays
   for(let s=CT0+14;s<CT1-14;s+=11){const z=zoneW(s);if(z.c<0.95||bridgeS.some(b=>Math.abs(b-s)<5)||towerD(s,riverY(s))<24)continue;
-    for(const sg of[-1,1]){if(canalStairs.some(c=>c.side===sg&&Math.abs(c.s-s)<4))continue;const y=riverY(s)+sg*(riverHalf(z,s)+0.25);bollards.push(mtx(s,y,0.22,1,1,1).clone());addCirc(s,y,0.2,0.75);}}
+    for(const sg of[-1,1]){if(canalStairs.some(c=>c.side===sg&&Math.abs(c.s-s)<4))continue;const y=riverY(s)+sg*(riverHalf(z,s)+0.25);if(plan.streetD(s,y)<1.3)continue;bollards.push(mtx(s,y,0.22,1,1,1).clone());addCirc(s,y,0.2,0.75);}}
   const inst=(geo,mat,list)=>{const im=new THREE.InstancedMesh(geo,mat,list.length);list.forEach((m,i)=>im.setMatrixAt(i,m));im.castShadow=im.receiveShadow=true;im.computeBoundingSphere();root.add(im);};
   inst(box,stone,steps);inst(box,timber,decks);inst(box,timber,posts);
   const bolG=new THREE.CylinderGeometry(0.12,0.16,0.5,12).translate(0,0,0);const capG=new THREE.SphereGeometry(0.15,12,6,0,Math.PI*2,0,Math.PI/2).translate(0,0.25,0);
@@ -55,6 +55,6 @@ export function buildCanal({root,mtx,addFill,addRect,addRamp,addCirc,canvasTex,r
     seats.push(mtx(s,y,h+0.25,2.2,0.4,1.4,rot).clone());canopies.push(mtx(s-0.4,y,h+1.55,2.6,0.05,1.75,rot).clone());};
   for(const st of canalStairs){const z=zoneW(st.s),hw=riverHalf(z,st.s),yr=riverY(st.s);moor(st.s+3.8,yr+st.side*(hw-0.32)-st.side*2.85,0);}
   for(let s=CT0+60;s<CT1-60;s+=47){if(rnd()<0.6)continue;const z=zoneW(s);if(z.c<0.95||bridgeS.some(b=>Math.abs(b-s)<10)||canalStairs.some(c=>Math.abs(c.s-s)<12))continue;
-    const sg=rnd()<0.5?-1:1;moor(s,riverY(s)+sg*(riverHalf(z,s)-1.3),0);}
+    const sg=rnd()<0.5?-1:1;if([-3,0,3].some(d=>plan.streetD(s+d,riverY(s+d)+sg*5)<1.6))continue;moor(s,riverY(s)+sg*(riverHalf(z,s)-1.3),0);}
   inst(hull,white,hulls);inst(box,timber,tops);inst(box,white,seats);inst(box,canvasM,canopies);
 }

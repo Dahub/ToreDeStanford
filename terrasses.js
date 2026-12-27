@@ -7,7 +7,9 @@
 //  · Bas-Quartiers : carrelage, cages de fenêtre, auvents, climatiseurs, linge, caissons lumineux, boutiques ;
 //  · lisières : les immeubles laissent place, sur les 600 derniers mètres, à des murs de pierre sèche plantés ;
 //  · un « immeuble » couvre 2 à 4 niveaux sur 30 à 80 m (même façade, même teinte) : le mur ne se lit plus comme des
-//    gradins de stade.
+//    gradins de stade ;
+//  · bords fondus dans la ville (city.js, bordsVille) : volumes adossés qui avancent jusqu'aux immeubles, immeubles-ponts
+//    au-dessus de la rue du pied des murs, placettes ; failles plantées sur toute la hauteur du mur.
 // Rendu : version proche (une InstancedMesh par pièce et par tronçon de PAS m et par côté, près du promeneur) et
 // lointaine (BatchedMesh par matériau et par tronçon, une géométrie fusionnée par teinte d'immeuble), basculées par
 // distance (s, y, h) au promeneur.
@@ -16,6 +18,7 @@
 import * as THREE from 'three';
 import {SEC,C,dS,sm} from './zones.js';
 import {NOEUDS} from './rendu.js';
+import {piliersPont} from './city.js';
 
 const PAS=500, R_PROCHE=120, R_LOIN=140, R_OMBRE=60;   // tronçons ; bascule proche ↔ lointaine (m, avec hystérésis) ; ombres portées
 // version lointaine : moins de matériaux (chaque matériau d'un tronçon est un appel de dessin) ; null = pièce omise
@@ -64,7 +67,7 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
   const V_POIDS=[0.22,0.2,0.14,0.12,0.14,0.1,0.08];
   const B_FAC=['b_cages','b_cage_bas','b_simple'];
   const VERRES=[[0.78,0.86,0.92],[0.62,0.7,0.74],[0.86,0.8,0.68],[0.7,0.8,0.78],[0.8,0.8,0.84]];
-  const CARREAUX=[[1.05,1.05,1.02],[1.2,1.1,0.92],[0.92,0.98,1.06],[1.15,1.0,0.98],[0.85,0.85,0.86],[1.1,1.1,0.95],[1.25,1.22,1.15]];
+  const CARREAUX=[[1.25,0.98,0.62],[0.62,0.86,0.84],[1.2,0.78,0.7],[0.72,0.84,1.02],[1.05,1.05,1.02],[1.2,1.1,0.92],[0.92,0.98,1.06],[1.15,1.0,0.98],[0.85,0.85,0.86],[1.1,1.1,0.95],[1.25,1.22,1.15]];
   // métal de l'immeuble : argent, graphite (aluminium sombre), bronze, blanc
   const METAUX=[[1,1,1.02,null],[0.9,0.9,0.92,{ville_alu:'ville_alu_sombre'}],[1.15,0.86,0.6,null],[1.25,1.25,1.25,null]],M_POIDS=[0.4,0.3,0.15,0.15];
   const TOLES=[[0.35,0.5,0.62],[0.4,0.55,0.42],[0.62,0.36,0.26],[0.6,0.62,0.6],[0.75,0.72,0.6]];
@@ -81,10 +84,16 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
   // ---- placements : {nom, m (Matrix4), c: matériau → couleur | défaut}
   const P=[];const col=(r,g,b)=>new THREE.Color(r,g,b);
   const poser=(nom,m,teintes,remap=null)=>{if(has(nom))P.push({nom,m,t:teintes,r:remap});};
+  // volumes adossés : parties d'un intervalle qui restent libres au niveau k (façade) et sur sa rive haute (garde-corps)
+  const bords=niveaux.bords||{V:[],P:[],libres:(side,a,b)=>[[a,b]]};
+  const facLibre=(side,k,a,b)=>bords.libres(side,a,b,v=>v.b<=k&&v.n>k),riveLibre=(side,k,a,b)=>bords.libres(side,a,b,v=>v.b<=k+1&&v.n>k);
+  // failles plantées : bandes de 9 à 18 m où tout le mur, ou sa moitié haute ou basse, est un jardin suspendu
+  const failles={1:[],'-1':[]};for(const side of[1,-1]){const R=hasard(side>0?0xfa1:0xfa2);for(let s=CT0+260+R()*120;s<CT1-260;s+=130+R()*170){const q=R();failles[side].push({s0:s,s1:s+9+R()*12,k0:q<0.3?4:0,k1:q>0.75?6:99});}}
+  const enFaille=(side,k,s)=>failles[side].some(f=>s>f.s0&&s<f.s1&&k>=f.k0&&k<=f.k1);
   for(const h of homes){
     const {s0,w,base,k,side,yF,yFront,dp,near}=h,rot=side>0?0:Math.PI,sc=s0+w/2;
     const cel=cellule(side,k,sc),R=hasard(cel.id*7+(side>0?1:2)+k*131),rc=hasard(cel.id*13+(side>0?5:9));   // R : par logement/niveau, rc : par immeuble
-    const ville=estVille(sc,h2(cel.id,side,4)),jardin=h2(Math.floor(sc/9),k,side)<jardinP(sc);
+    const ville=estVille(sc,h2(cel.id,side,4)),jardin=h2(Math.floor(sc/9),k,side)<jardinP(sc)||(k>0&&enFaille(side,k,sc));
     const n=Math.max(1,Math.round(w/3)),wu=w/n;
     // teintes de l'immeuble
     const vt=VERRES[Math.floor(rc()*VERRES.length)],ct=CARREAUX[Math.floor(rc()*CARREAUX.length)],tt=TOLES[Math.floor(rc()*TOLES.length)];
@@ -94,18 +103,21 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
     if(jardin){fac='j_mur';haut='g_haie';}
     else if(ville){[fac,haut]=V_STY[sty];if(k===0)fac='v_hall';}
     else{fac=k===0?'b_boutique':null;haut='g_acrotere';}
+    const modB=!ville&&!jardin&&k>0&&h2(cel.id,side,9)<0.22?3:0;   // Bas-Quartiers : un immeuble sur cinq à loggias, plus récent
     if(near)haut=null;   // arrivée d'escalier : terrasse ouverte
     for(let i=0;i<n;i++){const s=s0+(i+0.5)*wu,m=mtx(s,side*yFront,base,wu/3,1,1,rot).clone();
-      const f=fac||B_FAC[(fb+(R()<0.3?1+Math.floor(R()*2):0))%3];
-      poser(f,m,T0,rm);if(haut)poser(haut,m,T0,rm);
+      const f=fac||(modB?V_STY[modB][0]:B_FAC[(fb+(R()<0.3?1+Math.floor(R()*2):0))%3]);
+      const vu=facLibre(side,k,s-wu/2,s+wu/2).length>0;if(vu)poser(f,m,T0,rm);
+      if(haut)for(const [p,q] of riveLibre(side,k,s-wu/2,s+wu/2))poser(haut,q-p>wu-0.01?m:mtx((p+q)/2,side*yFront,base,(q-p)/3,1,1,rot).clone(),T0,rm);
+      if(!vu)continue;
       if(!ville&&!jardin&&k>0){   // accessoires des Bas-Quartiers
         if(f==='b_cages'||f==='b_cage_bas')saillie(s-1.25*wu/3,s+1.2*wu/3,side,yFront,0.65,base+0.3,base+2.6);
         if((f==='b_cages'||f==='b_cage_bas')&&R()<0.3){const L=LINGE[Math.floor(R()*LINGE.length)];poser('b_linge',m,{ville_bache:col(L[0],L[1],L[2])});}
         if(f==='b_cages'&&R()<0.3){const mp=mtx(s,side*yFront,base+2.85,wu/3,1,1,rot).clone();poser('b_plantes',mp,T0);}}}
     // enseignes lumineuses en drapeau (Bas-Quartiers, bas des murs)
-    if(!ville&&!jardin&&k<=3&&R()<0.35){const z0=base+(k===0?2.0:0.8);poser(R()<0.6?'b_enseigne_rose':'b_enseigne_blanc',mtx(s0+0.4,side*yFront,z0,1,1,1,rot).clone(),{});saillie(s0+0.25,s0+0.55,side,yFront,1.3,z0+0.2,z0+4.4);}
+    if(!ville&&!jardin&&k<=3&&R()<0.35&&facLibre(side,k,s0,s0+0.8).length){const z0=base+(k===0?2.0:0.8);poser(R()<0.6?'b_enseigne_rose':'b_enseigne_blanc',mtx(s0+0.4,side*yFront,z0,1,1,1,rot).clone(),{});saillie(s0+0.25,s0+0.55,side,yFront,1.3,z0+0.2,z0+4.4);}
     // avancée : toit et joues (de la rive de la terrasse jusqu'à la façade avancée)
-    if(dp>0.05&&!jardin){const mt=mtx(sc,side*yF,base,w,1,dp,rot).clone();poser('v_toit',mt,T0,rm);
+    if(dp>0.05&&!jardin&&riveLibre(side,k,s0,s0+w).length){for(const [p,q] of riveLibre(side,k,s0,s0+w))poser('v_toit',mtx((p+q)/2,side*yF,base,q-p,1,dp,rot).clone(),T0,rm);
       for(const [se,droite] of[[s0+w,true],[s0,false]]){const d=(droite===(side>0))?'v_retour_d':'v_retour_g';poser(d,mtx(se,side*yF,base,1,1,dp,rot).clone(),T0,rm);}}
     h.cel=cel.id;h.ville=ville;h.jardin=jardin;h.fac=fac;}
   // immeubles-tours : une façade verticale de n niveaux posée sur la rive du niveau k (plan |y| = TER_C + 3k), qui
@@ -115,8 +127,8 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
   const tours=[];
   {const {TER_C,NCT,escaliers=[]}=niveaux;
     for(const side of[1,-1]){const R=hasard(side>0?0x51:0x52);let s=CT0+420+R()*120;
-      while(s<CT1-420){const w=3*(5+Math.floor(R()*6)),k=Math.floor(R()*R()*(NCT-6)),n=Math.min(NCT-k,4+Math.floor(R()*5));
-        const libre=!escaliers.some(c=>s+w>c-15&&s<c+30)&&jardinP(s)<0.05&&jardinP(s+w)<0.05&&niveaux.fin(k+n-1)>s+w+5&&niveaux.debut(k+n-1)<s-5;
+      while(s<CT1-420){const w=3*(5+Math.floor(R()*6)),kv=Math.max(0,...bords.V.filter(v=>v.side===side&&v.s0<s+w&&v.s1>s).map(v=>v.n)),k=Math.max(kv,Math.floor(R()*R()*(NCT-6))),n=Math.min(NCT-k,4+Math.floor(R()*5));
+        const libre=n>=3&&!failles[side].some(f=>s<f.s1&&s+w>f.s0)&&!escaliers.some(c=>s+w>c-15&&s<c+30)&&jardinP(s)<0.05&&jardinP(s+w)<0.05&&niveaux.fin(k+n-1)>s+w+5&&niveaux.debut(k+n-1)<s-5;
         if(libre){const ville=estVille(s+w/2,R()),rot=side>0?0:Math.PI,yk=TER_C+3*k,rc=hasard(Math.floor(s)*3+(side>0?1:2));
           const vt=VERRES[Math.floor(rc()*VERRES.length)],ct=CARREAUX[Math.floor(rc()*CARREAUX.length)],tt=TOLES[Math.floor(rc()*TOLES.length)],me=METAUX[choisir(rc(),M_POIDS)];
           const T0={ville_allege:col(vt[0],vt[1],vt[2]),ville_alu:ville?col(me[0],me[1],me[2]):col(1,1,1),ville_alu_sombre:col(0.95,0.95,0.97),ville_carrelage:col(ct[0],ct[1],ct[2]),ville_tole_ondulee:col(tt[0],tt[1],tt[2]),ville_plastique:col(0.92,0.92,0.9)};
@@ -125,15 +137,41 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
             for(let i=0;i<nu;i++){const m=mtx(s+(i+0.5)*3,side*yk,base,1,1,1,rot).clone();poser(fac||B_FAC[(fb+i+j)%3],m,T0,rm);if(j===k+n-1)poser(haut,m,T0,rm);}
             const d=3*(j-k);for(const [se,droite] of[[s+w,true],[s,false]])poser((droite===(side>0))?'v_retour_d':'v_retour_g',mtx(se,side*(TER_C+3*j),base,1,1,d,rot).clone(),T0,rm);}
           poser('v_toit',mtx(s+w/2,side*(TER_C+3*(k+n-1)),6*(k+n-1),w,1,3*(n-1),rot).clone(),T0,rm);
-          tours.push([side,Math.round(s),w,k,n]);s+=w+100+R()*120;}
+          tours.push([side,Math.round(s),w,k,n]);s+=w+45+R()*90;}
         else s+=20;}}}
+  // volumes adossés et immeubles-ponts (bordsVille) : mêmes modules que le mur ; façade sur la ville, flancs, toit-terrasse
+  for(const v of bords.V){const {side,s0,s1,d,b,n}=v,w=s1-s0,rot=side>0?0:Math.PI,{TER_C}=niveaux,sc=(s0+s1)/2,rc=hasard(v.g),ville=estVille(sc,rc()),nu=Math.max(1,Math.round(w/3)),wu=w/nu;
+    const vt=VERRES[Math.floor(rc()*VERRES.length)],ct=CARREAUX[Math.floor(rc()*CARREAUX.length)],tt=TOLES[Math.floor(rc()*TOLES.length)],me=METAUX[choisir(rc(),M_POIDS)];
+    const T0={ville_allege:col(vt[0],vt[1],vt[2]),ville_alu:ville?col(me[0],me[1],me[2]):col(1,1,1),ville_alu_sombre:col(0.95,0.95,0.97),ville_carrelage:col(ct[0],ct[1],ct[2]),ville_tole_ondulee:col(tt[0],tt[1],tt[2]),ville_plastique:col(0.92,0.92,0.9),ville_beton_clair:col(0.8,0.78,0.74),terrasse_pierre:col(0.92,0.9,0.86),terrasse_feuillage:col(0.95,1,0.9)};
+    const rm=ville?me[3]:null,vert=rc()<0.2,sty=choisir(rc(),V_POIDS),mod=!ville&&rc()<0.25,fb=Math.floor(rc()*3),hall=rc()<0.3;
+    const haut=vert?'g_haie':ville?V_STY[sty][1]:mod?'g_verre':'g_acrotere',R=hasard(v.g+7);
+    const fac=(i,j)=>j===0?(ville?(hall?'v_hall':'v_boutique'):'b_boutique'):ville?V_STY[sty][0]:mod?'v_loggia':B_FAC[(fb+(R()<0.3?1+Math.floor(R()*2):0))%3];
+    // un point du flanc est caché s'il touche un autre volume
+    const cache=(s,a,j)=>bords.V.some(q=>q!==v&&q.side===side&&s>q.s0&&s<q.s1&&a>TER_C-q.d-0.3&&q.b<=j&&q.n>j);
+    for(let j=b;j<n;j++){const base=6*j;
+      for(let i=0;i<nu;i++){const m=mtx(s0+(i+0.5)*wu,side*(TER_C-d),base,wu/3,1,1,rot).clone(),f=fac(i,j);poser(f,m,T0,rm);if(j===n-1&&!(haut==='g_bac'&&f==='j_mur'))poser(haut,m,T0,rm);
+        if(!ville&&!mod&&j>0&&f==='b_cages'){if(R()<0.3){const L=LINGE[Math.floor(R()*LINGE.length)];poser('b_linge',m,{ville_bache:col(L[0],L[1],L[2])});}if(R()<0.3)poser('b_plantes',mtx(s0+(i+0.5)*wu,side*(TER_C-d),base+2.85,wu/3,1,1,rot).clone(),T0);}}
+      const Lj=d+3*j,nd=Math.max(1,Math.round(Lj/3)),wd=Lj/nd;
+      for(const [se,sg] of[[s0,-1],[s1,1]])for(let i=0;i<nd;i++){const a=TER_C-d+(i+0.5)*wd;if(cache(se+sg*0.35,a,j))continue;
+        const m=mtx(se,side*a,base,wd/3,1,1,sg*Math.PI/2).clone();poser(j===0&&a>TER_C-1.5?(ville?'v_hall':'b_simple'):fac(i,j),m,T0,rm);if(j===n-1)poser(haut,m,T0,rm);}}
+    // toit en dalles de 3 × 3 m, du bord à la terrasse du niveau n − 1 ; sous-face et piliers d'un immeuble-pont
+    // coin de lames de bois : un rectangle du toit, sur les toits assez grands
+    const bi=Math.floor(rc()*nu*0.6),bw=2+Math.floor(rc()*Math.max(1,nu*0.5)),bk=rc(),bois=(i,k,nd)=>nd>=3&&i>=bi&&i<bi+bw&&k>=Math.floor(bk*nd*0.5)&&k<Math.floor(bk*nd*0.5)+Math.max(2,nd*0.45);
+    {const L=d+3*(n-1),nd=Math.max(1,Math.round(L/3)),wd=L/nd;for(let i=0;i<nu;i++)for(let k=0;k<nd;k++)poser(bois(i,k,nd)?'v_dalle_bois':'v_dalle',mtx(s0+(i+0.5)*wu,side*(TER_C-d+(k+1)*wd),6*(n-1),wu/3,1,wd/3,rot).clone(),T0,rm);}
+    if(b){const L=d+3*(b-1),nd=Math.max(1,Math.round(L/3)),wd=L/nd;for(let i=0;i<nu;i++)for(let k=0;k<nd;k++)poser('v_sousface',mtx(s0+(i+0.5)*wu,side*(TER_C-d+(k+1)*wd),6*b,wu/3,1,wd/3,rot).clone(),T0,rm);
+      for(const [s,a] of piliersPont(v))for(let j=0;j<b;j++)poser('v_pilier',mtx(s,side*a,6*j+(j<b-1?0:0.05),1,1.045,1,rot).clone(),T0,rm);}
+    // enseignes en drapeau sur les volumes bas
+    if(!vert&&b===0&&rc()<(ville?0.3:0.6))poser(rc()<0.6?'b_enseigne_rose':'b_enseigne_blanc',mtx(s0+0.6,side*(TER_C-d),n>1?6.2:2,1,1,1,rot).clone(),{});}
+  // mobilier des toits et des placettes (interior.js)
+  for(const x of niveaux.mobBords||[])poser(x.nom,mtx(x.s,x.y,x.h,1,1,1,x.rot).clone(),{ville_beton_clair:new THREE.Color(1,1,1),terrasse_pierre:new THREE.Color(0.35,0.28,0.22),ville_bache:x.c!=null?new THREE.Color(x.c):new THREE.Color(0.9,0.86,0.78),terrasse_feuillage:new THREE.Color(0.95,1,0.9)});
   // refends d'aluminium entre deux immeubles (Ville), à la rive de chaque niveau
   {const par=new Map();for(const h of homes){const key=h.side*100+h.k;(par.get(key)||par.set(key,[]).get(key)).push(h);}
     for(const L of par.values()){L.sort((a,b)=>a.s0-b.s0);
-      for(let i=1;i<L.length;i++){const a=L[i-1],b=L[i];if(a.cel===b.cel||!(a.ville||b.ville)||a.jardin||b.jardin)continue;
+      for(let i=1;i<L.length;i++){const a=L[i-1],b=L[i];if(a.cel===b.cel||!(a.ville||b.ville)||a.jardin||b.jardin||!facLibre(b.side,b.k,b.s0-0.3,b.s0+0.3).length||!riveLibre(b.side,b.k,b.s0-0.3,b.s0+0.3).length)continue;
         const rot=b.side>0?0:Math.PI,yf=Math.min(a.yFront,b.yFront);poser('v_refend',mtx(b.s0,b.side*yf,b.base,1,1,1,rot).clone(),{ville_alu_sombre:new THREE.Color(0.9,0.9,0.92)});
         saillie(b.s0-0.22,b.s0+0.22,b.side,yf,1.12,b.base-0.3,b.base+7.6);}}}
   // mobilier des terrasses (mêmes emplacements que celui d'avant : jardinières et leurs arbustes, transats, parasols)
+  {const cache=x=>!bords.libres(Math.sign(x.y),x.s-0.1,x.s+0.1,v=>6*v.b<=x.h&&6*v.n>x.h+1).length;for(const k of['bac','transat','parasol'])mobilier[k]=mobilier[k].filter(x=>!cache(x));}   // pris dans un volume
   for(const x of mobilier.bac)poser('p_bac',mtx(x.s,x.y,x.h,1,1,1,0).clone(),{ville_beton_clair:new THREE.Color(1,1,1),terrasse_pierre:new THREE.Color(0.35,0.28,0.22)});
   for(const x of mobilier.transat)poser('p_transat',mtx(x.s,x.y,x.h,1,1,1,x.rot).clone(),{ville_bache:new THREE.Color(0.9,0.86,0.78)});
   for(const x of mobilier.parasol)poser('p_parasol',mtx(x.s,x.y,x.h,1,1,1,x.rot).clone(),{ville_bache:x.c});
@@ -198,7 +236,7 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
     for(let i=0;i<g.total;i++)im.setColorAt(i,blanc);   // attribut de couleur créé avant le premier rendu (WebGPU)
     const k=g.mat.userData.kit||{};im.userData.ombre=!k.neon&&!k.fen&&!k.trans&&!g.mat.transparent&&g.mat!==feuille;
     // passe d'occlusion ambiante : façades seulement (mobilier, têtes, accessoires, refends : un appel de moins chacun)
-    im.userData.noAO=!/^(v_rideau|v_sombre|v_lames|v_loggia|v_hall|b_cages|b_cage_bas|b_simple|b_boutique|j_mur)$/.test(g.nom);
+    im.userData.noAO=!/^(v_rideau|v_sombre|v_lames|v_loggia|v_hall|b_cages|b_cage_bas|b_simple|b_boutique|v_boutique|j_mur)$/.test(g.nom);
     im.frustumCulled=false;im.castShadow=false;im.receiveShadow=true;im.layers.set(1);im.visible=false;groupe.add(im);g.im=im;stats.proche.maillages++;}
   let cleProches='';
   function majProches(ombre){const P_=TR.filter(t=>t.etat===1),cle=P_.map(t=>t.side*1000+t.s0).join(',');

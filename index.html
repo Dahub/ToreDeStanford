@@ -897,7 +897,7 @@ const envIn=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envAnne
 // env : dans la ville (métal et verre, qui ne vivent que de leurs reflets) ; envNat : champs, forêt, lac ; envNuit : reflets
 // des néons ; lueur : éclairage des enseignes sur la rue (lueur.js) ; ciel : lumière du ciel dans les reflets, avec le halo chaud des miroirs (à l'écran il reste à 1, la courbe de
 // tonalité le délaverait)
-const AMB={sun:5.5,hemi:0.25,env:1.7,envNat:1.1,envNuit:1.0,lueur:2.6,exp:0.8,ciel:[2.6,2.15,1.75]};
+const AMB={sun:5.5,hemi:0.35,env:2.1,envNat:1.1,envNuit:1.0,lueur:2.6,exp:0.8,ciel:[2.6,2.15,1.75]};
 const hemi=new THREE.HemisphereLight(new THREE.Color(0.6,0.7,0.88),new THREE.Color(0.3,0.34,0.24),0.45);hemi.visible=false;scene.add(hemi);
 const fog=new THREE.FogExp2(new THREE.Color(0.66,0.74,0.83),0.0004);
 // far plane: far enough for the war fleet (~11 km out, ±4 km)

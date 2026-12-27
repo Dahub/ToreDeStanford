@@ -96,7 +96,7 @@ export function creerMateriauTSL(nom, def, K) {
 
   // uniformes : réglages partagés du kit ({ value } lus à chaque objet) et constantes du matériau
   const r = partage;
-  const uNuit = r(K.nuit), uFill = r(K.fill), uSale = r(K.reglages.sale);
+  const uNuit = r(K.nuit), uFill = r(K.fill), uSale = r(K.reglages.sale).mul(def.sale ?? 1);
   const uNeonJour = r(K.reglages.neonJour), uNeonNuit = r(K.reglages.neonNuit), uFenJour = r(K.reglages.fenJour), uFenNuit = r(K.reglages.fenNuit);
   const uTeinte = uniform(def.teinte ?? 0), uIntens = uniform(def.intensite ?? 1), uAllumees = uniform(def.allumees ?? 0.55);
   const uRangs = uniform(new THREE.Vector2(...(def.rangs || [0, 4])));
@@ -127,7 +127,7 @@ export function creerMateriauTSL(nom, def, K) {
       m.emissiveNode = fenE.mul(mix(uFenJour.mul(0.4), uFenNuit, uNuit));
       return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
     }
-    m.emissiveNode = fenE.mul(mix(uFenJour, uFenNuit, uNuit));
+    m.emissiveNode = fenE.mul(mix(uFenJour.mul(def.jour ?? 1), uFenNuit, uNuit));
     return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
   }
 

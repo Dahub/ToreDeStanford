@@ -98,15 +98,15 @@ def tex_asphalte():
     n = N; L = 4.0                                   # 4 m → 3,9 mm par px
     h, t = granulats(n, 26000, 1.0, 3.2, 11)
     fin = bruit(n, n / 3, graine=12); moy = bruit(n, 24, graine=13); grand = bruit(n, 4, graine=14)
-    base = 0.068 + 0.005 * moy + 0.004 * grand + 0.004 * fin          # liant gris noir (linéaire)
-    pierre = 0.105 + 0.05 * t                                           # granulats gris, quelques clairs
+    base = 0.066 + 0.002 * moy + 0.001 * grand + 0.004 * fin          # liant gris noir (linéaire)
+    pierre = 0.092 + 0.032 * t                                           # granulats gris, quelques clairs
     a = np.where(h > 0.15, pierre, base)
-    a *= 1.0 + 0.05 * np.clip(grand, -2, 2)
+    a *= 1.0 + 0.012 * np.clip(grand, -2, 2)
     usure = np.clip(0.5 + 0.35 * grand + 0.2 * moy, 0, 1)                # lustrage de la circulation
-    a = a * (0.85 + 0.3 * usure)
+    a = a * (0.95 + 0.1 * usure)
     rgb = np.stack([a * 0.97, a * 0.99, a * 1.03], -1)
     enregistrer('asphalte_c', srgb(rgb))
-    hh = h + 0.6 * fin + 1.5 * moy
+    hh = h + 0.6 * fin + 0.4 * moy
     enregistrer('asphalte_n', normales(hh, 0.35), srgb=False)
 
 def joints_rect(n, L, lx, ly, decal, joint_m):
@@ -130,10 +130,10 @@ def tex_dalles():
     g = np.random.default_rng(21); ton = g.uniform(-1, 1, 4096)[ident % 4096]; nuance = g.uniform(-1, 1, 4096)[(ident * 7 + 3) % 4096]
     grain = bruit(n, n / 2, graine=22); grain2 = bruit(n, n / 6, graine=23); tache = bruit(n, 10, graine=24)
     # granit clair : fond gris beige, grains noirs et blancs (feldspath, mica)
-    a = 0.46 + 0.035 * ton + 0.02 * tache
-    a = a + 0.06 * np.clip(grain2, -2, 2) * 0.5
+    a = 0.225 + 0.022 * ton + 0.009 * tache
+    a = a + 0.034 * np.clip(grain2, -2, 2) * 0.5
     noirs = (grain > 1.9).astype(np.float32); blancs = (grain < -2.0).astype(np.float32)
-    a = a * (1 - 0.55 * noirs) + 0.12 * blancs
+    a = a * (1 - 0.55 * noirs) + 0.08 * blancs
     r = a * (1.0 + 0.012 * nuance); gg = a * 0.995; b = a * (0.97 - 0.01 * nuance)
     rgb = np.stack([r, gg, b], -1)
     rgb *= (1 - 0.55 * joint)[..., None]
