@@ -422,7 +422,7 @@ def build_car(name, end, far=False):
 
     # --- intérieur
     xi0, xi1 = x0 + 0.15, (x1 - 0.2) if end else LC / 2 - 0.15
-    box2(m, xi0, xi1, -1.38, 1.38, 0.05, 0.25, 'mono_rame_sol')
+    box2(m, xi0, xi1, -1.44, 1.44, 0.05, 0.25, 'mono_rame_sol')   # passe sous les parois basses (±1,42) : pas de jour au plancher
     for sg in (-1, 1):   # parois basses, gorges de plafond
         pts = [(xi0, sg * 1.42, 0.25), (xi1, sg * 1.42, 0.25), (xi1, sg * 1.42, 1.0), (xi0, sg * 1.42, 1.0)]
         if sg < 0: pts = list(reversed(pts))

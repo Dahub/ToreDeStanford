@@ -37,7 +37,7 @@
 //  Pied de l'ascenseur (ancrage.js) : 4 rubans de 5 m en carré de 20 m, entretoises tous les 50 m, rails et conduites ;
 //  grimpeurs de fret de 140 m (12 conteneurs) et passagers de 40 m (anneau vitré, celui de l'arrivée).
 //    setView(pos, cible) : place la caméra en orbite (Vector3) ; setHour(h), setTimeScale(k), setStorm(bool), setActive(bool : écoute du clavier et de la souris)
-//    state                   { mode, fly (vol libre), flying (trajet animé vers un lieu), locked (souris capturée), alt, speed (m/s réels), hour, timeScale, storm, arrival:{left,total,warp}|null, calls, tris }
+//    state                   { mode, lieu (dernier lieu demandé), fly (vol libre), flying (trajet animé vers un lieu), locked (souris capturée), alt, speed (m/s réels), hour, timeScale, storm, arrival:{left,total,warp}|null, calls, tris }
 //  Branchement prêt à l'emploi sur la station : voir brancher.js (surfaceHandler) ; interface : interface.js (createSurfaceUI)
 //    composer, POIS, stats
 //  Rendu : l'appelant fixe renderer.shadowMap.enabled = true AVANT le premier rendu (le module le fait aussi).
@@ -234,7 +234,8 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     { id: 'centrale', nom: 'Centrale à fusion', sous: ['centrale', 'radiateurs'] },
     { id: 'ensemble', nom: "Vue d'ensemble", sous: ['ensemble'] },
   ].map(g => ({ ...g, sous: g.sous.map(id => ({ id, nom: POIS[id].nom })) }));
-  function goTo(name, dur) { const p = POIS[name]; if (!p) return; endArrival(); ctl.flyTo(p.t, p.d, p.e, p.a, dur); }
+  let lieu = null;   // dernier lieu demandé (state.lieu)
+  function goTo(name, dur) { const p = POIS[name]; if (!p) return; endArrival(); lieu = name; ctl.flyTo(p.t, p.d, p.e, p.a, dur); }
 
   // ---------------------------------------------------------------- arrivée en cabine
   // le visiteur est assis dans l'anneau vitré du grimpeur passagers, côté sud (vers la ville)
@@ -389,7 +390,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     setActive: a => ctl.setActive(a),
     setView: (pos, target) => { endArrival(); ctl.setMode('orbit'); ctl.orbit.target.copy(target); camera.position.copy(pos); ctl.orbit.update(); },
     get state() {
-      return { mode: arrival ? 'arrival' : ctl.mode, fly: ctl.vole, flying: ctl.flying, locked: ctl.locked, alt: camAlt.v, speed: arrival ? arrival.speed : ctl.mode === 'walk' ? ctl.speed() : 0, hour: simT / 3600, timeScale: scale,
+      return { mode: arrival ? 'arrival' : ctl.mode, lieu, fly: ctl.vole, flying: ctl.flying, locked: ctl.locked, alt: camAlt.v, speed: arrival ? arrival.speed : ctl.mode === 'walk' ? ctl.speed() : 0, hour: simT / 3600, timeScale: scale,
         storm: stormTarget > 0, arrival: arrival ? { left: Math.max(0, arrival.dur - arrival.t), total: arrival.dur, warp: arrival.warp } : null, calls: stats.calls, tris: stats.tris };
     },
   };

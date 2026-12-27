@@ -1,7 +1,8 @@
 // Déplacement à la première personne dans un habitat en rotation.
 // Tout est calculé dans le repère de la station : la « pesanteur » est la force centrifuge
 // (ω²·ρ, vers l'extérieur) et les mouvements libres subissent la force de Coriolis (−2ω×v).
-// Trois modes : 'walk' (anneau, avec vol optionnel), 'float' (moyeu, apesanteur), 'rail' (ascenseur).
+// Quatre modes : 'walk' (anneau, avec vol optionnel), 'float' (moyeu, apesanteur), 'rail' (ascenseur),
+// 'bord' (à pied dans un véhicule en marche : le monorail, voir bord.js).
 import * as THREE from 'three';
 import {TUBE} from './zones.js';
 
@@ -84,6 +85,21 @@ export function createWalker({cam, canvas, FLOOR, R, OMEGA, world, hubProfile, o
     if(rho>rm){p.x*=rm/rho;p.z*=rm/rho;ax.set(p.x,0,p.z).normalize();const vr=v.dot(ax);if(vr>0)v.addScaledVector(ax,-vr*1.3);}
   }
 
+  // ---------- on board a moving vehicle: steps along (T, A) are counted in the vehicle, which then places the feet ----------
+  // veh: {x, y, oeil, assis, libre(x,y), placer(feet,dt), lever()}
+  let veh=null,oeil=EYE;
+  function stepBord(dt){
+    frame(p);F.copy(T).multiplyScalar(Math.cos(yaw)).addScaledVector(A,Math.sin(yaw));Rt.crossVectors(F,U);
+    let f=fw(),s=sr();const r=run();if((f||s)&&veh.assis)veh.lever();
+    tmp.set(0,0,0).addScaledVector(F,f).addScaledVector(Rt,s);if(tmp.lengthSq()>0)tmp.normalize().multiplyScalar(r?4.6:2.4);
+    v.lerp(tmp,1-Math.exp(-dt*11));
+    if(!veh.assis){const x=veh.x+v.dot(T)*dt,y=veh.y+v.dot(A)*dt;
+      if(veh.libre(x,y)){veh.x=x;veh.y=y;}else if(veh.libre(x,veh.y))veh.x=x;else if(veh.libre(veh.x,y))veh.y=y;}
+    const m=!veh.assis&&(f||s);bobT+=m?dt*(r?11:7.5):0;{const ph=Math.floor(bobT/Math.PI);if(ph!==lastPh){lastPh=ph;st.steps++;}}
+    bob+=((m?Math.sin(bobT)*0.03:0)-bob)*Math.min(1,dt*10);
+    oeil+=(veh.oeil-oeil)*Math.min(1,dt*5);veh.placer(p,dt);
+  }
+
   function poseYP(){
     frame(p);
     F.copy(T).multiplyScalar(Math.cos(yaw)).addScaledVector(A,Math.sin(yaw));
@@ -92,23 +108,25 @@ export function createWalker({cam, canvas, FLOOR, R, OMEGA, world, hubProfile, o
     CU.copy(F).multiplyScalar(-Math.sin(pitch)).addScaledVector(U,Math.cos(pitch));
     Z.copy(V).negate();
     M.makeBasis(Rt,CU,Z);cam.quaternion.setFromRotationMatrix(M);
-    cam.position.copy(p).addScaledVector(U,EYE+bob);
+    cam.position.copy(p).addScaledVector(U,(mode==='bord'?oeil:EYE)+bob);
   }
   function pose(){
     if(mode==='float'){cam.quaternion.copy(fq);cam.position.copy(p);}else poseYP();
     const c=coords(cam.position);
-    st.alt=mode==='walk'?Math.max(0,FLOOR-Math.hypot(p.x,p.z)):Math.max(0,c.h);
+    st.alt=mode==='walk'||mode==='bord'?Math.max(0,FLOOR-Math.hypot(p.x,p.z)):Math.max(0,c.h);
     st.rho=c.rho;st.g=OMEGA*OMEGA*c.rho/9.81;st.s=c.s;st.y=c.y;st.speed=v.length();st.mode=mode;st.fly=fly;st.locked=locked;
   }
 
   function update(dt){
     if(mode==='off')return;
-    if(mode!=='rail'){const n=Math.max(1,Math.ceil(dt/0.02));for(let i=0;i<n;i++)(mode==='float'?stepFloat:stepWalk)(dt/n);}
+    if(mode==='bord')stepBord(dt);
+    else if(mode!=='rail'){const n=Math.max(1,Math.ceil(dt/0.02));for(let i=0;i<n;i++)(mode==='float'?stepFloat:stepWalk)(dt/n);}
     pose();
   }
   function enter(s,y,yw,h=0){const phi=s/FLOOR;p.set(Math.cos(phi)*(FLOOR-h),y,Math.sin(phi)*(FLOOR-h));v.set(0,0,0);yaw=yw;pitch=0.05;onGround=true;fly=false;mode='walk';keys.clear();pose();emit();}
   function enterFloat(pos,quat){p.copy(pos);fq.copy(quat).normalize();v.set(0,0,0);fly=false;mode='float';pose();emit();}
   function enterRail(yw,pt){yaw=yw;pitch=pt;v.set(0,0,0);fly=false;bob=0;mode='rail';emit();}
+  function enterBord(vehicule,yw,pt){veh=vehicule;yaw=yw;pitch=pt;v.set(0,0,0);fly=false;bob=0;oeil=veh.oeil;mode='bord';keys.clear();veh.placer(p,0);pose();emit();}
   function setRail(feet){p.copy(feet);}
   function exit(){mode='off';keys.clear();if(document.pointerLockElement===canvas)document.exitPointerLock();emit();}
   function toggleFly(){if(mode!=='walk')return;fly=!fly;if(!fly)onGround=false;else{frame(p);v.addScaledVector(U,2);}emit();}
@@ -133,7 +151,7 @@ export function createWalker({cam, canvas, FLOOR, R, OMEGA, world, hubProfile, o
   addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id||locked)return;look((e.clientX-drag.x)*1.4,(e.clientY-drag.y)*1.4);drag.x=e.clientX;drag.y=e.clientY;});
   addEventListener('pointerup',e=>{if(drag&&e.pointerId===drag.id)drag=null;});
 
-  return {enter,enterFloat,enterRail,setRail,exit,update,toggleFly,look,quatLook,st,
-    setView(y,pt){yaw=y;pitch=pt;},get mode(){return mode},get fly(){return fly},get running(){return run()},
+  return {enter,enterFloat,enterRail,enterBord,setRail,exit,update,toggleFly,look,quatLook,st,
+    setView(y,pt){yaw=y;pitch=pt;},get mode(){return mode},get fly(){return fly},get running(){return run()},get yaw(){return yaw},
     pos:p,upLocal:U,press(code,on){if(on)keys.add(code);else keys.delete(code);}};
 }

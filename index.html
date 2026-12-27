@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--ink:#e8eef4;--mute:#9fb0bf;--acc:#6fe3ff;--panel:#0a1119}
+:root{color-scheme:dark;--ink:#f3efe6;--mute:#bfc3c9}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;font:15px/1.5 Sora,system-ui,sans-serif}
 canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:none}
@@ -17,80 +17,23 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:none}
 #load>div{width:min(420px,calc(100vw - 48px))}
 #load h1{margin:0 0 20px;font-size:20px;font-weight:600;letter-spacing:.01em}
 #load p{margin:0;color:var(--mute);font-weight:300;font-size:14px;min-height:1.5em}
-body.charge #nav{display:none} /* above the loading screen otherwise, during the dry run */
 #loadLine{display:flex;justify-content:space-between;gap:16px;margin-top:12px}
 #loadPct{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
-#loadBar{height:4px;border-radius:2px;background:#1a2833;overflow:hidden}
-#loadFill{height:100%;background:var(--acc);transform:scaleX(0);transform-origin:0 50%;transition:transform .5s ease-out;animation:loadVie 1.6s ease-in-out infinite alternate}
+#loadBar{height:4px;border-radius:2px;background:#24272c;overflow:hidden}
+#loadFill{height:100%;background:var(--ink);transform:scaleX(0);transform-origin:0 50%;transition:transform .5s ease-out;animation:loadVie 1.6s ease-in-out infinite alternate}
 @keyframes loadVie{to{opacity:.6}}
 @media(prefers-reduced-motion:reduce){#loadFill{animation:none;transition:none}}
 #fade{position:fixed;inset:0;background:#000;z-index:6;pointer-events:none;transition:opacity 3s ease}
+/* letterbox: the arrival and the docking (body.cine) */
 .lb{position:fixed;left:0;right:0;height:9vh;background:#000;z-index:3;transition:transform 1.4s cubic-bezier(.6,0,.2,1)}
 #lbt{top:0}#lbb{bottom:0}
-body.free #lbt{transform:translateY(-100%)}body.free #lbb{transform:translateY(100%)}
-#cap{position:fixed;left:16px;right:16px;bottom:calc(9vh + 28px);text-align:center;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+body:not(.cine) #lbt{transform:translateY(-100%)}body:not(.cine) #lbb{transform:translateY(100%)}
+#cap{position:fixed;left:16px;right:16px;bottom:max(calc(9vh + 28px),104px);text-align:center;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
 #cap h2{margin:0;font-weight:300;font-size:clamp(26px,3.6vw,48px);line-height:1.05;letter-spacing:.01em}
-#cap p{margin:.5em 0 0;color:#b9c6d2;font-size:clamp(14px,1.25vw,17px);font-weight:300}
-button{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid #24394a;border-radius:999px;padding:0 18px;min-height:44px;cursor:pointer;transition:border-color .2s,background .2s}
-button:hover{border-color:var(--acc)}
-button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-#skip{position:fixed;right:20px;bottom:calc(9vh + 20px);z-index:5;transition:opacity .6s}
-body.free #skip{opacity:0;pointer-events:none}
-#hud{opacity:0;pointer-events:none;transition:opacity 1.2s .6s}
-body.free #hud{opacity:1}
-body.free #hud>*{pointer-events:auto}
-#title,.tl{position:fixed;left:20px;top:18px;z-index:5;text-shadow:0 1px 8px rgba(0,0,0,.55)}
-#title h1,.tl h1{margin:0;font-size:20px;font-weight:600;letter-spacing:.01em}
-#title p,.tl p{margin:2px 0 0;color:#c3ced8;font-size:13px}
-#hint,#ihint{position:fixed;left:20px;bottom:18px;z-index:5;color:#c3ced8;font-size:13px;max-width:56vw;text-shadow:0 1px 8px rgba(0,0,0,.6)}
-#hint{max-width:calc(100vw - 720px)}@media(max-width:1100px){#hint{display:none}}
-#acts,#iacts{position:fixed;right:20px;bottom:18px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
-.pri{background:#0d3442;border-color:var(--acc)}
-#ihud{opacity:0;pointer-events:none;transition:opacity .8s}
-#ihud .tl,#read,#ihint{background:rgba(6,12,18,.62);border-radius:12px;padding:8px 12px;text-shadow:none}
-#ihud .tl{max-width:min(520px,60vw)}
-body.inside #ihud{opacity:1}
-body.inside #ihud>.tl,body.inside #ihud>#iacts{pointer-events:auto}
-body.inside #hud,body.inside .lb,body.inside #skip{display:none}
-body:not(.m-ring) #bFly{display:none}
-body:not(.m-ride) #bSkipRide{display:none}
-body.m-ride #bOut{display:none}
-#bAct[hidden]{display:none}
-body:not(.m-ring) #bNight{display:none}
-body:not(.m-descent) #bDescFast,body:not(.m-descent) #bDescSkip,body:not(.m-descent) #bDescQuit{display:none}
-body.m-descent #bOut,body.m-descent #prompt{display:none}
-body.inside.m-descent #bSnd{top:118px}body.inside #cap{bottom:110px}
-#bDescFast[aria-pressed="true"]{background:#0d3442;border-color:var(--acc)}
-@media(max-width:700px){body.m-descent #iS{display:none}body.m-descent #iacts{left:12px;right:12px;bottom:12px;justify-content:center}body.m-descent #iacts button{min-height:40px;padding:0 10px;font-size:12px}body.m-descent #read{top:auto;bottom:118px;right:12px}body.m-descent #cap{bottom:250px}body.m-descent #bSnd{top:88px}}
-#bSnd{position:fixed;right:20px;top:18px;z-index:7}
-/* the Lieux menu (nav.js) replaces these */
-#fleet,#bViews,#bEnter,#bDesc,#bDock,body.sf-on .sfui .sf-view{display:none!important}
-body.inside #bSnd{top:88px}
-#read{position:fixed;right:20px;top:18px;z-index:5;text-align:right;font-size:13px;color:#c3ced8;font-variant-numeric:tabular-nums;text-shadow:0 1px 8px rgba(0,0,0,.6);line-height:1.6}
-#read b{color:var(--ink);font-weight:600;font-size:15px}
-#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.35);display:none;z-index:5;pointer-events:none}
-body.inside.locked #cross{display:block}
-#prompt{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;background:var(--panel);border:1px solid #24394a;border-radius:999px;padding:10px 20px;font-size:14px;transition:opacity .4s}
-body.locked #prompt{opacity:0}
-#info{position:fixed;right:20px;bottom:76px;z-index:5;width:min(340px,calc(100vw - 40px));background:var(--panel);border:1px solid #24394a;border-radius:14px;padding:16px 18px;display:none}
-#info.on{display:block}
-#info h3{margin:0 0 8px;font-size:15px;font-weight:600}
-#info dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
-#info dt{color:var(--mute)}#info dd{margin:0;text-align:right}
-#info p{margin:10px 0 0;font-size:12px;color:var(--mute)}
-#fleet{position:fixed;right:20px;top:74px;z-index:5;display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 40px)}
-#fleet>span{color:#c3ced8;font-size:12px;margin-right:2px;background:rgba(6,12,18,.62);border-radius:999px;padding:3px 10px}
-#fleet button{min-height:40px;padding:0 14px;font-size:13px}
-#fleet button[aria-pressed="true"]{background:#0d3442;border-color:var(--acc)}
-#fleet select{font:inherit;font-size:13px;color:var(--ink);background:var(--panel);border:1px solid #24394a;border-radius:999px;padding:0 12px;min-height:40px;cursor:pointer;max-width:240px}
-#fleet select:hover{border-color:var(--acc)}#fleet select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-#fleet select.on{background:#0d3442;border-color:var(--acc)}#fleet select:disabled{opacity:.55;cursor:progress}
-#fleet kbd{font:inherit;font-size:11px;color:var(--mute);margin-left:7px}
-@media(max-width:700px){#fleet{top:74px;right:12px;left:12px;max-width:none}#fleet>span,#fleet kbd{display:none}#fleet button{min-height:44px;padding:0 12px;flex:1}#fleet select{min-height:44px;flex:1 1 100%;max-width:none}}
-@media(max-width:700px){#hint,#ihint{display:none}#title h1{font-size:17px}#skip{bottom:auto;top:calc(9vh + 14px)}#acts button{padding:0 12px;font-size:13px}}
+#cap p{margin:.5em 0 0;color:#d5d6d6;font-size:clamp(14px,1.25vw,17px);font-weight:300}
 </style>
 </head>
-<body class="charge">
+<body class="charge cine">
 <div id="load"><div>
   <h1>Tore de Stanford</h1>
   <div id="loadBar" role="progressbar" aria-label="Chargement" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loadFill"></div></div>
@@ -120,33 +63,11 @@ chargement.pas('moteur',0.05);
 </script>
 <canvas id="c" tabindex="0"></canvas>
 <div id="fade"></div>
-<button id="bSnd" type="button" aria-pressed="false">Son : coupé</button>
 <div class="lb" id="lbt"></div><div class="lb" id="lbb"></div>
 <div id="cap"><h2 id="capT"></h2><p id="capS"></p></div>
-<button id="skip" type="button">Passer l'arrivée</button>
-<div id="hud">
-  <div id="title"><h1>Tore de Stanford</h1><p>Orbite synchrone d'Ashar IV · un tour en 99 secondes</p></div>
-  <div id="hint">Glisser pour tourner · molette pour zoomer · clic droit pour décaler</div>
-  <div id="fleet" role="group" aria-label="Centrer la vue sur" title="Ou double-cliquer sur un vaisseau">
-    <span>Centrer sur</span>
-    <button type="button" data-k="-1" aria-pressed="true">Station<kbd>0</kbd></button>
-    <button type="button" data-k="0" aria-pressed="false">Astrée<kbd>1</kbd></button>
-    <button type="button" data-k="1" aria-pressed="false">Pèlerin<kbd>2</kbd></button>
-    <button type="button" data-k="2" aria-pressed="false">Martinet<kbd>3</kbd></button>
-    <select id="war" aria-label="Flotte de guerre : centrer sur un bâtiment (touche 4 : vaisseau amiral)" disabled><option value="">Flotte de guerre (chargement…)</option></select>
-  </div>
-  <div id="acts">
-    <button id="bDock" class="pri" type="button">Accoster au moyeu</button>
-    <button id="bEnter" type="button">Aller dans l'anneau</button>
-    <button id="bPilot" type="button">Piloter un chasseur (P)</button>
-    <button id="bDesc" type="button">Descendre sur Ashar IV (D)</button>
-    <button id="bInfo" type="button" aria-expanded="false">Fiche technique</button>
-    <button id="bRot" type="button">Rotation : 0,61 tour/min</button>
-    <button id="bViews" type="button">Vues (V)</button>
-    <button id="bReplay" type="button">Revoir l'arrivée</button>
-  </div>
-  <div id="info" role="region" aria-label="Fiche technique">
-    <h3>La station</h3>
+<!-- the technical sheet, shown by interface.js -->
+<template id="fiche">
+<details open><summary>La station</summary>
     <dl>
       <dt>Diamètre</dt><dd>5 km</dd>
       <dt>Diamètre du tube</dt><dd>400 m</dd>
@@ -156,7 +77,8 @@ chargement.pas('moteur',0.05);
       <dt>Rayons d'accès</dt><dd>6 : Ville, Bas-Quartiers, Champs, Vignes, Forêt, Lac</dd>
       <dt>Population</dt><dd>≈ 100 000</dd>
     </dl>
-    <h3 style="margin-top:14px">Le système</h3>
+</details>
+<details><summary>Le système</summary>
     <dl>
       <dt>Étoile</dt><dd>Ashar, naine orangée</dd>
       <dt>Planète</dt><dd>Ashar IV, rocheuse et hostile : air ténu (0,3 bar, gaz carbonique et azote, sans oxygène), −40 °C en moyenne, tempêtes de poussière, fort rayonnement</dd>
@@ -165,7 +87,8 @@ chargement.pas('moteur',0.05);
       <dt>Orbite</dt><dd>synchrone, à 4 032 km d'altitude : la planète reste immobile dans le ciel (60° de large)</dd>
       <dt>Ressources</dt><dd>platine, iridium et terres rares d'un ancien impact d'astéroïde métallique ; hélium‑3 du régolithe</dd>
     </dl>
-    <h3 style="margin-top:14px">L'ascenseur spatial</h3>
+</details>
+<details><summary>L'ascenseur spatial</summary>
     <dl>
       <dt>Câble</dt><dd>4 032 km, de la gare du moyeu à la colonie, sur l'équateur : 4 rubans de nanotubes de 5 m en carré de 20 m, entretoises tous les 50 m ; ≈ 200 kg/m en tout, tension maximale ≈ 13 GPa</dd>
       <dt>Patte d'oie</dt><dd>au terminal de transbordement, 1,4 km sous le moyeu, les 4 rubans s'écartent et remontent jusqu'aux tambours de tension de la gare : l'axe reste libre pour l'accostage</dd>
@@ -173,13 +96,15 @@ chargement.pas('moteur',0.05);
       <dt>Grimpeurs</dt><dd>fret : 140 m, 12 conteneurs de minerai, ≈ 250 km/h ; passagers : 40 m, anneau vitré</dd>
       <dt>Cabines</dt><dd>≈ 900 km/h en croisière · 4 h 39 de la gare à 20 km d'altitude</dd>
     </dl>
-    <h3 style="margin-top:14px">Les vaisseaux au mouillage</h3>
+</details>
+<details><summary>Les vaisseaux au mouillage</summary>
     <dl>
       <dt>Astrée</dt><dd>remorqueur à fusion · 1 km</dd>
       <dt>Pèlerin</dt><dd>transport lourd à impulsions · 2 km</dd>
       <dt>Martinet</dt><dd>prospecteur ionique · 500 m</dd>
     </dl>
-    <h3 style="margin-top:14px">Flotte de la Marine Confédérale d'Ashar</h3>
+</details>
+<details><summary>Flotte de la Marine Confédérale d'Ashar</summary>
     <dl>
       <dt>Inébranlable</dt><dd>porte-vaisseaux, vaisseau amiral · 3 km</dd>
       <dt>Hallebarde, Pertuisane</dt><dd>croiseurs lourds · 900 m</dd>
@@ -187,18 +112,9 @@ chargement.pas('moteur',0.05);
       <dt>Abondance</dt><dd>ravitailleur · 640 m</dd>
       <dt>Taons</dt><dd>24 chasseurs d'interception · 23 m</dd>
     </dl>
-    <p>Système, planète et noms imaginaires. Station inspirée de l'étude de Stanford (1975), agrandie.</p>
-  </div>
-</div>
-
-<div id="ihud">
-  <div class="tl"><h1 id="iT">Anneau habité</h1><p id="iS"></p></div>
-  <div id="read"><b id="rG">1,00 g</b><br><span id="rA">Au sol</span></div>
-  <div id="ihint"></div>
-  <div id="iacts"><button id="bAct" class="pri" type="button" hidden></button><button id="bHome" type="button">Revenir à la station (R)</button><button id="bView" type="button">Vue cockpit (V)</button><button id="bNewt" type="button">Pilotage newtonien (N)</button><button id="bNight" type="button">Nuit (N)</button><button id="bFly" type="button">Voler (F)</button><button id="bSkipRide" type="button">Passer le trajet</button><button id="bDescFast" type="button" aria-pressed="false">Accélérer ×4</button><button id="bDescSkip" type="button">Passer (Espace)</button><button id="bDescQuit" type="button">Revenir à la station (Échap)</button><button id="bOut" type="button">Retour à l'extérieur</button></div>
-  <div id="prompt">Clic pour regarder autour</div>
-  <div id="cross"></div>
-</div>
+</details>
+<p>Système, planète et noms imaginaires. Station inspirée de l'étude de Stanford (1975), agrandie.</p>
+</template>
 
 <script>
 // one version of three for the whole page and its modules (?three=0.170.0 to compare with the old one);
@@ -230,10 +146,11 @@ import { buildShip as buildPelerin } from './vaisseau/pelerin.js';
 import { buildShip as buildMartinet } from './vaisseau/martinet.js';
 import { createFocus } from './vaisseau/focus.js';
 import { buildFlotte } from './vaisseau/flotte.js';
-import { createNav } from './nav.js';
+import { createInterface } from './interface.js';
 import { LIEUX_COLONIE } from './surface/lieux.js';
 import { plaquer, creerCoque } from './coque.js';
-import { buildLife } from './life.js';
+import { buildLife, GARES } from './life.js';
+import { creerBord } from './bord.js';
 import { createAudio } from './audio.js';
 import { createFlight } from './vol.js';
 import { buildElevator, ELEV } from './ascenseur.js';
@@ -279,6 +196,8 @@ const sunCol = new THREE.Color(1.0,0.83,0.64);
 
 // ---------- renderer ----------
 const canvas = $('c');
+// the interface, the same in every mode (interface.js): the page describes where it is (MODES, below), the module draws it
+const ui=createInterface({canvas,lieux:()=>navPlaces(),fiche:$('fiche'),son:{lire:()=>audio.enabled,basculer:()=>audio.setEnabled(!audio.enabled)}});
 const renderer = NOEUDS ? new THREE.WebGPURenderer({canvas, antialias:false, powerPreference:'high-performance', forceWebGL:RENDU==='webgl2'})
   : new THREE.WebGLRenderer({canvas, antialias:false, powerPreference:'high-performance'});
 if(NOEUDS) await renderer.init(); // before the sky bake, PMREM and the anisotropy
@@ -891,11 +810,9 @@ function buildWarFleet(){
     FL.group.position.copy(dir).multiplyScalar(11000);
     FL.group.quaternion.setFromUnitVectors(V3(-0.5,0.62,0.6).normalize(),sunDir); // sun on the decks and the −X flank
     FL.group.userData.noAO=true;scene.add(FL.group);FL.group.updateMatrixWorld(true);
-    const sel=$('war');sel.innerHTML='<option value="">Flotte de guerre…</option>';
-    for(const s of FL.ships){const m=WAR[s.key]||[s.ship.info.name,''];FLEET.push({ship:s.ship,name:m[0],sub:m[1]});
-      const o=document.createElement('option');o.value=FLEET.length-1;o.textContent=m[0]+(FLEET.length-1===WAR0?' (4)':'');sel.appendChild(o);}
-    sel.disabled=false;warFleet=FL;setFleetUI();nav.refresh(navPlaces());
-  }).catch(e=>{console.warn('flotte',e);const sel=$('war');sel.innerHTML='<option value="">Flotte indisponible</option>';});
+    for(const s of FL.ships){const m=WAR[s.key]||[s.ship.info.name,''];FLEET.push({ship:s.ship,name:m[0],sub:m[1]});}
+    warFleet=FL;
+  }).catch(e=>{console.warn('flotte',e);});
 }
 
 // ---------- interior (phase 2) ----------
@@ -947,8 +864,7 @@ const walkCam=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,26000);s
 // layer 1: small details, drawn by the view cameras and the sun's shadow but left out of the water reflection
 walkCam.layers.enable(1);cam.layers.enable(1);sunLight.shadow.camera.layers.enable(1);
 const fmtN=(v,d)=>v.toFixed(d).replace('.',',');
-const walker=createWalker({cam:walkCam,canvas,FLOOR,R,OMEGA,world:interior.world,hubProfile:HUB_PROFILE,onChange:st=>{
-  document.body.classList.toggle('locked',st.locked);$('bFly').textContent=st.fly?'Marcher (F)':'Voler (F)';}});
+const walker=createWalker({cam:walkCam,canvas,FLOOR,R,OMEGA,world:interior.world,hubProfile:HUB_PROFILE,onChange:()=>ui.rafraichir()});
 // ---------- hub interior (phase 3) ----------
 const hub=buildHub({parent:outer,canvasTex,rnd,ANISO}),hubP=hub.equiper().catch(e=>console.warn('Moyeu : équipements indisponibles',e));
 const envHub=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envMoyeu())):(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
@@ -958,6 +874,7 @@ const envHub=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envMoy
 // ---------- life & sound (phase 4) ----------
 const life=buildLife({parent:station,FLOOR,C:interior.C,L:interior.L,rnd,addFill,addCirc:interior.addCirc,heightAt:interior.heightAt,canvasTex});
 interior.clearForecourts(); // obstacles of the old piers and tower on the city station forecourts
+const bord=creerBord({life,walker,addRect:interior.addRect,heightAt:interior.heightAt,gares:GARES,OMEGA}); // riding the monorail
 const audio=createAudio();
 addEventListener('pointerdown',()=>audio.start());addEventListener('keydown',()=>audio.start());
 // ---------- piloting a Taon fighter through the sector (mode 'fly', see vol.js) ----------
@@ -965,10 +882,10 @@ addEventListener('pointerdown',()=>audio.start());addEventListener('keydown',()=
 // the cable's four ribbons face east / north / west / south of the colony (north = SPIN, east = up × north, as in descente.js)
 const elev=buildElevator({THREE,scene,farScene,KS,MIR_Y:1160*KS,ALT_KM:P_ALT,P_RAD,P_DIST,sunDir,sunCol,ANISO,east:V3().crossVectors(V3(0,1,0),SPIN),cargoTarget:pelerin.group.position});
 const vol=createFlight({THREE,scene,canvas,ANISO,R,r,SPR,KS,sunDir,getAngle:()=>station.rotation.y,getOmega:()=>rotOn?OMEGA:0,
-  fleet:FLEET,getWarFleet:()=>warFleet,audio,onQuit:()=>{if(mode==='fly')fadeSwap(toOrbit);},extra:elev});
+  fleet:FLEET,getWarFleet:()=>warFleet,audio,ui,extra:elev});
 // ---------- riding a cabin down the elevator to the colony (mode 'descent', see descente.js) ----------
 const desc=createDescent({THREE,scene,elev,ELEV,canvas,sunDir,SUN0,spinAxis:SPIN,sky,farScene,sunLight,sunCol,starsU,P_RAD,P_DIST,ALT_KM:P_ALT,MU:P_MU,T_DAY:P_DAY,audio,
-  caption:(t,s)=>showCap(t,s),onArrive:ctx=>enterSurface(ctx),onQuit:()=>{if(mode==='descent')fadeSwap(toOrbit);}});
+  ui,onArrive:ctx=>enterSurface(ctx)});
 // ---------- hook for the surface mode (the colony, built separately) ----------
 // enterSurface(ctx) is called once, when the cabin is ≈ 20 km above the colony (in the dusty air, at sunrise).
 // ctx = {altitude: m, speed: m/s, sunElevation: °, sunAzimuth: ° from north towards east, solarTime: h (24-h clock of a 4-h day),
@@ -986,14 +903,11 @@ function prepSurface(){const k=++surfPrep;if(surfaceHandler&&surfaceHandler.disp
 function dropSurface(){surfPrep++;if(surfaceHandler&&surfaceHandler.dispose)surfaceHandler.dispose();surfaceHandler=null;}
 function enterSurface(ctx){
   surfPrep++;
-  if(surfaceHandler){const h=surfaceHandler;surfaceHandler=null;try{h(ctx,{back:()=>fadeSwap(toOrbit),THREE,renderer,composer,scene,farScene,planet,atmo});return;}catch(e){console.warn('surface',e);}}
-  showCap('Ashar IV · 20 km d’altitude','Lever du soleil sur la colonie · la visite au sol arrive bientôt');
-  setTimeout(()=>{if(mode==='descent')fadeSwap(()=>{toOrbit();showCap('Retour à la station','Orbite synchrone, 4 032 km au-dessus de la colonie');});},5200);
+  if(surfaceHandler){const h=surfaceHandler;surfaceHandler=null;try{h(ctx,{back:()=>fadeSwap(toOrbit),ui,THREE,renderer,composer,scene,farScene,planet,atmo});return;}catch(e){console.warn('surface',e);}}
+  ui.message('Lever du soleil sur la colonie. La visite au sol arrive bientôt',5,'Ashar IV, 20 km d’altitude');
+  setTimeout(()=>{if(mode==='descent')fadeSwap(()=>{toOrbit();ui.message('Orbite synchrone, 4 032 km au-dessus de la colonie',3.8,'Retour à la station');});},5200);
 }
-$('bSnd').onclick=()=>{audio.setEnabled(!audio.enabled);$('bSnd').textContent=audio.enabled?'Son : activé':'Son : coupé';$('bSnd').setAttribute('aria-pressed',audio.enabled);};
 let nightT=0,nightK=0,cityK=0;const _haze=new THREE.Color();
-$('bNight').onclick=()=>{nightT=nightT?0:1;$('bNight').textContent=nightT?'Jour (N)':'Nuit (N)';};
-addEventListener('keydown',e=>{if(e.code==='KeyN'&&mode==='ring')$('bNight').click();});
 // ride capsule (panoramic cabin running on the spoke's outer rail)
 function podGeometry(scale=1){
   const R0=1.85*scale,H=2.6*scale;
@@ -1034,6 +948,9 @@ const INTRO_T=48;
 const prof=(()=>{const n=1000,a=new Float32Array(n+1);let s=0;for(let i=1;i<=n;i++){const x=i/n;s+=smooth(0,0.14,x)*(1-smooth(0.78,1,x))+0.015;a[i]=s;}for(let i=0;i<=n;i++)a[i]/=s;return a})();
 const ease=x=>{const f=Math.min(Math.max(x,0),1)*1000,i=Math.min(999,Math.floor(f));return prof[i]+(prof[i+1]-prof[i])*(f-i)};
 const captions=[[1.5,8,"Système d'Ashar","Orbite synchrone au-dessus d'Ashar IV, planète hostile"],[10,17,"Habitat torique","5 km de diamètre · un tour en 99 s · gravité 1 g"],[19,27,"L'anneau habité","Champs, canaux et quartiers derrière les baies vitrées"],[35,43,"Moyeu central","Port d'amarrage, ascenseur spatial et miroir solaire"]];
+// what the orbit view shows, for the place button: { cat, nom } (nextView, focusOn, elevGo)
+const VUE0={cat:'ext',nom:"Vue d'ensemble"},FOV0=cam.fov;let vue=VUE0,fovRetour=false;
+function poserFov(){fovRetour=false;if(cam.fov!==FOV0){cam.fov=FOV0;cam.updateProjectionMatrix();}}
 let intro=true, introT=0, blendT=1, rotOn=true, stationAngle=0, mode='intro';
 const endTarget=V3(), origin=V3(0,1100,0); // default orbit target: a little above the hub, so that the elevator's counterweight (5 km up) is in the frame
 function setCaption(){
@@ -1041,16 +958,14 @@ function setCaption(){
   if(c){if($('capT').textContent!==c[2]){$('capT').textContent=c[2];$('capS').textContent=c[3];}el.style.opacity=1;}else el.style.opacity=0;
 }
 function endIntro(){
-  if(!intro)return;intro=false;$('skip').textContent="Passer l'arrivée";
-  mode='orbit';endTarget.copy(pathL.getPoint(1));controls.target.copy(endTarget);controls.enabled=true;blendT=0;
-  document.body.classList.add('free');$('cap').style.opacity=0;controls.update();canvas.focus();
+  if(!intro)return;intro=false;
+  mode='orbit';vue=VUE0;endTarget.copy(pathL.getPoint(1));controls.target.copy(endTarget);controls.enabled=true;blendT=0;
+  document.body.classList.remove('cine');$('cap').style.opacity=0;controls.update();canvas.focus();
 }
 function startIntro(){
-  leaveShip();intro=true;introT=0;mode='intro';controls.enabled=false;document.body.classList.remove('free');
+  leaveShip();vAnim=null;poserFov();intro=true;introT=0;mode='intro';controls.enabled=false;document.body.classList.add('cine');
   $('fade').style.transition='none';$('fade').style.opacity=1;requestAnimationFrame(()=>{$('fade').style.transition='opacity 3s ease';$('fade').style.opacity=0;});
 }
-$('skip').onclick=endIntro;
-$('bReplay').onclick=startIntro;
 // ---------- lens flare: sun position on screen, hidden by the station or the planet ----------
 const _fs=V3();
 function updateFlare(){
@@ -1080,58 +995,51 @@ const VIEWS=(()=>{
 let viewI=-1,vAnim=null;
 function nextView(){if(mode!=='orbit')return;leaveShip();elevFollow=null;controls.minDistance=220;viewI=(viewI+1)%VIEWS.length;const v=VIEWS[viewI];
   vAnim={t:0,p0:cam.position.clone(),q0:controls.target.clone(),f0:cam.fov,v};controls.enabled=false;blendT=1;
-  $('capT').textContent=v.name;$('capS').textContent=v.sub;$('cap').style.opacity=1;clearTimeout(nextView.tm);nextView.tm=setTimeout(()=>$('cap').style.opacity=0,3800);}
+  vue={cat:'ext',nom:v.name};fovRetour=false;ui.message(v.sub);}
+// V: the four composed views, then the general view again
+function cycleView(){if(viewI>=VIEWS.length-1)focusOn(-1);else nextView();}
 function updateView(dt){if(!vAnim)return;if(vAnim.live)vAnim.live();vAnim.t+=dt/2.8;const e=smooth(0,1,Math.min(1,vAnim.t)),v=vAnim.v;
   cam.position.lerpVectors(vAnim.p0,v.pos,e);controls.target.lerpVectors(vAnim.q0,v.tgt,e);cam.fov=vAnim.f0+(v.fov-vAnim.f0)*e;cam.updateProjectionMatrix();cam.lookAt(controls.target);
   if(vAnim.t>=1){if(elevFollow)elevFollow.last.copy(v.tgt);vAnim=null;controls.enabled=true;}}
-$('bViews').onclick=nextView;
-addEventListener('keydown',e=>{if(e.code==='KeyV'&&mode==='orbit')nextView();});
 // ---------- centring on a ship: same 2.8 s flight as the views, then the orbit turns around the ship ----------
 const F=createFocus({THREE,cam,controls});
 controls.addEventListener('start',()=>F.cancel());
 let fleetK=-1,shadowSwap=null;
 const ORBIT0=V3(1250*KS,-1150*KS,1900*KS).multiplyScalar(1.15);
-function setFleetUI(){document.querySelectorAll('#fleet button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.k===fleetK));
-  const sel=$('war');sel.value=fleetK>=WAR0?String(fleetK):'';sel.classList.toggle('on',fleetK>=WAR0);}
-function showCap(t,s){$('capT').textContent=t;$('capS').textContent=s;$('cap').style.opacity=1;clearTimeout(nextView.tm);nextView.tm=setTimeout(()=>$('cap').style.opacity=0,3800);}
 // camera side: broadside, on the lit side, a little towards the bow and away from the station (which then fills the background)
 function shipDir(s){const ax=V3(0,0,1).transformDirection(s.group.matrixWorld),C=F.centerOf(s);
   const lit=sunDir.clone().addScaledVector(ax,-sunDir.dot(ax)).normalize();
   return lit.multiplyScalar(0.75).addScaledVector(ax,0.3).addScaledVector(C.normalize(),0.45).normalize();}
 function focusOn(k){
   if(mode!=='orbit'||intro)return;
-  vAnim=null;blendT=1;F.release();shadowSwap=null;
-  if(k<0||!FLEET[k]){fleetK=-1;stationShadow();controls.minDistance=220;F.flyTo(ORBIT0,origin);showCap('Tore de Stanford','5 km de diamètre · un tour en 99 secondes');}
+  vAnim=null;blendT=1;F.release();shadowSwap=null;viewI=-1;
+  const fov=cam.fov;cam.fov=FOV0;fovRetour=fov!==FOV0; // the framing is worked out for the usual field of view, eased back during the flight
+  if(k<0||!FLEET[k]){fleetK=-1;stationShadow();controls.minDistance=220;F.flyTo(ORBIT0,origin);vue=VUE0;ui.message('');}
   else{const S=FLEET[k],f=F.focusInfo(S.ship);fleetK=k;F.focus(S.ship,{dir:shipDir(S.ship)});if(S.ship===astree)astreeModel.request();
-    shadowSwap={t:1.4,C:F.centerOf(S.ship),rad:f.radius};showCap(S.name,S.sub);}
-  setFleetUI();
+    shadowSwap={t:1.4,C:F.centerOf(S.ship),rad:f.radius};vue={cat:'flotte',nom:S.name};ui.message(S.sub);}
+  cam.fov=fov;
 }
 // back to the station's own framing (views, docking, going inside, intro)
-function leaveShip(){shadowSwap=null;F.release();if(elevFollow||controls.minDistance!==220){elevFollow=null;controls.minDistance=220;}if(fleetK<0)return;fleetK=-1;controls.minDistance=220;stationShadow();setFleetUI();}
+function leaveShip(){shadowSwap=null;F.release();if(elevFollow||controls.minDistance!==220){elevFollow=null;controls.minDistance=220;}if(fleetK<0)return;fleetK=-1;controls.minDistance=220;stationShadow();}
 // ---------- named viewpoints on the space elevator: window.__tore.elevViews = [{id, nom, go()}] (for the navigation menu) ----------
 let elevFollow=null;
 function elevGo(v){
-  const run=()=>{leaveShip();F.release();blendT=1;controls.minDistance=v.minD||220;
+  const run=()=>{leaveShip();F.release();blendT=1;viewI=-1;fovRetour=false;controls.minDistance=v.minD||220;
     if(v.follow){const P=v.follow();vAnim={t:0,p0:cam.position.clone(),q0:controls.target.clone(),f0:cam.fov,v:{pos:P.clone().add(v.off()),tgt:P.clone(),fov:v.fov},
         live:()=>{const Q=v.follow();vAnim.v.tgt.copy(Q);vAnim.v.pos.copy(Q).add(v.off());}};
       elevFollow={get:v.follow,last:P.clone()};}
     else vAnim={t:0,p0:cam.position.clone(),q0:controls.target.clone(),f0:cam.fov,v:{pos:v.pos(),tgt:v.tgt(),fov:v.fov}};
-    controls.enabled=false;showCap(v.nom,v.sub);};
+    controls.enabled=false;vue={cat:'asc',nom:v.nom};ui.message(v.sub);};
   if(mode==='orbit'&&!intro)run();
   else fadeSwap(()=>{if(mode!=='orbit'||intro){endIntro();toOrbit();}run();vAnim.t=0.999;});
 }
 const elevViews=[...elev.VIEWS.map(v=>({id:v.id,nom:v.nom,sous:v.sub,go:()=>elevGo(v)})),
-  {id:'descente',nom:'Descendre sur Ashar IV',sous:'Grimpeur passagers, du terminal jusqu’à 20 km au-dessus de la colonie',go:()=>{if(mode==='orbit'&&!intro)$('bDesc').click();else if(mode!=='descent')fadeSwap(()=>{endIntro();toOrbit();enterDescent();});}}];
-document.querySelectorAll('#fleet button').forEach(b=>b.onclick=()=>focusOn(+b.dataset.k));
-$('war').onchange=e=>{const v=e.target.value;if(v!==''){focusOn(+v);e.target.blur();}};
+  {id:'descente',nom:'Descendre sur Ashar IV',sous:'Grimpeur passagers, du terminal jusqu’à 20 km au-dessus de la colonie',go:()=>{if(mode==='orbit'&&!intro)descendre();else if(mode!=='descent')fadeSwap(()=>{endIntro();toOrbit();enterDescent();});}}];
 addEventListener('keydown',e=>{if(mode!=='orbit'||intro||e.ctrlKey||e.metaKey||e.altKey)return;const k={'0':-1,'1':0,'2':1,'3':2,'4':warFleet?WAR0:undefined}[e.key];if(k!==undefined)focusOn(k);});
 {const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
  canvas.addEventListener('dblclick',e=>{if(mode!=='orbit'||intro)return;ndc.set(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1);ray.setFromCamera(ndc,cam);
   const hit=ray.intersectObjects(FLEET.map(S=>S.ship.pickGroup||S.ship.group),true).find(h=>h.object.visible&&!(h.object.material&&h.object.material.transparent));if(!hit)return;
   const k=FLEET.findIndex(S=>{const g=S.ship.pickGroup||S.ship.group;for(let o=hit.object;o;o=o.parent)if(o===g)return true;return false;});if(k>=0)focusOn(k);});}
-$('bRot').onclick=()=>{rotOn=!rotOn;$('bRot').textContent=rotOn?'Rotation : '+RPM.toFixed(2).replace('.',',')+' tour/min':'Rotation : arrêtée';};
-$('bInfo').onclick=()=>{const on=$('info').classList.toggle('on');$('bInfo').setAttribute('aria-expanded',on);};
-addEventListener('keydown',e=>{if(intro&&(e.key==='Escape'||e.key===' '||e.key==='Enter')){e.preventDefault();endIntro();}});
 
 const Yax=V3(0,1,0);
 // ---------- environments & modes ----------
@@ -1254,34 +1162,39 @@ function renderReflection(dt){
   w.visible=true;g.visible=gv;shipsG.forEach((o,i)=>o.visible=shipsV[i]);wu.tRefl.value=reflRT.texture;
 }
 function useWalkCam(on){nearPass.camera=on?walkCam:cam;farCam.fov=(on?walkCam:cam).fov;farCam.updateProjectionMatrix();}
-const HINT={
-  ring:"Clic pour piloter la vue · ZQSD ou WASD pour avancer · Maj pour courir · Espace pour sauter · F pour voler · N pour la nuit · E près d'une tour pour monter au moyeu · Échap pour libérer la souris",
-  hub:"Clic pour piloter la vue · ZQSD ou WASD pour vous propulser · Espace et C pour monter, descendre · Maj pour accélérer · E devant un sas pour descendre vers l'anneau",
-  ride:"Clic pour regarder autour · Maj pour accélérer le trajet",
-  fly:"",
-  descent:"Glisser ou flèches pour tourner autour de la cabine · molette pour reculer · Maj maintenue pour accélérer · Espace pour passer · Échap pour revenir à la station"};
-function setHud(m,title,sub){
-  const b=document.body.classList;b.add('inside','free');b.remove('m-ring','m-hub','m-ride','m-fly','m-descent','cine');b.add('m-'+m);
-  intro=false;$('cap').style.opacity=0;
-  $('iT').textContent=title;$('iS').textContent=sub;$('ihint').textContent=HINT[m];$('bAct').hidden=true;act=null;
-}
+// a change of mode: end of the arrival and of the letterbox, nothing left over in the message slot
+function setHud(){intro=false;$('cap').style.opacity=0;document.body.classList.remove('cine');act=null;ui.message('');}
 let act=null;
-function enterRing(s,y,yw){leaveShip();mode='ring';controls.enabled=false;setEnv('ring');useWalkCam(true);walker.enter(s,y,yw);
-  setHud('ring','Anneau habité',"La station fait un tour en 99 secondes : la force centrifuge fait office de pesanteur");}
+function enterRing(s,y,yw,h=0){bord.quitter();leaveShip();mode='ring';controls.enabled=false;setEnv('ring');useWalkCam(true);walker.enter(s,y,yw,h);
+  setHud();if(ui.doigt)ui.message('Glisser pour regarder autour',4);}
+// the monorail (bord.js): still the ring mode, the walker being carried by a train
+const poserA=p=>enterRing(p.s,p.y,p.yaw,p.h);
+function monteAuQuai(k){life.ligne.avancer(k,14);poserA(bord.surQuai(k));}
+// straight aboard, the train about to leave station k
+function directRame(k){life.ligne.avancer(k,0);const tr=bord.aQuai(k);poserA(bord.surQuai(k));if(tr){tr.wait=Math.min(tr.wait,9);bord.embarquer(tr,-3.85);}}
+function actionMono(a){if(a.mono==='monter'||a.mono==='descendre')audio.door();else audio.chime();
+  // the train waits for whoever is getting on or off
+  const tr=a.mono==='monter'?bord.aQuai(a.k):a.mono==='descendre'?bord.rame:null;if(tr)tr.wait=Math.max(tr.wait,6);
+  fadeSwap(()=>{if(mode!=='ring')return;
+    if(a.mono==='quai')monteAuQuai(a.k);
+    else if(a.mono==='sol')poserA(bord.auPied(a.k));
+    else if(a.mono==='monter'){let x=walker.st.s-tr.s;x-=Math.round(x/interior.C)*interior.C;bord.embarquer(tr,x);}
+    else if(bord.rame&&bord.rame.wait>0)poserA(bord.sortie());});}
 function enterHub(pos,quat){leaveShip();mode='hub';controls.enabled=false;setEnv('hub');useWalkCam(true);walker.enterFloat(pos,quat);
-  setHud('hub','Moyeu central',"Près de l'axe de rotation, presque plus de pesanteur");}
+  setHud();ui.message("Près de l'axe de rotation, presque plus de pesanteur");}
 function toOrbit(){
-  vol.exit();desc.stop();if(ride)endRide();leaveShip();mode='orbit';walker.exit();setEnv('space');useWalkCam(false);
-  document.body.classList.remove('inside','m-ring','m-hub','m-ride','m-fly','m-descent','cine');document.body.classList.add('free');
+  vol.exit();desc.stop();if(ride)endRide();bord.quitter();dk=null;leaveShip();vAnim=null;poserFov();viewI=-1;vue=VUE0;mode='orbit';walker.exit();setEnv('space');useWalkCam(false);
+  document.body.classList.remove('cine');act=null;ui.message('');
   cam.up.set(0,1,0);cam.position.copy(ORBIT0);controls.target.copy(origin);blendT=1;controls.enabled=true;controls.update();
 }
-function fadeSwap(fn){const f=$('fade');f.style.transition='opacity .6s ease';f.style.opacity=1;setTimeout(()=>{fn();requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.transition='opacity 1.4s ease';f.style.opacity=0;}));},650);}
+// fondu: a fade is on its way to black, the buttons and keys that change mode wait for it (libre)
+let fondu=0;const libre=fn=>()=>{if(!fondu)fn();};
+function fadeSwap(fn){const f=$('fade');fondu++;f.style.transition='opacity .6s ease';f.style.opacity=1;setTimeout(()=>{fondu--;fn();requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.transition='opacity 1.4s ease';f.style.opacity=0;}));},650);}
 
 // docking cinematic: from the orbit view into the hub's docking tunnel, matching the hub's spin
 let dk=null;
 function startDock(){
-  leaveShip();mode='dock';controls.enabled=false;const b=document.body.classList;b.remove('free');b.add('cine');
-  $('skip').textContent="Passer l'accostage";
+  leaveShip();mode='dock';controls.enabled=false;document.body.classList.add('cine');ui.message('');
   const p0=cam.position.clone(),side=V3(p0.x,0,p0.z);if(side.lengthSq()<1)side.set(1,0,0);side.normalize();
   {const g=gapAz(Math.atan2(side.z,side.x));side.set(Math.cos(g),0,Math.sin(g));} // fly in between the elevator's three legs
   const far=Math.max(1700,Math.hypot(p0.x,p0.z));
@@ -1312,7 +1225,7 @@ function finishDock(){
 // spoke elevator rides: hub ⇄ spoke rail (outside, panoramic) ⇄ tower inside the ring
 let ride=null;const _feet=V3(),_U=V3(),DOOR_T=1.8;
 function startRide(dir,k,cab=0){audio.chime();fadeSwap(()=>{ride={dir,k,cab,phase:dir==='down'?'spoke':'tower',t:0,busy:false};mode='ride';
-  setHud('ride','Ascenseur du rayon '+SECTORS[k],dir==='down'?"Descente vers l'anneau : la pesanteur revient peu à peu":'Montée vers le moyeu : la pesanteur s\u2019efface peu à peu');beginPhase();});}
+  setHud();ui.message(dir==='down'?"Descente vers l'anneau : la pesanteur revient peu à peu":'Montée vers le moyeu : la pesanteur s\u2019efface peu à peu',5);beginPhase();});}
 function beginPhase(){
   const r=ride;r.t=0;r.busy=false;
   elevators[r.k].pod.visible=r.phase!=='spoke';const tw=interior.towers[r.k];tw.ride=r.phase==='tower';tw.rideCab=r.cab;tw.rideDoor=r.dir==='up'?1:0;
@@ -1322,7 +1235,7 @@ function beginPhase(){
 }
 function endRide(){if(!ride)return;elevators[ride.k].pod.visible=true;interior.towers[ride.k].ride=false;capsule.visible=false;capArm.visible=false;ride=null;}
 function updateRide(dt){
-  const r=ride;r.t+=dt*(walker.running?5:1);
+  const r=ride;r.t+=dt*(walker.running||r.vite?5:1);
   let u=Math.min(1,r.t/r.dur),e=u*u*(3-2*u);const th=(r.k+0.5)*Math.PI/3,c=Math.cos(th),sn=Math.sin(th);
   if(r.phase==='spoke'){
     const x=r.dir==='down'?104+(R-ZTUBE-127)*e:(R-ZTUBE-23)-(R-ZTUBE-127)*e;
@@ -1336,49 +1249,72 @@ function updateRide(dt){
     walker.setRail(_feet.set(c*rad-sn*sx,0,sn*rad+c*sx));
   }
   if(u>=1&&!r.busy){r.busy=true;
-    if(r.phase==='spoke'&&r.dir==='down')fadeSwap(()=>{r.phase='tower';beginPhase();});
-    else if(r.phase==='tower'&&r.dir==='up')fadeSwap(()=>{r.phase='spoke';beginPhase();});
-    else if(r.phase==='tower')fadeSwap(()=>{const k=r.k,sx=interior.towers[k].cabs[r.cab].sx;endRide();enterRing(spokeS(k)+sx,-2.5,-Math.PI/2);});
-    else fadeSwap(()=>{const k=r.k;endRide();enterHub(V3(c*70,0,sn*70),walker.quatLook(V3(-c,0,-sn),V3(0,1,0)));});
+    if(r.phase==='spoke'&&r.dir==='down')fadeSwap(()=>{if(ride!==r)return;r.phase='tower';beginPhase();}); // left in the meantime: nothing to do
+    else if(r.phase==='tower'&&r.dir==='up')fadeSwap(()=>{if(ride!==r)return;r.phase='spoke';beginPhase();});
+    else if(r.phase==='tower')fadeSwap(()=>{if(ride!==r)return;const k=r.k,sx=interior.towers[k].cabs[r.cab].sx;endRide();enterRing(spokeS(k)+sx,-2.5,-Math.PI/2);});
+    else fadeSwap(()=>{if(ride!==r)return;const k=r.k;endRide();enterHub(V3(c*70,0,sn*70),walker.quatLook(V3(-c,0,-sn),V3(0,1,0)));});
   }
 }
 function findAction(){
   const st=walker.st;
-  if(mode==='hub'&&walker.pos.distanceTo(_gare)<26)return {elev:true,label:"E · Gare de l'ascenseur spatial : descendre sur Ashar IV"};
+  if(mode==='hub'&&walker.pos.distanceTo(_gare)<26)return {elev:true,label:'Descendre sur Ashar IV par l’ascenseur'};
   if(mode==='hub'){let best=null,bd=17;for(const p of hub.portals){const d=walker.pos.distanceTo(p.pos);if(d<bd){bd=d;best=p;}}
-    return best?{dir:'down',k:best.k,label:"E · Descendre vers l'anneau (rayon "+SECTORS[best.k]+')'}:null;}
+    return best?{dir:'down',k:best.k,label:"Descendre vers l'anneau, rayon "+SECTORS[best.k]}:null;}
+  if(mode==='ring'){const a=bord.action(st);if(a||bord.rame)return a;}
   if(mode==='ring'&&!walker.fly&&st.alt<1){const C=interior.C;for(let k=0;k<6;k++){let d=st.s-spokeS(k);d-=Math.round(d/C)*C;if(Math.hypot(d,st.y)>12)continue;
       // stand at a landing door inside the lobby
-      for(let i=0;i<2;i++){const sx=interior.towers[k].cabs[i].sx;for(const zf of[2.4,-2.4])if(Math.hypot(d-sx,st.y+zf)<1.9)return {dir:'up',k,cab:i,label:'E · Prendre l’ascenseur vers le moyeu (rayon '+SECTORS[k]+')'};}}}
+      for(let i=0;i<2;i++){const sx=interior.towers[k].cabs[i].sx;for(const zf of[2.4,-2.4])if(Math.hypot(d-sx,st.y+zf)<1.9)return {dir:'up',k,cab:i,label:'Monter au moyeu, rayon '+SECTORS[k]};}}}
   return null;
 }
 const _gare=V3(0,-114,0); // docking tunnel, at the bottom of the hub: the elevator's station is just outside, below
-function doAction(){if(!act||ride)return;if(act.elev){audio.chime();fadeSwap(()=>{if(mode==='hub')enterDescent();});return;}startRide(act.dir,act.k,act.cab||0);}
+function doAction(){if(!act||ride)return;if(act.mono){actionMono(act);return;}if(act.elev){audio.chime();fadeSwap(()=>{if(mode==='hub')enterDescent();});return;}startRide(act.dir,act.k,act.cab||0);}
 function enterDescent(){leaveShip();vAnim=null;if(ride)endRide();vol.exit();walker.exit();mode='descent';controls.enabled=false;setEnv('space');nearPass.camera=desc.cam;
-  setHud('descent','Ascenseur spatial',"Descente vers la colonie d'Ashar IV");desc.start();prepSurface();}
-$('bDesc').onclick=()=>{$('bDesc').blur();if(mode==='orbit'&&!intro){audio.chime();fadeSwap(()=>{if(mode==='orbit')enterDescent();});}};
-addEventListener('keydown',e=>{if(e.code==='KeyD'&&mode==='orbit'&&!intro&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('bDesc').click();});
-$('bDescFast').onclick=()=>{$('bDescFast').blur();desc.setFast(!desc.fast);};
-$('bDescSkip').onclick=()=>{$('bDescSkip').blur();desc.skip();};
-$('bDescQuit').onclick=()=>{$('bDescQuit').blur();if(mode==='descent')fadeSwap(toOrbit);};
-$('bAct').onclick=doAction;
-$('bDock').onclick=startDock;
-$('bEnter').onclick=()=>fadeSwap(()=>enterRing(spokeS(0)-38,0.6,0));
-$('bOut').onclick=()=>fadeSwap(toOrbit);
+  setHud();desc.start();prepSurface();}
+function descendre(){audio.chime();fadeSwap(()=>{if(mode==='orbit')enterDescent();});}
 function enterFly(){leaveShip();vAnim=null;mode='fly';controls.enabled=false;walker.exit();setEnv('space');nearPass.camera=vol.cam;
-  setHud('fly','Chasseur Taon',"Escadrille 1 de la Marine Confédérale d'Ashar · secteur de "+vol.SECTOR/1000+" km autour de la station");vol.enter();}
-$('bPilot').onclick=()=>{$('bPilot').blur();if(mode==='orbit'&&!intro)fadeSwap(()=>{if(mode==='orbit')enterFly();});};
-addEventListener('keydown',e=>{if(e.code==='KeyP'&&mode==='orbit'&&!intro&&!e.ctrlKey&&!e.metaKey&&!e.altKey)$('bPilot').click();});
-$('bHome').onclick=()=>{$('bHome').blur();vol.debug.goHome();};
-$('bView').onclick=()=>{$('bView').blur();vol.debug.toggleView();};
-$('bNewt').onclick=()=>{$('bNewt').blur();vol.debug.toggleNewton();};
-$('bFly').onclick=()=>walker.toggleFly();
-$('bSkipRide').onclick=()=>{if(ride)ride.t=ride.dur;};
-$('skip').onclick=()=>{if(mode==='dock')finishDock();else endIntro();};
-addEventListener('keydown',e=>{
-  if(mode==='dock'&&(e.key==='Escape'||e.key==='Enter')){e.preventDefault();finishDock();}
-  if(e.code==='KeyE'&&(mode==='hub'||mode==='ring'))doAction();});
-const _wp=V3(),_uw=V3(),_ld=V3(),_q=new THREE.Quaternion(),_e=new THREE.Euler();let hudT=0;
+  setHud();vol.enter();}
+// ---------- what each mode says to the interface (format: see interface.js) ----------
+// length and type of the ships, in place of the station's figures
+const MESURES_VAISSEAUX={'Astrée':['1 km','Remorqueur','à fusion'],'Pèlerin':['2 km','Transport','à impulsions'],'Martinet':['500 m','Prospecteur','ionique'],'Inébranlable':['3 km','Amiral','porte-vaisseaux'],
+  'Hallebarde':['900 m','Croiseur','lourd'],'Pertuisane':['900 m','Croiseur','lourd'],'Rapière':['375 m','Destroyer',"d'escorte"],'Estoc':['375 m','Destroyer',"d'escorte"],'Dague':['375 m','Destroyer',"d'escorte"],'Fleuret':['375 m','Destroyer',"d'escorte"],
+  'Abondance':['640 m','Ravitailleur','de la flotte'],'Taons':['23 m','24','chasseurs']};
+const REGARDER='Cliquer dans la scène pour piloter la vue',regarder=()=>walker.st.locked||ui.doigt?'':REGARDER;
+const sortirEnOrbite=libre(()=>fadeSwap(()=>{if(mode!=='orbit')toOrbit();}));
+const offrir=()=>{const a=act=fondu?null:findAction();return a?{nom:a.label,faire:libre(()=>{act=a;doAction();})}:null;};
+const pesanteur=()=>[fmtN(walker.st.g,2)+' g','pesanteur'],deLaxe=()=>[fmtN(walker.st.rho,0)+' m',"de l'axe"];
+const hauteur=()=>{const st=walker.st,h=st.alt-interior.heightAt(st.s,st.y);return h<0.3?'':fmtN(h,h<10?1:0)+' m';}; // above the ground: the hills are not flat
+const NUIT={nom:'Nuit',rang:'Lumière',touche:'N',code:'KeyN',actif:()=>nightT>0,etats:['jour','nuit'],faire:()=>{nightT=nightT?0:1;}};
+const MODES={
+  intro:{cat:'ext',lieu:'Arrivée à la station',ici:"Revoir l'arrivée",court:"Système d'Ashar",cinema:true,actions:[{nom:'Passer',touche:'Espace',code:'Space',faire:()=>endIntro()}],aide:[["Passer l'arrivée",['Espace']]]},
+  dock:{cat:'ext',lieu:'Accostage au moyeu',court:"Port d'amarrage",cinema:true,actions:[{nom:'Passer',touche:'Espace',code:'Space',faire:()=>finishDock()}],aide:[["Passer l'accostage",['Espace']]]},
+  orbit:{cat:()=>vue.cat,lieu:()=>vue.nom,
+    mesures:()=>{const m=fleetK>=0&&MESURES_VAISSEAUX[vue.nom];return m?[[m[0],'longueur'],[m[1],m[2]]]:fleetK>=0?[]:vue.cat==='asc'?[['4 032 km','de câble'],['4','rubans']]:[['5 km','diamètre'],rotOn?['99 s','par tour']:['Arrêtée','rotation']];},
+    court:()=>{const m=fleetK>=0&&MESURES_VAISSEAUX[vue.nom];return m?`${m[0]}, ${m[1].toLowerCase()} ${m[2]}`:vue.cat==='asc'?'4 032 km de câble':'5 km de diamètre, '+(rotOn?'99 s par tour':'rotation arrêtée');},
+    actions:[{nom:'Changer de vue',touche:'V',code:'KeyV',faire:cycleView},{nom:'Rotation',actif:()=>rotOn,etats:['arrêtée','active'],faire:()=>{rotOn=!rotOn;}},
+      {nom:'Piloter un chasseur',touche:'P',code:'KeyP',faire:libre(()=>fadeSwap(()=>{if(mode==='orbit')enterFly();}))}],
+    offre:()=>fondu?null:{nom:"Entrer dans l'anneau",faire:libre(()=>fadeSwap(()=>{if(mode==='orbit')enterRing(spokeS(0)-38,0.6,0);}))},
+    raccourcis:{KeyD:libre(descendre)},
+    aide:[['Tourner','glisser'],['Zoomer','molette'],['Décaler','clic droit'],['Viser un vaisseau','double clic'],['Station, vaisseaux',['0 à 4']],['Piloter un chasseur',['P']],['Descendre sur Ashar IV',['D']]],
+    gestes:[['Tourner','glisser'],['Zoomer','pincer'],['Décaler','glisser à deux doigts'],['Viser un vaisseau','toucher deux fois']]},
+  ring:{cat:'int',lieu:()=>SECTORS[sectorAt(walker.st.s)],viseur:true,
+    mesures:()=>[pesanteur(),[hauteur()||'Au sol','altitude']],court:()=>fmtN(walker.st.g,2)+' g, '+(hauteur()?'altitude '+hauteur():'au sol'),
+    actions:[{nom:'Voler',rang:'Déplacement',touche:'F',actif:()=>walker.fly,etats:['à pied','en vol'],faire:()=>walker.toggleFly()},NUIT],
+    offre:offrir,message:()=>bord.texte(walker.st)||regarder(),sortir:sortirEnOrbite,
+    aide:[['Avancer, reculer',['KeyW','KeyS']],['Aller de côté',['KeyA','KeyD']],['Courir',['Maj']],['Sauter, monter',['Espace']],['Descendre en vol',['KeyC']],['Marcher ou voler',['KeyF']]],gestes:[['Regarder','glisser']]},
+  // riding the monorail: the ring mode, carried by a train
+  mono:{cat:'int',lieu:()=>'Monorail, '+SECTORS[sectorAt(walker.st.s)],ici:()=>'À bord, au départ de '+GARES[1],viseur:true,
+    mesures:()=>[bord.vitesse(),[fmtN(bord.pesanteur(walker.st.rho),2)+' g','pesanteur'],bord.prochaine()],court:()=>bord.vitesse()[0]+', '+bord.prochaine().slice().reverse().join(' : '),
+    actions:[{nom:"S'asseoir",rang:'Position',touche:'C',code:'KeyC',actif:()=>bord.veh.assis,etats:['debout','assis'],faire:()=>bord.asseoir()},NUIT],
+    offre:offrir,message:()=>bord.texte(walker.st)||regarder(),sortir:sortirEnOrbite,
+    aide:[['Marcher dans la rame',['KeyW','KeyA','KeyS','KeyD']],['Aller plus vite',['Maj']],["S'asseoir, se lever",['KeyC']],["Descendre à l'arrêt",['KeyE']]],gestes:[['Regarder','glisser']]},
+  hub:{cat:'int',lieu:'Moyeu central',viseur:true,mesures:()=>[pesanteur(),deLaxe()],offre:offrir,message:regarder,sortir:sortirEnOrbite,
+    aide:[['Se propulser',['KeyW','KeyA','KeyS','KeyD']],['Monter, descendre',['Espace','KeyC']],['Accélérer',['Maj']]],gestes:[['Regarder','glisser']]},
+  ride:{cat:'int',lieu:()=>'Ascenseur, rayon '+SECTORS[ride?ride.k:0],ici:"Ascenseur d'un rayon",viseur:true,mesures:()=>[pesanteur(),deLaxe()],message:regarder,sortir:sortirEnOrbite,
+    actions:[{nom:'Accélérer ×5',touche:'Maj',actif:()=>!!ride&&(ride.vite||walker.running),faire:()=>{if(ride)ride.vite=!ride.vite;}},{nom:'Passer',touche:'Espace',code:'Space',faire:()=>{if(ride)ride.t=ride.dur;}}],
+    aide:[['Accélérer le trajet',['Maj']],['Passer',['Espace']]],gestes:[['Regarder','glisser']]},
+  fly:{...vol.mode,sortir:sortirEnOrbite},
+  descent:{...desc.mode,sortir:sortirEnOrbite}},modeCourant=()=>mode==='ring'&&bord.rame?MODES.mono:MODES[mode];
+const _wp=V3(),_uw=V3(),_ld=V3(),_q=new THREE.Quaternion(),_e=new THREE.Euler();
 
 function pushOut(p){
   const rho=Math.hypot(p.x,p.z),dx=rho-R,d=Math.hypot(dx,p.y),m=r+20;
@@ -1404,7 +1340,7 @@ function firstImage(){first=false;document.body.classList.remove('charge');$('lo
   setTimeout(()=>vol.warm(),1500);} // collision grids for the flight mode, in idle time
 
 function frame(){
-  nav.setCurrent(navCurrent());
+  ui.tick(modeCourant);
   // on the colony's ground, the surface module draws in its own loop: the station pauses
   if(window.__surfaceOn){clock.getDelta();if(first)firstImage();requestAnimationFrame(frame);return;}
   if(surfaceHandler&&mode!=='descent')dropSurface();
@@ -1452,10 +1388,6 @@ function frame(){
       if(scene.environment!==envIn)_q.copy(station.quaternion);else _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
     }
     walkCam.getWorldQuaternion(farCam.quaternion);
-    if((hudT-=dt)<=0){hudT=0.15;const st=walker.st;$('rG').textContent=fmtN(st.g,2)+' g';
-      if(mode==='ring'){const nm='Secteur '+SECTORS[sectorAt(st.s)];if($('iT').textContent!==nm)$('iT').textContent=nm;}
-      $('rA').textContent=mode==='ring'?(st.fly?'En vol · ':'')+(st.alt<0.3?'Au sol':'Altitude '+fmtN(st.alt,0)+' m'):"À "+fmtN(st.rho,0)+" m de l'axe";
-      if(mode!=='ride'){const a=findAction();act=a;$('bAct').hidden=!a;if(a&&$('bAct').textContent!==a.label)$('bAct').textContent=a.label;}}
   }else if(mode==='fly'){
     vol.update(dt);farCam.quaternion.copy(vol.cam.quaternion);
   }else if(mode==='descent'){
@@ -1469,6 +1401,7 @@ function frame(){
     farCam.quaternion.copy(cam.quaternion);
   }else{
     F.update(dt);
+    if(fovRetour&&!vAnim){cam.fov+=(FOV0-cam.fov)*Math.min(1,dt*2.5);if(Math.abs(cam.fov-FOV0)<0.02)poserFov();else cam.updateProjectionMatrix();}
     if(shadowSwap&&(shadowSwap.t-=dt)<=0){shipShadow(shadowSwap.C,shadowSwap.rad);shadowSwap=null;}
     if(vAnim)updateView(dt);
     else if(elevFollow){const P=elevFollow.get(),d=P.clone().sub(elevFollow.last);cam.position.add(d);controls.target.add(d);elevFollow.last.copy(P);} // a climber on the move
@@ -1487,7 +1420,7 @@ function frame(){
     if(mode==='ride'){walkCam.getWorldPosition(_wp);rideSpd=dt>0?_wp.distanceTo(_pe)/dt:0;_pe.copy(_wp);}
     if(mode==='dock'&&dk&&dk.t>dk.dur*0.42&&!dk.snd){dk.snd=true;audio.door();}
     audio.update({scene:sc,water:mode==='ring'?Math.max(0,Math.min(1,1-(Math.min(Math.abs(st.y-riverY(st.s))-8,(Math.sqrt(lakeE(st.s,st.y))-1)*40)-3)/25))*(st.alt<20?1:0.4):0,
-      train:mode==='ring'?Math.pow(Math.max(0,1-life.nearestTrain(st.s,st.y,st.alt,t)/170),2):0,rideSpeed:mode==='descent'?desc.speedAudio:Math.min(80,rideSpd),
+      train:mode==='ring'?Math.pow(Math.max(0,1-life.nearestTrain(st.s,st.y,st.alt,t)/170),2)*(bord.rame?0.25+0.75*bord.allure:1):0,rideSpeed:mode==='descent'?desc.speedAudio:Math.min(80,rideSpd),
       steps:st.steps,lands:st.lands,night:nightK>0.5,nightK,engine:vol.engine,boost:vol.boost});}
   finish.uniforms.uT.value=t;
   sunLight.shadow.needsUpdate=true; // drawn by the first render of this frame that needs it
@@ -1517,59 +1450,52 @@ async function repeter(avance){
       fait+=poids[k];pas(k,0);}
     startDock();finishDock();await images(SECTORS.length);
   }catch(e){console.warn('visite à blanc',e);}
-  toOrbit();$('skip').textContent="Passer l'arrivée";
-  if(arrivee){intro=true;mode='intro';controls.enabled=false;document.body.classList.remove('free');}
+  toOrbit();
+  if(arrivee){intro=true;mode='intro';controls.enabled=false;document.body.classList.add('cine');}
   removeEventListener('keydown',muet,true);repetition=false;
 }
-// ---------- navigation by place and sub-place (nav.js): Station · extérieur, Station · intérieur, Flotte, Ascenseur, Colonie ----------
+// ---------- the places menu (interface.js): Station, extérieur ; Station, intérieur ; Flotte ; Ascenseur spatial ; Colonie ----------
 // every entry works from any mode: through a fade and the orbit view when needed
-let navLast='ext';
 function goVia(fn,fade){
   if(!fade&&mode==='orbit'&&!intro&&!window.__surface){fn(false);return;}
   fadeSwap(()=>{if(intro)endIntro();if(mode!=='orbit')toOrbit();fn(true);});
 }
 function goView(i){viewI=i-1;nextView();}
-// straight to a place of the colony: the surface is built behind the fade, then the camera flies to the place
+// straight to a place of the colony: the surface is built behind the fade, then the camera flies to the place (without id: the arrival, from 20 km)
 function goColony(id){
-  if(window.__surface){window.__surface.goTo(id);return;}
-  const f=$('fade');f.style.transition='opacity .6s ease';f.style.opacity=1;
-  setTimeout(()=>{
+  if(window.__surface){if(id)window.__surface.goTo(id);else window.__surface.revoir();return;}
+  const f=$('fade');fondu++;f.style.transition='opacity .6s ease';f.style.opacity=1;
+  setTimeout(()=>{fondu--;
     if(intro)endIntro();if(mode!=='orbit')toOrbit();enterDescent();
     surfPrep++;if(surfaceHandler&&surfaceHandler.dispose)surfaceHandler.dispose();surfaceHandler=null; // no prebuild for this one
     (surfMod||(surfMod=import('./surface/brancher.js'))).then(m=>{if(mode!=='descent')return;
-      return m.surfaceHandler()({altitude:20000,speed:60,sunElevation:12,sunAzimuth:90,solarTime:7,goto:id},{back:()=>fadeSwap(toOrbit),THREE,renderer,composer,scene,farScene,planet,atmo});})
+      return m.surfaceHandler()({altitude:20000,speed:60,sunElevation:12,sunAzimuth:90,solarTime:7,goto:id},{back:()=>fadeSwap(toOrbit),ui,THREE,renderer,composer,scene,farScene,planet,atmo});})
     .catch(e=>{console.warn('surface',e);surfMod=null;})
     .finally(()=>{f.style.transition='opacity 1.4s ease';f.style.opacity=0;});
   },650);
 }
 function navPlaces(){
-  const it=(nom,go)=>({nom,go});
-  const orbitIt=(nom,place,fn)=>it(nom,()=>{navLast=place;goVia(snap=>{fn();if(snap&&vAnim)vAnim.t=0.999;},false);});
-  const war=warFleet?FLEET.slice(WAR0).map((S,j)=>orbitIt(S.name,'flotte',()=>focusOn(WAR0+j))):[it('Chargement…',()=>{})];
+  const it=(nom,go,touche)=>({nom,touche,go:libre(go)});
+  const orbitIt=(nom,fn,touche)=>it(nom,()=>goVia(snap=>{fn();if(snap&&vAnim)vAnim.t=0.999;},false),touche);
+  const asc=(nom,...ids)=>({nom,items:ids.map(id=>{const v=elevViews.find(v=>v.id===id);return it(v.nom,v.go,id==='descente'?'D':undefined);})});
   return [
-    {id:'ext',nom:'Station · extérieur',court:'Station',groups:[
-      {nom:null,items:[orbitIt("Vue d'ensemble",'ext',()=>focusOn(-1)),...VIEWS.map((v,i)=>orbitIt(v.name,'ext',()=>goView(i)))]},
-      {nom:'Approche',items:[it('Accostage au moyeu',()=>{navLast='ext';goVia(()=>startDock(),false);})]}]},
-    {id:'int',nom:'Station · intérieur',court:'Intérieur',groups:[
+    {id:'ext',nom:'Station, extérieur',groups:[
+      {nom:'Points de vue',items:[orbitIt(VUE0.nom,()=>focusOn(-1),'0'),...VIEWS.map((v,i)=>orbitIt(v.name,()=>goView(i)))]},
+      {nom:'Approche',items:[it(MODES.dock.lieu,()=>goVia(()=>startDock(),false)),it(MODES.intro.ici,()=>goVia(()=>startIntro(),false))]}]},
+    {id:'int',nom:'Station, intérieur',groups:[
       {nom:"Quartiers de l'anneau",items:SECTORS.map((n,k)=>it(n,()=>goVia(()=>enterRing(spokeS(k)-38,0.6,0),true)))},
-      {nom:'Moyeu',items:[it('Moyeu central',()=>goVia(()=>{startDock();finishDock();},true)),
-        it("Ascenseur d'un rayon",()=>{if(mode==='orbit'&&!intro&&!window.__surface)startRide('down',0);else goVia(()=>startRide('down',0),true);})]}]},
+      {nom:'Monorail',items:[it(MODES.mono.ici(),()=>goVia(()=>directRame(1),true)),it('Quai de '+GARES[0],()=>goVia(()=>monteAuQuai(0),true))]},
+      {nom:'Moyeu',items:[it(MODES.hub.lieu,()=>goVia(()=>{startDock();finishDock();},true)),
+        it(MODES.ride.ici,()=>{if(mode==='orbit'&&!intro&&!window.__surface)startRide('down',0);else goVia(()=>startRide('down',0),true);})]}]},
     {id:'flotte',nom:'Flotte',groups:[
-      {nom:'Au mouillage',items:[0,1,2].map(k=>orbitIt(FLEET[k].name,'flotte',()=>focusOn(k)))},
-      {nom:"Marine Confédérale d'Ashar",items:war},
-      {nom:'Pilotage',items:[it('Piloter un chasseur',()=>{if(mode==='fly')return;goVia(()=>enterFly(),true);})]}]},
-    {id:'asc',nom:'Ascenseur spatial',court:'Ascenseur',groups:[{nom:null,items:elevViews.map(v=>it(v.nom,()=>{navLast='asc';v.go();}))}]},
-    {id:'col',nom:'Colonie',groups:LIEUX_COLONIE.map(g=>({nom:g.nom,items:g.sous.map(x=>it(x.nom,()=>goColony(x.id)))}))}];
+      {nom:'Au mouillage',items:[0,1,2].map(k=>orbitIt(FLEET[k].name,()=>focusOn(k),String(k+1)))},
+      {nom:'Marine Confédérale',items:warFleet?FLEET.slice(WAR0).map((S,j)=>orbitIt(S.name,()=>focusOn(WAR0+j),j?undefined:'4')):[{nom:'Flotte indisponible',go:null}]},
+      {nom:'Pilotage',items:[it(MODES.fly.ici,()=>{if(mode!=='fly')goVia(()=>enterFly(),true);},'P')]}]},
+    {id:'asc',nom:'Ascenseur spatial',groups:[asc('En haut','gare','patte','contrepoids','ensemble'),asc('Terminal','terminal','quais'),asc('Sur le câble','cable','grimpeur','descente')]},
+    {id:'col',nom:'Colonie',groups:LIEUX_COLONIE.map((g,i,L)=>({nom:g.nom,items:[...g.sous.map(x=>it(x.nom,()=>goColony(x.id))),...(i===L.length-1?[it("Revoir l'arrivée",()=>goColony())]:[])]}))}];
 }
-function navCurrent(){
-  if(window.__surfaceOn)return 'col';
-  if(mode==='ring'||mode==='hub'||mode==='ride'||mode==='dock')return 'int';
-  if(mode==='fly')return 'flotte';if(mode==='descent')return 'asc';if(intro)return null;
-  return fleetK>=0?'flotte':navLast==='asc'?'asc':'ext';
-}
-const nav=createNav({places:navPlaces()});
 
-window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, AMB, ciel, lueur, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
+window.__tore={ui,bord,directRame,monteAuQuai,astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, AMB, ciel, lueur, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
 resize();
 // WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
 // station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)
