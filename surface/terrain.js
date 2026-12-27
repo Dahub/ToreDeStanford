@@ -207,10 +207,11 @@ export function solDessine(lowEnd) {
   };
 }
 // roches Blender (blender/colonie_sol.py → modeles/colonie/roches.glb) : bouquets autour d'un affleurement, éjecta du cratère
+export const ROCHES = new URL('../modeles/colonie/roches.glb', import.meta.url).href;
 export async function buildRocks(THREE, atmo, tex, lowEnd, avoid) {
   const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js')]);
   const draco = new DRACOLoader().setDecoderPath(new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href);
-  const g = await new GLTFLoader().setDRACOLoader(draco).loadAsync(new URL('../modeles/colonie/roches.glb', import.meta.url).href); draco.dispose();
+  const g = await new GLTFLoader().setDRACOLoader(draco).loadAsync(ROCHES); draco.dispose();
   const r = mulberry32(911), sol = solDessine(lowEnd), C = SITE.crater, L = new Map(), obst = [], ENFONCE = nom => /petit|galets/.test(nom) ? 0.08 : nom === 'roc_dalle' ? 0.14 : 0.32, N = lowEnd ? 2600 : 7000; let n = 0;
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), Sv = new THREE.Vector3(), Pv = new THREE.Vector3();
   const poser = (x, z, s, nom) => {

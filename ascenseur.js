@@ -649,6 +649,7 @@ export function buildElevator(o) {
   const glassPass = new THREE.MeshStandardMaterial({ color: 0x8aa0ad, metalness: 0.6, roughness: 0.05, transparent: true, opacity: 0.26, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.6 });
   let passModel = null, passQuai = null; const passWait = [];
   const partOf = o => { while (o.parent && o.parent.type !== 'Scene' && o.parent.parent) o = o.parent; return o.name; };
+  let finPret; const pret = new Promise(r => { finPret = r; });   // résolue une fois le modèle en place, ou s'il manque
   new GLTFLoader().load(new URL('./modeles/grimpeur-passagers.json', import.meta.url).href, gltf => {
     const g = gltf.scene; g.name = 'grimpeur-passagers';
     g.traverse(o => { if (!o.isMesh) return; const part = partOf(o); o.userData.noAO = true; o.frustumCulled = false;
@@ -660,8 +661,8 @@ export function buildElevator(o) {
     passModel = g;
     // le grimpeur à quai remplace sa version simplifiée (instance unique)
     passQuai = g.clone(true); root.add(passQuai); for (const m of pInst) m.visible = false;
-    passWait.splice(0).forEach(f => f());
-  }, undefined, e => console.warn('grimpeur passagers : version simplifiée conservée', e));
+    passWait.splice(0).forEach(f => f()); finPret();
+  }, undefined, e => { console.warn('grimpeur passagers : version simplifiée conservée', e); finPret(); });
 
   // la cabine de la descente : un grimpeur de passagers complet (prend le brouillard de l'atmosphère)
   function makeCabin() { const holder = new THREE.Group(); holder.name = 'cabine-descente';
@@ -776,7 +777,7 @@ export function buildElevator(o) {
   ];
 
   return {
-    group, farGroup, update, setFog, setLitMin, contacts, targets, alert, avoid, nearest, makeCabin, VIEWS, toW, toL, ROT: TH,
+    group, farGroup, update, pret, setFog, setLitMin, contacts, targets, alert, avoid, nearest, makeCabin, VIEWS, toW, toL, ROT: TH,
     gapAz: a => { const k = Math.PI / 2, g0 = A_EAST + Math.PI / 4; return Math.round((a - g0) / k) * k + g0; },
     MAIN_A, MAIN_B, CW, ANCH_Y, rockR, TERM_BOT: E.TERM_BOT, TERM_TOP,
     PASS: { berth: toW(V3(0, PASS_Y, PASS_Z)), y: PASS_Y, z: PASS_Z },

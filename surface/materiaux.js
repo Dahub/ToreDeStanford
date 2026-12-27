@@ -8,24 +8,31 @@ const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shade
 
 import { mulberry32 } from './site.js';
 
+// textures partagées avec la station (base = racine du site) : vaisseau/tex (coques), tex/f (façades), tex/g (sols)
+const dir = n => /_(nor|arl)$/.test(n) ? 'vaisseau/tex/' : /^(concrete_wall_008|rectangular_facade_tiles)$/.test(n) ? 'tex/f/' : 'tex/g/';
+const PHOTOS = {   // clé : [fichier, sRVB]
+  sand: ['coast_sand_01_diff', true], sandN: ['coast_sand_01_nor_gl'],
+  rock: ['brown_mud_rocks_01_diff', true], rockN: ['brown_mud_rocks_01_nor_gl'],
+  cliff: ['aerial_rocks_02_diff', true], cliffN: ['aerial_rocks_02_nor_gl'],
+  conc: ['concrete_tiles_02_diff', true], concN: ['concrete_tiles_02_nor_gl'],
+  hullN: ['hull_nor'], hullR: ['hull_arl'], wornN: ['worn_nor'], wornR: ['worn_arl'],
+  corrN: ['corrug_nor'], corrR: ['corrug_arl'], ribN: ['ribbed_nor'], ribR: ['ribbed_arl'],
+  wall: ['concrete_wall_008', true], facade: ['rectangular_facade_tiles', true], pav: ['concrete_pavers_02_diff', true], pavN: ['concrete_pavers_02_nor_gl'],
+};
+// géologie à grande échelle et relief fin du sol (blender/colonie_sol.py)
+const SOL = { geo: 'sol_geo', relief: 'sol_relief', pierre: 'sol_roche_c', pierreN: 'sol_roche_n' };
+const urlPhoto = (base, n) => base + dir(n) + n + '.jpg', urlSol = (base, n) => base + 'modeles/colonie/materiaux/' + n + '.webp';
+// adresses de ces textures, pour le préchargement (fichiersColonie, surface.js)
+export const fichiersTextures = (base) => [...Object.values(PHOTOS).map(([n]) => urlPhoto(base, n)), ...Object.values(SOL).map(n => urlSol(base, n))];
+
 export function loadTextures(THREE, ANISO, base, own) {
   const L = new THREE.TextureLoader(); const ps = [];
-  // textures partagées avec la station (base = racine du site) : vaisseau/tex (coques), tex/f (façades), tex/g (sols)
-  const dir = n => /_(nor|arl)$/.test(n) ? 'vaisseau/tex/' : /^(concrete_wall_008|rectangular_facade_tiles)$/.test(n) ? 'tex/f/' : 'tex/g/';
-  const ld = (n, srgb) => { let t; ps.push(new Promise(res => { t = L.load(base + dir(n) + n + '.jpg', res, undefined, e => { console.warn('surface : texture manquante', n, e); res(); }); }));
+  const ld = (n, srgb) => { let t; ps.push(new Promise(res => { t = L.load(urlPhoto(base, n), res, undefined, e => { console.warn('surface : texture manquante', n, e); res(); }); }));
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     own.tex.add(t); return t; };
-  const T = {
-    sand: ld('coast_sand_01_diff', true), sandN: ld('coast_sand_01_nor_gl'),
-    rock: ld('brown_mud_rocks_01_diff', true), rockN: ld('brown_mud_rocks_01_nor_gl'),
-    cliff: ld('aerial_rocks_02_diff', true), cliffN: ld('aerial_rocks_02_nor_gl'),
-    conc: ld('concrete_tiles_02_diff', true), concN: ld('concrete_tiles_02_nor_gl'),
-    hullN: ld('hull_nor'), hullR: ld('hull_arl'), wornN: ld('worn_nor'), wornR: ld('worn_arl'),
-    corrN: ld('corrug_nor'), corrR: ld('corrug_arl'), ribN: ld('ribbed_nor'), ribR: ld('ribbed_arl'),
-    wall: ld('concrete_wall_008', true), facade: ld('rectangular_facade_tiles', true), pav: ld('concrete_pavers_02_diff', true), pavN: ld('concrete_pavers_02_nor_gl'),
-  };
-  // géologie à grande échelle et relief fin du sol (blender/colonie_sol.py)
-  for (const [k, n] of [['geo', 'sol_geo'], ['relief', 'sol_relief'], ['pierre', 'sol_roche_c'], ['pierreN', 'sol_roche_n']]) { const t = T[k] = L.load(base + 'modeles/colonie/materiaux/' + n + '.webp', undefined, undefined, e => console.warn('surface : texture manquante', n, e)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; own.tex.add(t); }
+  const T = {};
+  for (const [k, [n, srgb]] of Object.entries(PHOTOS)) T[k] = ld(n, srgb);
+  for (const [k, n] of Object.entries(SOL)) { const t = T[k] = L.load(urlSol(base, n), undefined, undefined, e => console.warn('surface : texture manquante', n, e)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; own.tex.add(t); }
   T.pierre.colorSpace = THREE.SRGBColorSpace;
   T.rockC = T.rock; T.ready = Promise.all(ps);
   return T;

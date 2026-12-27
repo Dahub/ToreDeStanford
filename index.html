@@ -14,7 +14,16 @@
 html,body{margin:0;height:100%;background:#000;color:var(--ink);overflow:hidden;font:15px/1.5 Sora,system-ui,sans-serif}
 canvas{display:block;width:100vw;height:100vh;touch-action:none;outline:none}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#000;z-index:20;transition:opacity 1s}
-#load p{margin:0;color:var(--mute);font-weight:300;letter-spacing:.02em}
+#load>div{width:min(420px,calc(100vw - 48px))}
+#load h1{margin:0 0 20px;font-size:20px;font-weight:600;letter-spacing:.01em}
+#load p{margin:0;color:var(--mute);font-weight:300;font-size:14px;min-height:1.5em}
+body.charge #nav{display:none} /* above the loading screen otherwise, during the dry run */
+#loadLine{display:flex;justify-content:space-between;gap:16px;margin-top:12px}
+#loadPct{color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
+#loadBar{height:4px;border-radius:2px;background:#1a2833;overflow:hidden}
+#loadFill{height:100%;background:var(--acc);transform:scaleX(0);transform-origin:0 50%;transition:transform .5s ease-out;animation:loadVie 1.6s ease-in-out infinite alternate}
+@keyframes loadVie{to{opacity:.6}}
+@media(prefers-reduced-motion:reduce){#loadFill{animation:none;transition:none}}
 #fade{position:fixed;inset:0;background:#000;z-index:6;pointer-events:none;transition:opacity 3s ease}
 .lb{position:fixed;left:0;right:0;height:9vh;background:#000;z-index:3;transition:transform 1.4s cubic-bezier(.6,0,.2,1)}
 #lbt{top:0}#lbb{bottom:0}
@@ -47,8 +56,6 @@ body:not(.m-ring) #bFly{display:none}
 body:not(.m-ride) #bSkipRide{display:none}
 body.m-ride #bOut{display:none}
 #bAct[hidden]{display:none}
-#tload{position:fixed;left:50%;transform:translateX(-50%);top:14px;z-index:8;font-size:12px;color:#c3ced8;background:rgba(6,12,18,.6);border-radius:999px;padding:4px 12px;transition:opacity 1s;pointer-events:none}
-#tload:empty{display:none}
 body:not(.m-ring) #bNight{display:none}
 body:not(.m-descent) #bDescFast,body:not(.m-descent) #bDescSkip,body:not(.m-descent) #bDescQuit{display:none}
 body.m-descent #bOut,body.m-descent #prompt{display:none}
@@ -83,11 +90,36 @@ body.locked #prompt{opacity:0}
 @media(max-width:700px){#hint,#ihint{display:none}#title h1{font-size:17px}#skip{bottom:auto;top:calc(9vh + 14px)}#acts button{padding:0 12px;font-size:13px}}
 </style>
 </head>
-<body>
-<div id="load"><p id="loadMsg">Chargement de la scène…</p></div>
+<body class="charge">
+<div id="load"><div>
+  <h1>Tore de Stanford</h1>
+  <div id="loadBar" role="progressbar" aria-label="Chargement" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="loadFill"></div></div>
+  <div id="loadLine"><p id="loadMsg" role="status">Chargement de la scène…</p><span id="loadPct" aria-hidden="true">0 %</span></div>
+</div></div>
+<script>
+// loading screen: everything is loaded and built behind it, in stages that run side by side. Each stage weighs about what it
+// takes; the message is the one of the first unfinished stage. In a plain script: it shows before the modules are in.
+const chargement=(()=>{
+  const E=[['moteur',25,'Construction de la station'],['textures',8,'Textures de l’anneau'],['station',5,'Coque, moyeu et grimpeurs'],['ville',22,'Ville et campagne'],
+    ['monorail',4,'Monorail'],['flotte',4,'Flotte de guerre'],['astree',6,'Astrée'],['colonie',8,'Colonie d’Ashar IV'],['images',2,'Dernières textures'],['shaders',10,'Compilation des shaders'],['visite',35,'Préparation de l’anneau et du moyeu']]
+    .map(([id,poids,nom])=>({id,poids,nom,f:0,t0:0,ms:0})),total=E.reduce((a,e)=>a+e.poids,0),$=id=>document.getElementById(id);
+  let haut=0;
+  function pas(id,f){const e=E.find(x=>x.id===id);if(!e.t0)e.t0=performance.now();
+    if(f>e.f){e.f=Math.min(1,f);if(e.f===1)e.ms=Math.round(performance.now()-e.t0);}
+    if(!$('loadFill'))return;   // the screen is gone
+    haut=Math.max(haut,E.reduce((a,x)=>a+x.poids*x.f,0)/total);const n=Math.floor(haut*100+1e-6),c=E.find(x=>x.f<1);
+    $('loadFill').style.transform=`scaleX(${haut})`;$('loadPct').textContent=n+' %';$('loadBar').setAttribute('aria-valuenow',n);
+    if(c&&$('loadMsg').textContent!==c.nom+'…')$('loadMsg').textContent=c.nom+'…';}
+  return {pas,etapes:E,
+    // the same, then lets the browser paint before a long stretch of work
+    souffle:(id,f)=>{pas(id,f);return new Promise(r=>setTimeout(r,0));},
+    // a stage that fails is over too: every part has its fallback
+    suivre:(id,p)=>{pas(id,0);return Promise.resolve(p).catch(e=>console.warn('chargement : '+id,e)).then(r=>{pas(id,1);return r;});}};
+})();
+chargement.pas('moteur',0.05);
+</script>
 <canvas id="c" tabindex="0"></canvas>
 <div id="fade"></div>
-<div id="tload" aria-live="polite"></div>
 <button id="bSnd" type="button" aria-pressed="false">Son : coupé</button>
 <div class="lb" id="lbt"></div><div class="lb" id="lbb"></div>
 <div id="cap"><h2 id="capT"></h2><p id="capS"></p></div>
@@ -172,6 +204,7 @@ body.locked #prompt{opacity:0}
 // one version of three for the whole page and its modules (?three=0.170.0 to compare with the old one);
 // WebGPURenderer by default ('three' is then build/three.webgpu.js: one copy of three for the page, see rendu.js);
 // ?rendu=webgl: the former WebGLRenderer path (GLSL, EffectComposer), kept to compare; ?rendu=webgl2: WebGPURenderer on WebGL2
+performance.setResourceTimingBufferSize(2000);
 {const Q=new URLSearchParams(location.search),v=Q.get('three')||'0.187.0',V=`https://cdn.jsdelivr.net/npm/three@${v}/`,gpu=Q.get('rendu')!=='webgl'&&+v.split('.')[1]>170; // the TSL modules need r171+
  const s=document.createElement('script');s.type='importmap';
  s.textContent=JSON.stringify({imports:{three:V+(gpu?'build/three.webgpu.js':'build/three.module.js'),'three/webgpu':V+'build/three.webgpu.js',
@@ -211,6 +244,9 @@ const SPR = 11;          // spoke tube radius (m)
 
 {
 const $ = id => document.getElementById(id);
+await chargement.souffle('moteur',0.3);
+const images={n:0,sur:0,suivi:null}; // every loader of the page counts here
+THREE.DefaultLoadingManager.onProgress=(u,n,sur)=>{images.n=n;images.sur=sur;images.suivi?.();};
 const V3 = (x,y,z) => new THREE.Vector3(x,y,z);
 const deg = THREE.MathUtils.degToRad;
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -811,6 +847,7 @@ function updateShips(t){
 }
 
 // ---------- the Astrée: a 1 km fusion tug holding station beside the habitat ----------
+await chargement.souffle('moteur',0.4);
 const astree=buildShip({THREE,ANISO});
 {// below the ring plane, about 1.5 km off the hull, broadside to the default view
  const a=deg(62),d=0.88*ZR,P=V3(Math.cos(a)*d,-0.72*ZR,Math.sin(a)*d);astree.group.position.copy(P);
@@ -835,7 +872,7 @@ const FLEET=[
   {ship:pelerin,name:'Pèlerin',sub:'Transport lourd à impulsions · CLL-0031 · 2 km · Compagnie des Lignes Lointaines'},
   {ship:martinet,name:'Martinet',sub:'Prospecteur à propulsion ionique · IPA-0208 · 500 m · Institut de Prospection d’Ashar'}];
 // ---------- the war fleet of the Marine Confédérale d'Ashar: in formation ~11 km out, above the ring plane, on the free side ----------
-// built after the first frame (≈0.5 s of geometry + ≈3 s of textures, ship by ship) so the station's loading is not lengthened
+// built behind the loading screen, ship by ship
 const WAR0=FLEET.length, WAR={
   inebranlable:['Inébranlable','Porte-vaisseaux de ligne, vaisseau amiral · PVL 01 · 3 km · Marine Confédérale d’Ashar'],
   hallebarde:['Hallebarde','Croiseur lourd · CL 11 · 900 m · canon à double rail de 200 m'],
@@ -848,7 +885,8 @@ const WAR0=FLEET.length, WAR={
   taons:['Taons','Chasseurs d’interception · 23 m · 6 patrouilles de 4 embarquées sur l’Inébranlable']};
 let warFleet=null;
 function buildWarFleet(){
-  buildFlotte({THREE,ANISO}).then(FL=>{
+  return buildFlotte({THREE,ANISO,onProgress:p=>chargement.pas('flotte',p*0.95)}).then(async FL=>{
+    await FL.ready; // hidden until its textures are in: it has to be visible for the shader compilation
     const a=deg(300),dir=V3(Math.cos(a),0.42,Math.sin(a)).normalize();
     FL.group.position.copy(dir).multiplyScalar(11000);
     FL.group.quaternion.setFromUnitVectors(V3(-0.5,0.62,0.6).normalize(),sunDir); // sun on the decks and the −X flank
@@ -856,16 +894,16 @@ function buildWarFleet(){
     const sel=$('war');sel.innerHTML='<option value="">Flotte de guerre…</option>';
     for(const s of FL.ships){const m=WAR[s.key]||[s.ship.info.name,''];FLEET.push({ship:s.ship,name:m[0],sub:m[1]});
       const o=document.createElement('option');o.value=FLEET.length-1;o.textContent=m[0]+(FLEET.length-1===WAR0?' (4)':'');sel.appendChild(o);}
-    sel.disabled=false;warFleet=FL;setFleetUI();nav.refresh(navPlaces());setTimeout(()=>vol.warm(),1500); // collision grids for the flight mode, in idle time
+    sel.disabled=false;warFleet=FL;setFleetUI();nav.refresh(navPlaces());
   }).catch(e=>{console.warn('flotte',e);const sel=$('war');sel.innerHTML='<option value="">Flotte indisponible</option>';});
 }
 
 // ---------- interior (phase 2) ----------
+await chargement.souffle('moteur',0.55);
 const interior=buildInterior({station,FLOOR,R,rnd,canvasTex,addFill,ANISO,fillU});
 interior.hullLining.forEach(m=>m.visible=false); // the scene opens outside the ring: see setEnv
-{let n=0;const el=$('tload');interior.loadTextures(()=>{n++;el.textContent='Textures de l\u2019anneau : '+n+' / 29';})
-  .then(()=>{el.textContent='Textures prêtes';setTimeout(()=>el.style.opacity=0,1500);})
-  .catch(e=>{el.textContent='Textures indisponibles : '+e.message;});}
+await chargement.souffle('moteur',0.8);
+let nTex=0;const texP=chargement.suivre('textures',interior.loadTextures(()=>chargement.pas('textures',++nTex/30)));
 // the habitat's "sun": the collar reflector seen from the valley floor
 const collarGlow=new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(95.8,61.4),new THREE.Vector2(254.8,19.4)],128),
   new THREE.MeshBasicMaterial({color:new THREE.Color(9,8.3,7.2),side:THREE.DoubleSide,fog:false}));
@@ -1362,7 +1400,9 @@ let t=0,first=true,doorCur=0,rideSpd=0;const _pe=V3(),_fcp=V3();
 // the loading screen goes with the first image: the station's, or the colony's when a place was picked while the page was loading.
 // The intro starts then, unless a place was already picked (or the arrival skipped): restarting it would put the station back
 // in 'intro' and close the colony being built
-function firstImage(){first=false;$('load').style.opacity=0;setTimeout(()=>$('load').remove(),1100);if(intro)startIntro();setTimeout(buildWarFleet,300);}
+function firstImage(){first=false;document.body.classList.remove('charge');$('load').style.opacity=0;setTimeout(()=>$('load').remove(),1100);if(intro)startIntro();
+  setTimeout(()=>vol.warm(),1500);} // collision grids for the flight mode, in idle time
+
 function frame(){
   nav.setCurrent(navCurrent());
   // on the colony's ground, the surface module draws in its own loop: the station pauses
@@ -1456,8 +1496,30 @@ function frame(){
   if(coque)coque.visible=envKind!=='ring'&&!envOccupe;if(hub.detail)hub.detail.visible=envKind!=='ring'&&!envOccupe;
   if(NOEUDS&&(first||(t%1)<dt))masquerNonPortes(scene,farScene); // migration: unported shaders are hidden (rendu.js)
   post.render();
+  if(repetition)return;
   if(first)firstImage();
   requestAnimationFrame(frame);
+}
+// a dry run behind the loading screen: a few images in each sector of the ring and in the hub. Shaders, textures sent to the
+// card, near stretches around the lifts and the capture of the city's reflections: the first visit froze ≈ 10 s on them
+let repetition=false;
+async function repeter(avance){
+  const arrivee=intro,souffle=ms=>new Promise(r=>setTimeout(r,ms)),muet=e=>e.stopImmediatePropagation();
+  // the first sector pays for the shaders and the capture, the second one for the Bas-Quartiers
+  const poids=[14,4,1,1,1,1,2],total=poids.reduce((a,b)=>a+b);let fait=0;const pas=(k,f)=>avance((fait+poids[k]*f)/total);
+  const images=async k=>{for(let i=0;i<4;i++){frame();pas(k,0.5+0.05*i);await souffle(30);}}; // several: a pipeline is only used once compiled
+  repetition=true;addEventListener('keydown',muet,true);await souffle(120);
+  try{
+    for(let k=0;k<SECTORS.length;k++){
+      enterRing(spokeS(k)-38,0.6,0);const st=walker.st,ici={s:st.s,y:st.y,alt:0};
+      for(let i=1;i<5000&&!interior.prochesPrets(st.s);i++){interior.update(t,0,ici,null);if(i%8===0)await souffle(0);}
+      await images(k);while(envOccupe)await souffle(50);
+      fait+=poids[k];pas(k,0);}
+    startDock();finishDock();await images(SECTORS.length);
+  }catch(e){console.warn('visite à blanc',e);}
+  toOrbit();$('skip').textContent="Passer l'arrivée";
+  if(arrivee){intro=true;mode='intro';controls.enabled=false;document.body.classList.remove('free');}
+  removeEventListener('keydown',muet,true);repetition=false;
 }
 // ---------- navigation by place and sub-place (nav.js): Station · extérieur, Station · intérieur, Flotte, Ascenseur, Colonie ----------
 // every entry works from any mode: through a fade and the orbit view when needed
@@ -1512,10 +1574,25 @@ resize();
 // WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
 // station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)
 // la coque entre dans la scène avant cette compilation : ajoutée pendant, ses programmes pouvaient être refusés (carte d'ombre pas prête)
-coque=await coqueP;await hubP;
-if(NOEUDS){const t0=performance.now();$('loadMsg').textContent='Compilation des shaders…';
+chargement.pas('moteur',1);
+// everything the visit needs is loaded and built here rather than at the first approach: the city and the countryside, the
+// monorail, the fleet, the detailed Astrée. The colony is built for each arrival and freed when it is left: only its files are fetched.
+{const P=(id,p)=>chargement.suivre(id,p);let nSt=0;const st=p=>p.then(r=>{chargement.pas('station',++nSt/3);return r;});
+ const colonie=async()=>{const m=await(surfMod||(surfMod=import('./surface/brancher.js').catch(e=>{surfMod=null;throw e;}))),L=m.fichiersColonie();let n=0;
+   await Promise.all(L.map(u=>fetch(u).then(r=>{if(!r.ok)throw new Error(r.status+' '+u);return r.arrayBuffer();}).catch(e=>console.warn('colonie : fichier non préchargé',e)).then(()=>chargement.pas('colonie',++n/L.length))));};
+ await Promise.all([texP,P('station',Promise.all([st(coqueP.then(c=>coque=c)),st(hubP),st(elev.pret)])),P('ville',interior.assembler(f=>chargement.pas('ville',f))),
+   P('monorail',life.loadModels()),P('astree',astreeModel.request()),P('flotte',buildWarFleet()),P('colonie',colonie())]);
+ // the images the materials asked for along the way
+ const n0=images.n;await P('images',new Promise(ok=>{images.suivi=()=>{if(images.n>=images.sur)ok();else chargement.pas('images',(images.n-n0)/(images.sur-n0));};images.suivi();}));images.suivi=null;}
+// what has just been added casts no shadow seen from space either (see setEnv), and takes its far version
+interior.ombres(true);interior.ombres(false);interior.update(0,0,null,null);
+await chargement.souffle('shaders',0.05);
+if(NOEUDS){const t0=performance.now();
   masquerNonPortes(scene,farScene);try{await post.compile();}catch(e){console.warn('compileAsync',e);}
   console.info('WebGPU : shaders compilés en',Math.round(performance.now()-t0),'ms');}
+chargement.pas('shaders',1);
+await chargement.suivre('visite',repeter(f=>chargement.pas('visite',f)));
+console.info('Chargement',Math.round(performance.now()),'ms',Object.fromEntries(chargement.etapes.map(e=>[e.id,e.ms])));
 requestAnimationFrame(frame);
 }
 </script>

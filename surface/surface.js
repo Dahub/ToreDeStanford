@@ -47,15 +47,18 @@ import { NOEUDS } from '../rendu.js';
 const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders et chaîne de rendu de la surface en TSL
 import { heightAt, roadDist, ROADS, SITE, DAY, TILT, PLANET_R } from './site.js';
 import { makeAtmo, buildSky, skyState } from './ciel.js';
-import { buildSiteMaps, buildTerrain, buildRocks, solDessine } from './terrain.js';
-import { loadTextures, makeMaterials } from './materiaux.js';
+import { buildSiteMaps, buildTerrain, buildRocks, solDessine, ROCHES } from './terrain.js';
+import { loadTextures, makeMaterials, fichiersTextures } from './materiaux.js';
 import { buildColony } from './colonie.js';
-import { chargerKitColonie } from './kit-colonie.js';
+import { chargerKitColonie, fichiersCartes } from './kit-colonie.js';
 // modèles Blender de la colonie (modeles/colonie/, un par lot, docs/colonie-realiste.md), chargés ensemble ; un lot pas
 // encore modélisé n'a pas de fichier : il est sauté et sa section garde ses formes simples
 const KIT_COLONIE = ['habitats.glb', 'domes.glb', 'voutes.glb', 'urbain.glb', 'industrie.glb', 'astroport.glb', 'engins.glb'];
 import { buildAnchor, ANCH, PAX_R, BAYS, PAX_BAY } from './ancrage.js';
 import { createControls } from './controles.js';
+// modèles et textures de la colonie, que la page précharge derrière son écran de chargement (le reste est commun avec la station)
+export const fichiersColonie = () => [...KIT_COLONIE.map(f => new URL('../modeles/colonie/' + f, import.meta.url).href), ROCHES,
+  ...fichiersCartes(), ...fichiersTextures(new URL('../', import.meta.url).href)];
 
 export async function buildSurface({ THREE, renderer, ANISO = 8, container = null, startAlt = 20000, arrivalDuration = 70, autoArrival = true, arrival: fromCtx = null,
   hour = 1.45, timeScale = 60, lowEnd = null, onProgress = () => { } } = {}) {
