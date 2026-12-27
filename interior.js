@@ -522,7 +522,7 @@ export function buildInterior(ctx){
   const stats=flora.finalize(root);
   terrain.darken([...flora.footprints(),...city.footprints(),...farmProps]);
 
-  let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);campagne?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
+  let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);passants?.setNight(k);campagne?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
   // the city's kit buildings and walkways are assembled the first time someone is inside the ring
   // then the wall terraces (terrasses.js), with the kit's materials; without the models, the provisional state stays
   // pendant la prise des reflets de la ville, aucune pièce de campagne nouvelle : WebGPU refusait parfois le programme d'une pièce compilée à ce moment-là
@@ -549,7 +549,7 @@ export function buildInterior(ctx){
     suivi(0.95);
     // puis les passants, dont les chemins contournent le mobilier et qui traversent entre les véhicules
     if(city.rues)try{passants=await creerPassants({root,RU:city.rues,mobilier:city.mobilier,world,circulation,addFill,canvasTex,
-        places:MURS?plan.bords.P.filter(p=>p.d>=7).map(p=>({s0:p.s0,s1:p.s1,y0:p.side>0?TER_C-p.d+1.5:-TER_C+4,y1:p.side>0?TER_C-4:-TER_C+p.d-1.5,h:0,n:Math.min(6,Math.round((p.s1-p.s0)*p.d/170))})).concat([0,1].map(k=>({s0:spokeS(k)-27,s1:spokeS(k)+27,y0:-27,y1:27,h:0.03,n:12}))):[]});}
+        places:MURS?plan.bords.P.filter(p=>p.d>=7).map(p=>({s0:p.s0,s1:p.s1,y0:p.side>0?TER_C-p.d+1.5:-TER_C+4,y1:p.side>0?TER_C-4:-TER_C+p.d-1.5,h:0,n:Math.min(6,Math.round((p.s1-p.s0)*p.d/170))})).concat([0,1].map(k=>({s0:spokeS(k)-27,s1:spokeS(k)+27,y0:-27,y1:27,h:0.03,n:12}))):[]});passants.setNight(nuitK);}
       catch(e){console.warn('Passants indisponibles',e);passants=null;}
     return r;}));
   // seen from space a texel of the station's shadow map is over a metre: trees, rocks and fences cast nothing visible there
