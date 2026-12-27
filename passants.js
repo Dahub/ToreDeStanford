@@ -77,12 +77,13 @@ async function reseau({RU,world,souffle}){
 
 // --------------------------------------------------------------------------------------------------------------- matière
 // aP : pied (x, y, z du repère de l'anneau), lacet · aA : couleur du haut, phase (partie décimale) + 8·peau + cheveux
-// aB : couleur du bas, allure (0…1 marche, −1 assis, −2 debout qui parle) ; taille dans la partie entière du rouge
+// aB : couleur du bas, allure (0…1 marche, 0…−1 s'assoit, −2 debout qui parle, −3…−4 lève un bras vers la poignée) ; taille dans
+// la partie entière du rouge, 1 dans celle du vert sous les lampes du monorail (gares et rames, la nuit)
 const GL_ANIM=`
-attribute vec3 aCoul;attribute vec4 aMat,aP,aA,aB;varying vec3 vCoul;varying float vRug,vLis;
+attribute vec3 aCoul;attribute vec4 aMat,aP,aA,aB;varying vec3 vCoul;varying float vRug,vLis,vLam;
 vec2 tour(vec2 p,vec2 c,float a){float s=sin(a),k=cos(a);p-=c;return c+vec2(p.x*k-p.y*s,p.x*s+p.y*k);}
-void corps(out vec3 P,out vec3 Nn){float w=aB.w,A=clamp(w,0.,1.),S=step(-1.5,w)*step(w,-.5),Q=step(w,-1.5),ph=fract(aA.w)*6.2831853,j=aMat.y,b=aMat.w,L=abs(j),R=abs(b),sj=sign(j),sb=sign(b),sn=sin(ph),cs=cos(ph);
-  float th=.44*A*sj*sn+S*1.5,kn=A*(.10+.90*max(0.,sj*cs))+S*1.5,ta=-.40*A*sb*sn+S*.55+Q*.12,el=.16+.22*A+S*.75+Q*(.75+.55*sin(ph*2.+sb*1.3))*step(0.,sb+sin(ph)*.8);
+void corps(out vec3 P,out vec3 Nn){float w=aB.w,A=clamp(w,0.,1.),S=step(-1.5,w)*clamp(-w,0.,1.),Q=step(w,-1.5)*step(-2.5,w),T=step(w,-2.5)*clamp(-w-3.,0.,1.),ph=fract(aA.w)*6.2831853,j=aMat.y,b=aMat.w,L=abs(j),R=abs(b),sj=sign(j),sb=sign(b),sn=sin(ph),cs=cos(ph);
+  float th=.44*A*sj*sn+S*1.5,kn=A*(.10+.90*max(0.,sj*cs))+S*1.5,ta=-.40*A*sb*sn+S*.55+Q*.12+T*2.45*step(0.,sb),el=.16+.22*A+S*.75+Q*(.75+.55*sin(ph*2.+sb*1.3))*step(0.,sb+sin(ph)*.8);
   vec2 p=position.xy,n=normal.xy;
   float a1=-kn*(1.-smoothstep(.42,.56,position.y))*L,a2=th*L;p=tour(p,vec2(0.,.49),a1);p=tour(p,vec2(0.,.92),a2);
   float a3=el*(1.-smoothstep(1.07,1.19,position.y))*R,a4=ta*R;p=tour(p,vec2(-.01,1.13),a3);p=tour(p,vec2(0.,1.385),a4);
@@ -91,17 +92,17 @@ void corps(out vec3 P,out vec3 Nn){float w=aB.w,A=clamp(w,0.,1.),S=step(-1.5,w)*
   vec3 fx=tg*c+vec3(0.,s,0.),fz=tg*s-vec3(0.,c,0.);P=aP.xyz+fx*q.x+up*q.y+fz*q.z;Nn=fx*n.x+up*n.y+fz*normal.z;}
 vec3 teinteCorps(){float t=aMat.z,i=floor(aA.w),pe=floor(i/8.)/7.,ch=i-floor(i/8.)*8.;
   vec3 pk=mix(vec3(.075,.036,.022),vec3(.60,.36,.255),pe),hr=mix(mix(vec3(.010,.008,.007),vec3(.13,.062,.026),min(ch/4.,1.)),mix(vec3(.40,.25,.10),vec3(.42,.42,.43),step(6.5,ch)),step(4.5,ch));
-  vec3 c=vec3(1.);c=mix(c,aA.rgb,step(.12,t));c=mix(c,vec3(fract(aB.x),aB.yz),step(.37,t));c=mix(c,pk,step(.62,t));c=mix(c,hr,step(.87,t));c=mix(c,mix(mix(vec3(.45,.86,1.),vec3(1.,.74,.42),step(2.5,ch)),vec3(.50,1.,.72),step(5.5,ch)),step(1.12,t));return c;}
+  vec3 c=vec3(1.);c=mix(c,aA.rgb,step(.12,t));c=mix(c,vec3(fract(aB.xy),aB.z),step(.37,t));c=mix(c,pk,step(.62,t));c=mix(c,hr,step(.87,t));c=mix(c,mix(mix(vec3(.45,.86,1.),vec3(1.,.74,.42),step(2.5,ch)),vec3(.50,1.,.72),step(5.5,ch)),step(1.12,t));return c;}
 `;
-function matiere(addFill,lisere){
+function matiere(addFill,lisere,lampes){
   const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.85,metalness:0,envMapIntensity:0.9});
-  if(!NOEUDS){addFill(m,'passant',sh=>{sh.uniforms.uLisere=lisere;
-      sh.vertexShader=GL_ANIM+sh.vertexShader.replace('#include <beginnormal_vertex>','vec3 pasP,objectNormal;corps(pasP,objectNormal);').replace('#include <begin_vertex>','vec3 transformed=pasP;vCoul=aCoul*teinteCorps();vRug=aMat.x;vLis=step(1.12,aMat.z);');
-      sh.fragmentShader='uniform float uLisere;varying vec3 vCoul;varying float vRug,vLis;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vCoul;').replace('#include <roughnessmap_fragment>','float roughnessFactor=vRug;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vCoul*vLis*uLisere;');});return m;}
+  if(!NOEUDS){addFill(m,'passant',sh=>{sh.uniforms.uLisere=lisere;sh.uniforms.uLampes=lampes;
+      sh.vertexShader=GL_ANIM+sh.vertexShader.replace('#include <beginnormal_vertex>','vec3 pasP,objectNormal;corps(pasP,objectNormal);').replace('#include <begin_vertex>','vec3 transformed=pasP;vCoul=aCoul*teinteCorps();vRug=aMat.x;vLis=step(1.12,aMat.z);vLam=floor(aB.y);');
+      sh.fragmentShader='uniform float uLisere,uLampes;varying vec3 vCoul;varying float vRug,vLis,vLam;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vCoul;').replace('#include <roughnessmap_fragment>','float roughnessFactor=vRug;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vCoul*(vLis*uLisere+vLam*uLampes);');});return m;}
   const {attribute,vec2,vec3,float,sin,cos,step,smoothstep,mix,max,min,fract,floor,sign,abs,clamp,normalize,varying,positionGeometry:G,normalGeometry:H,transformNormalToView}=TSL;addFill(m);
   const co=attribute('aCoul','vec3'),ma=attribute('aMat','vec4'),aP=attribute('aP','vec4'),aA=attribute('aA','vec4'),aB=attribute('aB','vec4');
-  const w=aB.w,A=clamp(w,0,1),S=step(-1.5,w).mul(step(w,-0.5)),Q=step(w,-1.5),ph=fract(aA.w).mul(6.2831853).toVar(),j=ma.y,b=ma.w,L=abs(j),R=abs(b),sj=sign(j),sb=sign(b),sn=sin(ph),cs=cos(ph);
-  const th=A.mul(0.44).mul(sj).mul(sn).add(S.mul(1.5)),kn=A.mul(max(0,sj.mul(cs)).mul(0.9).add(0.1)).add(S.mul(1.5)),ta=A.mul(-0.4).mul(sb).mul(sn).add(S.mul(0.55)).add(Q.mul(0.12));
+  const w=aB.w,A=clamp(w,0,1),S=step(-1.5,w).mul(clamp(w.negate(),0,1)),Q=step(w,-1.5).mul(step(-2.5,w)),TI=step(w,-2.5).mul(clamp(w.negate().sub(3),0,1)),ph=fract(aA.w).mul(6.2831853).toVar(),j=ma.y,b=ma.w,L=abs(j),R=abs(b),sj=sign(j),sb=sign(b),sn=sin(ph),cs=cos(ph);
+  const th=A.mul(0.44).mul(sj).mul(sn).add(S.mul(1.5)),kn=A.mul(max(0,sj.mul(cs)).mul(0.9).add(0.1)).add(S.mul(1.5)),ta=A.mul(-0.4).mul(sb).mul(sn).add(S.mul(0.55)).add(Q.mul(0.12)).add(TI.mul(2.45).mul(step(0,sb)));
   const el=float(0.16).add(A.mul(0.22)).add(S.mul(0.75)).add(Q.mul(sin(ph.mul(2).add(sb.mul(1.3))).mul(0.55).add(0.75)).mul(step(0,sb.add(sin(ph).mul(0.8)))));
   const tour=(p,x,y,a)=>{const s=sin(a),k=cos(a),X=p.x.sub(x),Y=p.y.sub(y);return vec2(X.mul(k).sub(Y.mul(s)).add(x),X.mul(s).add(Y.mul(k)).add(y));};
   const a1=kn.negate().mul(float(1).sub(smoothstep(0.42,0.56,G.y))).mul(L),a2=th.mul(L),a3=el.mul(float(1).sub(smoothstep(1.07,1.19,G.y))).mul(R),a4=ta.mul(R);
@@ -112,10 +113,10 @@ function matiere(addFill,lisere){
   m.normalNode=normalize(varying(transformNormalToView(fx.mul(n.x).add(up.mul(n.y)).add(fz.mul(H.z)))));
   const t=ma.z,i=floor(aA.w),pe=floor(i.div(8)).div(7),ch=i.sub(floor(i.div(8)).mul(8));
   const pk=mix(vec3(0.075,0.036,0.022),vec3(0.60,0.36,0.255),pe),hr=mix(mix(vec3(0.010,0.008,0.007),vec3(0.13,0.062,0.026),min(ch.div(4),1)),mix(vec3(0.40,0.25,0.10),vec3(0.42,0.42,0.43),step(6.5,ch)),step(4.5,ch));
-  let q=mix(vec3(1),aA.rgb,step(0.12,t));q=mix(q,vec3(fract(aB.x),aB.y,aB.z),step(0.37,t));q=mix(q,pk,step(0.62,t));q=mix(q,hr,step(0.87,t));
+  let q=mix(vec3(1),aA.rgb,step(0.12,t));q=mix(q,vec3(fract(aB.x),fract(aB.y),aB.z),step(0.37,t));q=mix(q,pk,step(0.62,t));q=mix(q,hr,step(0.87,t));
   // liserés lumineux des tenues : trois teintes, tirées avec les cheveux
   q=mix(q,mix(mix(vec3(0.45,0.86,1),vec3(1,0.74,0.42),step(2.5,ch)),vec3(0.50,1,0.72),step(5.5,ch)),step(1.12,t));
-  const cv=varying(co.mul(q));m.colorNode=cv;m.emissiveNode=(m.emissiveNode||vec3(0)).add(cv.mul(varying(step(1.12,t))).mul(partage(lisere)));m.roughnessNode=ma.x;return cleUnique(m,'passant');}
+  const cv=varying(co.mul(q));m.colorNode=cv;m.emissiveNode=(m.emissiveNode||vec3(0)).add(cv.mul(varying(step(1.12,t)).mul(partage(lisere)).add(varying(floor(aB.y)).mul(partage(lampes)))));m.roughnessNode=ma.x;return cleUnique(m,'passant');}
 
 // -------------------------------------------------------------------------------------------------------------- habitants
 export async function creerPassants({root,RU,mobilier=[],places=[],world,circulation,addFill,canvasTex}){
@@ -143,7 +144,7 @@ export async function creerPassants({root,RU,mobilier=[],places=[],world,circula
   for(const p of places)for(let i=0;i<p.n;i++)for(let k=0;k<6;k++)if(duo(p.s0+1+R()*(p.s1-p.s0-2),p.y0+0.8+R()*(p.y1-p.y0-1.6),p.h))break;
 
   // ---- maillages
-  const grp=new THREE.Group();grp.name='passants';root.add(grp);const lisere={value:0.45},mat=matiere(addFill,lisere),compte=n=>Math.max(1,V.reduce((a,v)=>a+(v.nom===n),0));
+  const grp=new THREE.Group();grp.name='passants';root.add(grp);const lisere={value:0.45},lampes={value:0},mat=matiere(addFill,lisere,lampes),compte=n=>Math.max(1,V.reduce((a,v)=>a+(v.nom===n),0));
   const lot=(nom,n)=>{const g=G.get(nom),l={n:0,max:n,g};for(const k of['aP','aA','aB']){l[k]=new THREE.InstancedBufferAttribute(new Float32Array(n*4),4);l[k].setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,l[k]);}g.instanceCount=0;
     const m=new THREE.Mesh(g,mat);m.name='passant:'+nom;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.visible=false;m.userData.noAO=true;grp.add(m);l.m=m;return l;};
   const L1={},L2={};for(const n of noms){L1[n]=lot(n,Math.min(40,compte(n)));L2[n]=lot(n+'_loin',Math.min(260,compte(n)));}
@@ -193,19 +194,23 @@ export async function creerPassants({root,RU,mobilier=[],places=[],world,circula
 
   const M=new THREE.Matrix4();
   function ecrire(l,v){if(l.n>=l.max)return false;const i=l.n*4,f=v.s/FLOOR,r=FLOOR-v.h0,P=l.aP.array,A=l.aA.array,B=l.aB.array;P[i]=Math.cos(f)*r;P[i+1]=v.y;P[i+2]=Math.sin(f)*r;P[i+3]=v.rot;
-    A[i]=v.h[0];A[i+1]=v.h[1];A[i+2]=v.h[2];A[i+3]=v.tete+Math.min(0.9999,v.ph);B[i]=v.b[0]+v.taille;B[i+1]=v.b[1];B[i+2]=v.b[2];B[i+3]=v.fixe?v.allure:Math.max(0.001,v.allure);l.n++;return true;}
-  const near=[];
+    A[i]=v.h[0];A[i+1]=v.h[1];A[i+2]=v.h[2];A[i+3]=v.tete+Math.min(0.9999,v.ph);B[i]=v.b[0]+v.taille;B[i+1]=v.b[1]+(v.lampe?1:0);B[i+2]=v.b[2];B[i+3]=v.fixe?v.allure:Math.max(0.001,v.allure);l.n++;return true;}
+  const near=[],api={voyageurs:[]};
   function update(dt,player){grp.visible=actif&&!!player;traversent.length=0;pres.length=0;if(!grp.visible)return;dt=Math.min(dt,0.1);
     for(const l of listes)l.n=0;let no=0;near.length=0;
+    const ombre=(v,k)=>{const f=v.s/FLOOR,c=Math.cos(f),n=Math.sin(f),r=FLOOR-v.h0-0.022;M.set(-n*k,-c,0,c*r, 0,0,-k,v.y, c*k,-n,0,n*r, 0,0,0,1);M.toArray(OM.instanceMatrix.array,no++*16);};
+    for(const v of api.voyageurs){const dx=dS(v.s,player.s),dy=v.y-player.y,dh=v.h0-(player.h||0),D2=dx*dx+dy*dy+dh*dh;v.D2=D2;if(D2>R_LOIN*R_LOIN)continue;
+      if(!(D2<R_PROCHE*R_PROCHE&&ecrire(L1[v.nom],v)))ecrire(L2[v.nom],v);if(D2<60*60&&!v.sansOmbre)ombre(v,0.78);}
     for(const v of V){const dx=dS(v.s,player.s),dy=v.y-player.y,D2=dx*dx+dy*dy+(player.alt||0)**2;v.D2=D2;if(D2<R_LOIN*R_LOIN){near.push(v);if(D2<50*50)pres.push(v);}}
     const tout=pres;for(const v of near){if(!v.fixe){if(v.D2>=2500)pres=VIDE;avancer(v,dt,v.D2<100?player:null);pres=tout;}else if(v.allure!==0)v.ph=(v.ph+dt*v.cad)%1;
       if(!(v.D2<R_PROCHE*R_PROCHE&&ecrire(L1[v.nom],v)))ecrire(L2[v.nom],v);
-      if(v.D2<150*150&&no<900&&!(v.fixe&&v.allure===-1)){const f=v.s/FLOOR,c=Math.cos(f),n=Math.sin(f),r=FLOOR-v.h0-0.022,k=0.78;M.set(-n*k,-c,0,c*r, 0,0,-k,v.y, c*k,-n,0,n*r, 0,0,0,1);M.toArray(OM.instanceMatrix.array,no++*16);}}
+      if(v.D2<150*150&&no<900&&!(v.fixe&&v.allure===-1))ombre(v,0.78);}
     for(const l of listes){l.g.instanceCount=l.n;l.m.visible=l.n>0;if(l.n)for(const k of['aP','aA','aB']){l[k].clearUpdateRanges();l[k].addUpdateRange(0,l.n*4);l[k].needsUpdate=true;}}
     OM.count=no;OM.visible=no>0;if(no){OM.instanceMatrix.clearUpdateRanges();OM.instanceMatrix.addUpdateRange(0,no*16);OM.instanceMatrix.needsUpdate=true;}}
   const VIDE=[];
   // le promeneur ne passe pas à travers les gens ; déjà au contact, il peut toujours s'éloigner
-  const avant=world.mobile;let joueur=null;world.mobile=(s,y,h,rad)=>{if(avant?.(s,y,h,rad))return true;if(!joueur)return false;for(const v of pres){if(Math.abs(h-v.h0)>1.8)continue;const d=Math.hypot(dS(s,v.s),y-v.y);if(d<0.42&&d<Math.hypot(dS(joueur.s,v.s),joueur.y-v.y)-0.002)return true;}return false;};
+  const avant=world.mobile;let joueur=null;world.mobile=(s,y,h,rad)=>{if(avant?.(s,y,h,rad))return true;if(!joueur)return false;for(const L of[pres,api.voyageurs])for(const v of L){if(v.D2>900)continue;if(Math.abs(h-v.h0)>1.8)continue;const d=Math.hypot(dS(s,v.s),y-v.y);if(d<0.42&&d<Math.hypot(dS(joueur.s,v.s),joueur.y-v.y)-0.002)return true;}return false;};
   const stats={habitants:V.length,marcheurs,trottoirs:Q.trottoirs.length,km:Math.round(Q.longueur/100)/10,liens:Q.liens.length,traversees:Q.traversees};console.info('Passants',stats);
-  return {update:(dt,p)=>{joueur=p;update(dt,p);},gens:V,reseau:Q,stats,groupe:grp,traversent,setNight(k){lisere.value=0.45+0.75*k;},activer(b){actif=b;}};
+  // voyageurs : à remplir avant update, avec les champs d'un passant (habiller, s, y, h0, rot, allure, ph)
+  Object.assign(api,{update:(dt,p)=>{joueur=p;update(dt,p);},habiller(assis){const v=habiller(assis);v.peutAsseoir=!!TYPES[v.nom].assis;return v;},gens:V,reseau:Q,stats,groupe:grp,traversent,setNight(k){lisere.value=0.45+0.75*k;lampes.value=0.42*k;},activer(b){actif=b;}});return api;
 }
