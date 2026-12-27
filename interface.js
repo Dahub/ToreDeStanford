@@ -16,7 +16,7 @@
 //      mesures               [[valeur, libellé], ...], trois au plus ; court : la même chose en une ligne (téléphone)
 //      actions               [{ nom, touche?, code?, faire, actif?, etats?, reglages? }]
 //                            touche : libellé affiché ; code : touche écoutée ici (sans code, un autre module l'écoute déjà)
-//                            actif : c'est une bascule ; etats : [arrêt, marche], pour le téléphone
+//                            actif : c'est une bascule ; rang, etats : son nom et ses états [arrêt, marche] dans la feuille du téléphone
 //                            reglages : ouvre un panneau au lieu d'agir [{ type: 'curseur' | 'choix' | 'bascule', ... }]
 //      offre                 { nom, faire } | null : l'action proposée, touche E
 //      message               consigne affichée tant qu'il n'y a pas d'autre message
@@ -199,7 +199,7 @@ export function createInterface({ canvas, lieux, son, fiche }) {
     if (rang) b.append(n, e); else { if (a.actif) b.append(el('i')); b.append(n); if (a.touche) b.append(el('kbd', '', a.touche)); }
     b.onclick = () => agir(a);
     return [b, () => {
-      ecrire(n, lire(a.nom)); const on = a.actif ? !!a.actif() : null;
+      ecrire(n, lire(rang && a.rang || a.nom)); const on = a.actif ? !!a.actif() : null;
       if (on !== null) attr(b, 'aria-pressed', on); else if (a.reglages) attr(b, 'aria-expanded', panneau?.nom === 'reglages');
       if (rang) ecrire(e, on === null ? '' : (a.etats || ['coupé', 'activé'])[+on]);
     }];

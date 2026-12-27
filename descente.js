@@ -133,7 +133,7 @@ export function createDescent(o) {
   }
   function setFast(v) { fast = v; }
   function skip() { if (!active || arrived) return; const entry = KN[4][0] - 1; tau = tau < entry - 0.5 ? entry : TAU_END; }
-  function cap(key, t, s) { if (capped[key]) return; capped[key] = true; ui.message(s, 5, t); }
+  function cap(key, t, s) { if (capped[key]) return; capped[key] = true; if (ui.mode?.cat === 'asc') ui.message(s, 5, t); }   // pas pendant la préparation de la colonie
 
   // ------------------------------------------------ boucle
   function update(dt) {

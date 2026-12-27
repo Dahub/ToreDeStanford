@@ -1266,11 +1266,13 @@ const REGARDER='Cliquer dans la scène pour piloter la vue',regarder=()=>walker.
 const sortirEnOrbite=libre(()=>fadeSwap(()=>{if(mode!=='orbit')toOrbit();}));
 const offrir=()=>{const a=act=fondu?null:findAction();return a?{nom:a.label,faire:libre(()=>{act=a;doAction();})}:null;};
 const pesanteur=()=>[fmtN(walker.st.g,2)+' g','pesanteur'],deLaxe=()=>[fmtN(walker.st.rho,0)+' m',"de l'axe"];
+const hauteur=()=>{const st=walker.st,h=st.alt-interior.heightAt(st.s,st.y);return h<0.3?'':fmtN(h,h<10?1:0)+' m';}; // above the ground: the hills are not flat
 const MODES={
   intro:{cat:'ext',lieu:'Arrivée à la station',ici:"Revoir l'arrivée",court:"Système d'Ashar",cinema:true,actions:[{nom:'Passer',touche:'Espace',code:'Space',faire:()=>endIntro()}],aide:[["Passer l'arrivée",['Espace']]]},
   dock:{cat:'ext',lieu:'Accostage au moyeu',court:"Port d'amarrage",cinema:true,actions:[{nom:'Passer',touche:'Espace',code:'Space',faire:()=>finishDock()}],aide:[["Passer l'accostage",['Espace']]]},
   orbit:{cat:()=>vue.cat,lieu:()=>vue.nom,
     mesures:()=>{const m=fleetK>=0&&MESURES_VAISSEAUX[vue.nom];return m?[[m[0],'longueur'],[m[1],m[2]]]:fleetK>=0?[]:vue.cat==='asc'?[['4 032 km','de câble'],['4','rubans']]:[['5 km','diamètre'],rotOn?['99 s','par tour']:['Arrêtée','rotation']];},
+    court:()=>{const m=fleetK>=0&&MESURES_VAISSEAUX[vue.nom];return m?`${m[0]}, ${m[1].toLowerCase()} ${m[2]}`:vue.cat==='asc'?'4 032 km de câble':'5 km de diamètre, '+(rotOn?'99 s par tour':'rotation arrêtée');},
     actions:[{nom:'Changer de vue',touche:'V',code:'KeyV',faire:cycleView},{nom:'Rotation',actif:()=>rotOn,etats:['arrêtée','active'],faire:()=>{rotOn=!rotOn;}},
       {nom:'Piloter un chasseur',touche:'P',code:'KeyP',faire:libre(()=>fadeSwap(()=>{if(mode==='orbit')enterFly();}))}],
     offre:()=>fondu?null:{nom:"Entrer dans l'anneau",faire:libre(()=>fadeSwap(()=>{if(mode==='orbit')enterRing(spokeS(0)-38,0.6,0);}))},
@@ -1278,8 +1280,8 @@ const MODES={
     aide:[['Tourner','glisser'],['Zoomer','molette'],['Décaler','clic droit'],['Viser un vaisseau','double clic'],['Station, vaisseaux',['0 à 4']],['Piloter un chasseur',['P']],['Descendre sur Ashar IV',['D']]],
     gestes:[['Tourner','glisser'],['Zoomer','pincer'],['Décaler','glisser à deux doigts'],['Viser un vaisseau','toucher deux fois']]},
   ring:{cat:'int',lieu:()=>SECTORS[sectorAt(walker.st.s)],viseur:true,
-    mesures:()=>[pesanteur(),[walker.st.alt<0.3?'Au sol':fmtN(walker.st.alt,0)+' m','altitude']],court:()=>fmtN(walker.st.g,2)+' g, '+(walker.st.alt<0.3?'au sol':'altitude '+fmtN(walker.st.alt,0)+' m'),
-    actions:[{nom:'Voler',touche:'F',actif:()=>walker.fly,etats:['à pied','en vol'],faire:()=>walker.toggleFly()},{nom:'Nuit',touche:'N',code:'KeyN',actif:()=>nightT>0,etats:['jour','nuit'],faire:()=>{nightT=nightT?0:1;}}],
+    mesures:()=>[pesanteur(),[hauteur()||'Au sol','altitude']],court:()=>fmtN(walker.st.g,2)+' g, '+(hauteur()?'altitude '+hauteur():'au sol'),
+    actions:[{nom:'Voler',rang:'Déplacement',touche:'F',actif:()=>walker.fly,etats:['à pied','en vol'],faire:()=>walker.toggleFly()},{nom:'Nuit',rang:'Lumière',touche:'N',code:'KeyN',actif:()=>nightT>0,etats:['jour','nuit'],faire:()=>{nightT=nightT?0:1;}}],
     offre:offrir,message:regarder,sortir:sortirEnOrbite,
     aide:[['Avancer, reculer',['KeyW','KeyS']],['Aller de côté',['KeyA','KeyD']],['Courir',['Maj']],['Sauter, monter',['Espace']],['Descendre en vol',['KeyC']],['Marcher ou voler',['KeyF']]],gestes:[['Regarder','glisser']]},
   hub:{cat:'int',lieu:'Moyeu central',viseur:true,mesures:()=>[pesanteur(),deLaxe()],offre:offrir,message:regarder,sortir:sortirEnOrbite,

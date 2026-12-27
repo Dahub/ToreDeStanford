@@ -28,7 +28,7 @@ export function createSurfaceUI(S, { ui, onBack, arrivalCtx = null }) {
     mesures: () => { const s = S.state; return [['0,63 g', 'pesanteur'], [altitude(s), 'altitude'], s.storm ? ['Tempête', 'de poussière'] : ['−41 °C', '0,3 bar']]; },
     court: () => { const s = S.state, a = altitude(s); return '0,63 g, ' + (a === 'Au sol' ? 'au sol' : 'altitude ' + a); },
     actions: [
-      { nom: 'Voler', touche: 'F', actif: () => { const s = S.state; return s.mode === 'walk' && s.fly; }, etats: ['à pied', 'en vol'], faire: () => { const s = S.state; S.setMode(s.mode === 'walk' && s.fly ? 'walk' : 'fly'); } },
+      { nom: 'Voler', rang: 'Déplacement', touche: 'F', actif: () => { const s = S.state; return s.mode === 'walk' && s.fly; }, etats: ['à pied', 'en vol'], faire: () => { const s = S.state; S.setMode(s.mode === 'walk' && s.fly ? 'walk' : 'fly'); } },
       { nom: 'Vue orbitale', touche: 'V', code: 'KeyV', actif: () => S.state.mode === 'orbit', etats: ['coupée', 'active'], faire: () => S.setMode(S.state.mode === 'orbit' ? 'fly' : 'orbit') },
       { nom: heure, touche: 'N', code: 'KeyN', titre: 'Heure et météo', reglages: [
         { type: 'curseur', nom: 'Heure locale', min: 0, max: 4, pas: 0.01, lire: () => S.state.hour, ecrire: h => S.setHour(Math.min(h, 3.999)), texte: heure },
