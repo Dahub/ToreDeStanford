@@ -24,3 +24,9 @@ blender -b --factory-startup -P blender/campagne.py -- . apercu
 
 Vues de contrôle `[s, y, cap, hauteur, tangage]` : ferme `[6580, 6, 1.57, 9, -0.18]`, hameau `[5600, 87, 0.05, 2.5, 0]`,
 domaine `[8372, 8, 1.57, 10, -0.2]`, pâture `[6256, 28.6, 0.5, 1.7, -0.08]`.
+
+## Bottes de foin et ponts de bois
+
+`c_botte` et `c_pont_bois` viennent de `blender/campagne.py`. `interior.js` ajoute les bottes à `planC.P` et ne garde des ponts
+que l'âme du tablier et les obstacles. `campagne.update` est suspendu tant que `interior.gel.actif` est vrai, c'est-à-dire
+pendant la prise des reflets de la ville : une pièce compilée à ce moment-là peut être refusée par WebGPU.

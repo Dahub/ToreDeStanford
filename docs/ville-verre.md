@@ -236,3 +236,16 @@ générés, se règlent à la fusion.
 | **Murs en terrasses** | `interior.js`, sections « city: residential terraces on the walls » et le dessin des terrasses (`terraceHomes`, `terraceProps`, `city.facadeMesh(terraceHomes)`), ainsi que l'habillage sous la coque ; nouveau `blender/ville_terrasses.py`, `modeles/ville/terrasses/**`, `terrasses.js` |
 | **Sol, rues et lisières** | `zones.js` (`cityPark`, couche de pavage de `sample`), `terrain.js` (sol de la ville seulement), dans `city.js` : `cityGround` et la section « street lamps along the main axes », les fonctions placées après `cityGround` (`planRues`, `rues`, `mobilierRues`, `lisiereArbres`, `batcherRue`, `poserMobilier`) ; nouveau `blender/ville_rue.py`, `modeles/ville/rue/**` |
 | **Pilotage** (pas une session de lot) | `index.html`, `ville/kit.js`, `ville/kit-tsl.js`, `rendu.js`, `docs/`, `README.md` |
+
+## Places au pied des rayons et passerelles piétonnes
+
+Pièces de `blender/ville_rue.py` (dans `modeles/ville/rue/rue.glb`), posées dans `MOB` par `city.js` :
+
+- `placesRayons` meuble les places des deux rayons de la ville, en polaire autour du rayon : calepinage (`place_dalle`,
+  24 secteurs de 15°), bacs plantés à assise (`place_bac`), mâts, kiosques, tables à parasol, maquette de l'anneau.
+  Les axes ±y (entrées du hall) restent libres, et tout tient à moins de 30 m : les voies passent au-delà.
+- `sieges` d'une pièce : places assises `[dx, dy, rotation]` que `passants.js` occupe en partie.
+- `tour_fut` : travées de 14 m qui habillent le fût des six rayons (`ly` ajuste la hauteur). Le cylindre d'`interior.js`
+  reste dessous et sert de version très lointaine.
+- La nuit, les halos des mâts, des kiosques et du hall sont dans la liste `flaques`.
+- `pont` : travée de 2 m des passerelles du canal ; `interior.js` garde le tablier et les obstacles.

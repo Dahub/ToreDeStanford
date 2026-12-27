@@ -405,6 +405,92 @@ def pont():
             a, b = sorted((y - sg * .06, y - sg * .035)); m.box(-1, a, 1.035, 1, b, 1.06, LED, skip=('-x', '+x', 'haut'))
         m.box(-.12, -2.62, -.32, .12, 2.62, .1, ALUS, skip=('haut', '-y', '+y'))
 
+# ---------------------------------------------------------------- places au pied des rayons (city.js, placesRayons)
+#  Repère : +Y vers l'extérieur de la place, −Y vers le rayon ; origine au rayon r0 de la pièce.
+def arc(m, r0, ra, rb, a0, a1, za, zb, mm, n=6, mt=None):
+    """Bloc courbe de rayon ra à rb, angle a0 à a1 (degrés), de za à zb."""
+    P = lambda r, a, z: V3((r * math.sin(math.radians(a)), r * math.cos(math.radians(a)) - r0, z))
+    for i in range(n):
+        u, v = a0 + (a1 - a0) * i / n, a0 + (a1 - a0) * (i + 1) / n
+        m.quad(P(ra, u, zb), P(ra, v, zb), P(rb, v, zb), P(rb, u, zb), mt or mm)
+        m.quad(P(ra, u, za), P(ra, v, za), P(ra, v, zb), P(ra, u, zb), mm); m.quad(P(rb, v, za), P(rb, u, za), P(rb, u, zb), P(rb, v, zb), mm)
+    for a, s in ((a0, 1), (a1, -1)): f = [P(rb, a, za), P(ra, a, za), P(ra, a, zb), P(rb, a, zb)]; m.face(f if s > 0 else f[::-1], mm)
+def place_dalle():
+    """Un vingt-quatrième du calepinage (15°), r0 = 20,5 : couronne de granit, bandes rayonnantes, balises de sol."""
+    m = piece(Maillage('place_dalle')); g = piece(Maillage('place_dalle_loin'), False); r0 = 20.5
+    for t in (m, g):
+        for ra, rb, mm in ((11.5, 12.0, ALUS), (12.0, 15.8, GRAN), (15.8, 16.0, ALUS), (29.0, 29.6, GRAN)): arc(t, r0, ra, rb, -7.5, 7.5, -.06, .03, mm, 3)
+        t.box(-.3, 16.0 - r0, -.06, .3, 29.0 - r0, .03, GRAN, skip=('bas',))
+    for r in (17.2, 24.0, 28.2): m.box(-.09, r - r0 - .09, .03, .09, r - r0 + .09, .042, LED, skip=('bas',))
+def place_bac():
+    """Bac planté courbe (30°), r0 = 22 : murets de granit, assise de bois côté rayon, filet lumineux dessous."""
+    m = piece(Maillage('place_bac')); r0 = 22
+    arc(m, r0, 20.7, 20.85, -15, 15, 0, .62, GRAN, 8); arc(m, r0, 23.25, 23.4, -15, 15, 0, .62, GRAN, 8); arc(m, r0, 20.85, 23.25, -15, -14.6, 0, .62, GRAN, 1); arc(m, r0, 20.85, 23.25, 14.6, 15, 0, .62, GRAN, 1)
+    arc(m, r0, 20.85, 23.25, -14.6, 14.6, 0, .5, 'ville_feuille', 8); arc(m, r0, 20.66, 20.9, -15, 15, .62, .66, ALUS, 8); arc(m, r0, 23.2, 23.44, -15, 15, .62, .66, ALUS, 8)
+    for k in range(4): arc(m, r0, 20.08 + k * .15, 20.21 + k * .15, -13, 13, .41, .46, BOIS, 8)
+    for a in range(-12, 13, 4): arc(m, r0, 20.15, 20.7, a - .15, a + .15, 0, .41, ALUS, 1)
+    arc(m, r0, 20.6, 20.69, -13, 13, .36, .4, LED, 8)
+def place_mat():
+    """Mât d'éclairage de 9 m : fût d'aluminium, trois bras et disques lumineux."""
+    m = piece(Maillage('place_mat')); m.box(-.3, -.3, 0, .3, .3, .35, GRAN, skip=('bas',)); m.cyl((0, 0, .35), .13, 8.6, ALUS, n=10, r2=.08); m.cyl((0, 0, 1.1), .14, .06, LED, n=10, caps=False)
+    for k, z in enumerate((8.7, 7.9, 7.1)): a = k * math.tau / 3 + .3; c, s = math.cos(a), math.sin(a); m.tube([(0, 0, z - .5), (c * 1.15, s * 1.15, z)], .035, ALUS, 6); m.cyl((c * 1.35, s * 1.35, z - .03), .42, .08, ALU, n=16); m.cyl((c * 1.35, s * 1.35, z - .05), .34, .02, LED, n=16)
+    g = piece(Maillage('place_mat_loin'), False); g.box(-.09, -.09, 0, .09, .09, 8.9, ALUS, skip=('bas',)); g.box(-1.4, -.3, 7.8, 1.4, .3, 7.9, LED)
+def place_kiosque():
+    """Kiosque de restauration, 5 × 3 m : bardage de bois, comptoir ouvert vers le rayon (−Y), toit débordant."""
+    m = piece(Maillage('place_kiosque')); L, W, H = 2.5, 1.5, 2.9
+    m.box(-L, -W, 0, L, W, .12, GRAN, skip=('bas',)); m.box(-L, W - .12, .12, L, W, H, BOIS)
+    for sg in (-1, 1): a, b = sorted((sg * L, sg * (L - .12))); m.box(a, -W, .12, b, W - .12, H, BOIS); m.box(a - .04, -W - .05, 0, b + .04, -W + .08, H, ALUS)
+    m.box(-L + .12, -W, .12, L - .12, -W + .1, 1.05, BOIS); m.box(-L + .05, -W - .38, 1.05, L - .05, -W + .3, 1.11, GRAN); m.box(-L, -W - .02, 2.45, L, -W + .1, H, ALUS)
+    m.box(-L + .3, W - .55, .9, L - .3, W - .14, .95, ALU); [m.box(-L + .3, W - .42, z, L - .3, W - .13, z + .04, BOIS) for z in (1.35, 1.75, 2.15)]
+    g = np.random.default_rng(12)
+    for z in (.95, 1.39, 1.79, 2.19):
+        x = -L + .4
+        while x < L - .5: w = g.uniform(.1, .3); m.box(x, W - .4, z, x + w, W - .2, z + g.uniform(.12, .26), ('ville_caisson_rouge', ALU, BOIS, 'ville_plastique', 'ville_or')[int(g.integers(5))]); x += w + g.uniform(.04, .2)
+    m.box(-L + .3, -.3, H - .06, L - .3, -.1, H - .01, AMBRE, skip=('haut',)); m.box(-L - .5, -W - 1.1, H, L + .5, W + .3, H + .16, ALUS); m.box(-L - .5, -W - 1.12, H + .03, L + .5, -W - 1.1, H + .09, AMBRE)
+    for x in (-1.7, 0, 1.7): m.tube([(x, -W - .55, H), (x, -W - .55, H - .45)], .012, ALUS, 4); m.cyl((x, -W - .55, H - .62), .13, .17, AMBRE, n=10, r2=.05)
+    m.box(-1.5, -W - 1.0, H + .16, 1.5, -W - .92, H + .75, ALUS); m.box(-1.35, -W - 1.02, H + .26, 1.35, -W - 1.0, H + .65, 'ville_caisson_rouge')
+    for x in (-1.6, -.55, .55, 1.6): m.cyl((x, -W - .8, 0), .19, .03, ALUS, n=12); m.cyl((x, -W - .8, .03), .03, .7, ALUS, n=6); m.cyl((x, -W - .8, .73), .18, .06, BOIS, n=12)
+    f = piece(Maillage('place_kiosque_loin'), False); f.box(-L, -W, 0, L, W, H, BOIS, skip=('bas',)); f.box(-L - .5, -W - 1.1, H, L + .5, W + .3, H + .16, ALUS)
+def place_table():
+    """Table ronde, quatre chaises et parasol (toile teintée par instance)."""
+    m = piece(Maillage('place_table')); m.cyl((0, 0, 0), .28, .03, ALUS, n=14); m.cyl((0, 0, .03), .035, 2.35, ALUS, n=7); m.cyl((0, 0, .72), .48, .035, BOIS, n=18)
+    n = 8; q = lambda a, r, z: V3((r * math.cos(a), r * math.sin(a), z))
+    for i in range(n):
+        a, b = i * math.tau / n, (i + 1) * math.tau / n
+        for f in ([q(a, 1.45, 2.15), q(b, 1.45, 2.15), V3((0, 0, 2.62))], [q(b, 1.45, 2.15), q(a, 1.45, 2.15), V3((0, 0, 2.6))], [q(a, 1.45, 2.0), q(b, 1.45, 2.0), q(b, 1.45, 2.15), q(a, 1.45, 2.15)], [q(b, 1.44, 2.0), q(a, 1.44, 2.0), q(a, 1.44, 2.15), q(b, 1.44, 2.15)]): m.face(f, BACHE)
+        m.tube([q(a, 1.42, 2.14), V3((0, 0, 2.58))], .012, ALUS, 3)
+    from mathutils import Matrix
+    for k in range(4):
+        t = Maillage('t'); t.box(.62, -.2, .43, 1.02, .2, .46, BOIS); t.box(1.0, -.2, .6, 1.03, .2, .86, BOIS)
+        for x in (.65, 1.0):
+            for y in (-.18, .18): t.box(x - .012, y - .012, 0, x + .012, y + .012, .86 if x > .8 else .43, ALUS)
+        m.extend(t, Matrix.Rotation(k * math.pi / 2 + .5, 4, 'Z'))
+def place_maquette():
+    """Maquette de l'anneau sur un socle : six arcs, moyeu et rayons."""
+    m = piece(Maillage('place_maquette')); m.cyl((0, 0, 0), 1.5, .3, GRAN, n=32, r2=1.42); m.cyl((0, 0, .3), .34, .85, GRAN, n=16, r2=.2); arc(m, 0, 1.3, 1.36, 0, 360, .28, .315, LED, 32)
+    C = (ALU, 'ville_or', 'ville_feuille', 'ville_caisson_rose', 'ville_neon_vert', 'ville_neon_bleu'); t = math.radians(28); f = lambda x, y: (x, y * math.cos(t), 1.95 + y * math.sin(t)); R = 1.15
+    for k in range(6): m.tube([f(R * math.cos(a), R * math.sin(a)) for a in [math.tau * (k + .03 + .94 * i / 14) / 6 for i in range(15)]], .12, C[k] if k < 3 else ALU, 9); a = math.tau * (k + .5) / 6; m.tube([f(0, 0), f(R * math.cos(a), R * math.sin(a))], .022, ALUS, 5)
+    m.tube([(0, 0, 1.1), (0, 0, 1.75)], .05, ALUS, 8); m.cyl((0, 0, 1.78), .16, .34, ALU, n=14)
+def tour_fut():
+    """Habillage du fût d'un rayon, 14 m de haut : panneaux d'aluminium, douze lames, collier et filet lumineux."""
+    for m, D in ((piece(Maillage('tour_fut')), True), (piece(Maillage('tour_fut_loin'), False), False)):
+        n = 24; P = lambda r, i, z: V3((r * math.cos(math.tau * i / n), r * math.sin(math.tau * i / n), z)); H = 14
+        for i in range(n):
+            if not D:
+                if i % 2 == 0: m.quad(P(4.5, i, 0), P(4.5, i + 2, 0), P(4.5, i + 2, H), P(4.5, i, H), ALU)
+                continue
+            Z = [0, .5] + ([4.0, 7.5, 11.0] if i % 4 < 2 else [5.75, 9.25]) + [13.4]
+            for a, b in zip(Z[:-1], Z[1:]):
+                e = .04; r = 4.5 if (i // 2 + int(a)) % 5 else 4.43; q = lambda t, z: V3((r * math.cos(math.tau * t / n), r * math.sin(math.tau * t / n), z)); m.quad(q(i + e, a + .05), q(i + 1 - e, a + .05), q(i + 1 - e, b - .05), q(i + e, b - .05), ALU if (i * 7 + int(a) * 3) % 11 else ALUS)
+            m.quad(P(4.4, i, 0), P(4.4, i + 1, 0), P(4.4, i + 1, H), P(4.4, i, H), ALUS)
+            m.quad(P(4.74, i, 13.4), P(4.74, i + 1, 13.4), P(4.74, i + 1, H), P(4.74, i, H), ALUS); m.quad(P(4.74, i, H), P(4.74, i + 1, H), P(4.4, i + 1, H), P(4.4, i, H), ALUS); m.quad(P(4.4, i, 13.4), P(4.4, i + 1, 13.4), P(4.74, i + 1, 13.4), P(4.74, i, 13.4), ALUS)
+            m.quad(P(4.76, i, 13.66), P(4.76, i + 1, 13.66), P(4.76, i + 1, 13.76), P(4.76, i, 13.76), LED)
+        if D:
+            from mathutils import Matrix
+            for i in range(12):
+                t = Maillage('t'); t.box(4.38, -.05, 0, 4.72, .05, 13.4, ALUS, skip=('haut', 'bas', '-x')); m.extend(t, Matrix.Rotation(math.tau * i / 12, 4, 'Z'))
+        else: m.box(-4.7, -.05, 13.4, 4.7, .05, H, ALUS)
+
 if __name__ == '__main__':
     t0 = time.time()
     os.makedirs(OUTDIR, exist_ok=True)
@@ -413,6 +499,7 @@ if __name__ == '__main__':
         tex_asphalte(); tex_dalles(); tex_carreaux()
     if QUOI in ('tout', 'modeles'):
         lampadaire(); lampadaire_double(); lampadaire_bas(); borne(); banc(); jardiniere(); fosse(); abribus(); scooter(); etal(); pont()
+        place_dalle(); place_bac(); place_mat(); place_kiosque(); place_table(); place_maquette(); tour_fut()
         objs = []; proches = []; meta = {}
         for m, proche in PIECES:
             o = m.build(); objs.append(o); meta[o.name] = m.tris()

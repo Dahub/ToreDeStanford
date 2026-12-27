@@ -133,6 +133,7 @@ export async function creerPassants({root,RU,mobilier=[],places=[],world,circula
   const local=(o,dx,dy)=>{const c=Math.cos(o.rot),n=Math.sin(o.rot);return [o.s+dx*c-dy*n,o.y+dx*n+dy*c];};
   for(const o of mobilier){
     if(o.nom==='banc'){for(const d of[-0.5,0.5])if(R()<0.34)poser(...local(o,d,0.02),o.h,o.rot-Math.PI/2,-1,true);}
+    else if(o.sieges){for(const [dx,dy,dr] of o.sieges)if(R()<0.3)poser(...local(o,dx,dy),o.h,o.rot-Math.PI/2+dr,-1,true);}
     else if(o.nom==='abribus'){const n=1+Math.floor(R()*4);for(let i=0;i<n;i++){const [s,y]=local(o,-1.7+i*1.05+R()*0.4,-0.45-R()*0.7);if(!world.blocked(s,y,o.h,0.2,false))poser(s,y,o.h,o.rot-Math.PI/2+(R()-0.5)*1.1,R()<0.3?-2:0);}}}
   const duo=(s,y,h)=>{const a=R()*6.28,n=R()<0.3?3:2,r=n===3?0.55:0.46,P=[];for(let i=0;i<n;i++){const t=a+i*2*Math.PI/n,p=[s+Math.cos(t)*r,y+Math.sin(t)*r];if(world.blocked(p[0],p[1],h,0.25,false))return false;P.push([p,t+Math.PI]);}
     for(const [p,t] of P)poser(p[0],p[1],h,t+(R()-0.5)*0.35,R()<0.75?-2:0);return true;};

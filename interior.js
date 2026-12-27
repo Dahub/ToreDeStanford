@@ -418,7 +418,7 @@ export function buildInterior(ctx){
     const glassM=new THREE.MeshStandardMaterial({color:0x8fa6b2,metalness:0.5,roughness:0.05,transparent:true,opacity:0.3,depthWrite:false,envMapIntensity:1.6,side:THREE.DoubleSide});
     const clearM=new THREE.MeshStandardMaterial({color:0xcfe3ea,metalness:0.1,roughness:0.04,transparent:true,opacity:0.16,depthWrite:false,side:THREE.DoubleSide});
     const doorGlass=new THREE.MeshStandardMaterial({color:0xd6e6ec,metalness:0.1,roughness:0.03,transparent:true,opacity:0.24,depthWrite:false,side:THREE.DoubleSide});
-    const whiteM=addFill(new THREE.MeshStandardMaterial({color:0xf0f1f0,roughness:0.38,metalness:0.12}));
+    const whiteM=addFill(new THREE.MeshStandardMaterial({color:0xc6cacb,roughness:0.38,metalness:0.12}));
     const steelM=addFill(new THREE.MeshStandardMaterial({color:0xa9b0b5,roughness:0.3,metalness:0.8}));
     const brushM=addFill(new THREE.MeshStandardMaterial({color:0xc4c9cc,roughness:0.22,metalness:0.9}));
     const darkM=addFill(new THREE.MeshStandardMaterial({color:0x2a2f34,roughness:0.4,metalness:0.6}));
@@ -469,7 +469,7 @@ export function buildInterior(ctx){
       add(new THREE.CylinderGeometry(3.3,3.3,7,48),coreM,0,3.5,0);
       for(const zs of[1,-1])add(box,screenM,0,1.75,zs*3.31,1.6,0.8,0.02,false);
       add(coreG,whiteM,0,7+H/2,0);
-      const fins=new THREE.InstancedMesh(finG,whiteM,12);for(let i=0;i<12;i++){const a=i/12*Math.PI*2+0.13;const r0=3.8;fins.setMatrixAt(i,new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a)*r0,7+H/2,Math.sin(a)*r0),new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-a,0)),new THREE.Vector3(1,1,1)));}fins.castShadow=true;gT.add(fins);
+      const fins=RUE_OK?null:new THREE.InstancedMesh(finG,whiteM,12);if(fins){for(let i=0;i<12;i++){const a=i/12*Math.PI*2+0.13;const r0=3.8;fins.setMatrixAt(i,new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a)*r0,7+H/2,Math.sin(a)*r0),new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-a,0)),new THREE.Vector3(1,1,1)));}fins.castShadow=true;gT.add(fins);}   // sinon : travées « tour_fut » de rue.glb (city.js, placesRayons)
       // two lift shafts from the lobby floor to the spoke, steel framing, landing doors on both faces
       const bars=[],landings=[];
       for(const sx of[-6.4,6.4]){add(box,clearM,sx,shaftH/2,0,3.0,shaftH,3.0,false);
@@ -542,7 +542,7 @@ export function buildInterior(ctx){
       catch(e){console.warn('Circulation : véhicules indisponibles',e);circulation=null;}
     // puis les passants, dont les chemins contournent le mobilier et qui traversent entre les véhicules
     if(city.rues)try{passants=await creerPassants({root,RU:city.rues,mobilier:city.mobilier,world,circulation,addFill,canvasTex,
-        places:MURS?plan.bords.P.filter(p=>p.d>=7).map(p=>({s0:p.s0,s1:p.s1,y0:p.side>0?TER_C-p.d+1.5:-TER_C+4,y1:p.side>0?TER_C-4:-TER_C+p.d-1.5,h:0,n:Math.min(6,Math.round((p.s1-p.s0)*p.d/170))})):[]});}
+        places:MURS?plan.bords.P.filter(p=>p.d>=7).map(p=>({s0:p.s0,s1:p.s1,y0:p.side>0?TER_C-p.d+1.5:-TER_C+4,y1:p.side>0?TER_C-4:-TER_C+p.d-1.5,h:0,n:Math.min(6,Math.round((p.s1-p.s0)*p.d/170))})).concat([0,1].map(k=>({s0:spokeS(k)-27,s1:spokeS(k)+27,y0:-27,y1:27,h:0.03,n:12}))):[]});}
       catch(e){console.warn('Passants indisponibles',e);passants=null;}
     return r;}));
   // seen from space a texel of the station's shadow map is over a metre: trees, rocks and fences cast nothing visible there
