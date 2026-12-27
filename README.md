@@ -4,7 +4,7 @@ Diorama 3D explorable dans le navigateur : un habitat torique de 5 km en orbite 
 avec son ascenseur spatial, les vaisseaux au mouillage, une flotte de guerre et une colonie minière au sol.
 Three.js 0.170 (chargé depuis un CDN), sans étape de compilation. Système, planète et noms sont imaginaires.
 
-Version en ligne : https://claude.ai/artifact/96gP1RqBznWd6JoeS7R4kM
+Version en ligne : https://tore.dahub.dev
 
 ## Cloner
 
@@ -34,16 +34,9 @@ de GitHub, si un fichier LFS manque ou si une limite de Railway est dépassée (
 .\deploiement\deployer.ps1 -Publier   # envoie sur Railway
 ```
 
-Première fois seulement (CLI Railway 5.91 ou plus, `railway login`) :
-
-1. `railway init --name tore-de-stanford --json`, puis recopier l'identifiant du projet dans `$ProjetId` (`deployer.ps1`).
-2. `.\deploiement\deployer.ps1 -Publier` : crée le service `tore` et affiche l'adresse `*.up.railway.app`.
-3. `railway domain tore.dahub.dev --project <id> --service tore --environment production`, puis créer chez name.com
-   les deux enregistrements affichés (CNAME et TXT, tous deux obligatoires).
-
-À vérifier après le premier envoi : le service est bien de type « Static site » (sinon le régler dans Settings, un
-serveur serait facturé) ; `/modeles/ville/rue/rue.glb` répond 200 en `HEAD` ; un fichier inexistant répond 404
-(sinon régler « Fallback file » sur `none` : `city.js` teste ainsi la présence des modèles).
+Il faut la CLI Railway 5.91 ou plus (`railway login`). Le projet Railway `tore-de-stanford` contient un seul service,
+`tore`, rattaché à `tore.dahub.dev` (enregistrements CNAME et TXT chez name.com). Après un envoi, une partie des
+fichiers peut répondre 404 pendant une à deux minutes, le temps que la nouvelle version atteigne tous les serveurs.
 
 `_headers` garde les textures un jour en cache. Les modèles et le code sont revérifiés à chaque visite, pour ne jamais
 mélanger un nouveau script et un ancien modèle.
