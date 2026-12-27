@@ -168,7 +168,7 @@ export function creerVoyageurs({life,bord}){
     for(const v of G){if(!v.ch)continue;const ref=v.tr>=0?trains[v.tr].s:v.q?v.q.s0:trains[v.train].s;
       if(v.dansPorte){const tr=trains[v.tr>=0?v.tr:v.train];if(tr.wait>0&&tr.wait<FERME+0.4)tr.wait=FERME+0.4;}
       const d=Math.abs(dS(ref+v.x,j.s));if(d>70){v.ox=v.oy=0;v.suivi=9;continue;}
-      const V=G.filter(w=>w!==v&&w.etat!=='bord'&&Math.abs(w.z-v.z)<1&&(w.tr>=0)===(v.tr>=0)&&Math.abs(w.x-v.x)<1.6&&Math.abs(w.y0-v.y0)<1.6&&(v.tr>=0?w.tr===v.tr:(w.q||0)===(v.q||0)));
+      const V=G.filter(w=>w!==v&&w.etat!=='bord'&&Math.abs(w.z-v.z)<1&&(w.tr>=0)===(v.tr>=0)&&Math.abs(w.x-v.x)<1.6&&Math.abs(w.y0-v.y0)<1.6&&(v.tr>=0?w.tr===v.tr:w.q?.k===v.q?.k));
       ecarter(v,dt,V,Math.abs(j.h-v.z)<1.2?{x:dS(j.s,ref),y:j.y-yM}:null);}
   }
   // positions dans l'anneau, relues par passants.js
