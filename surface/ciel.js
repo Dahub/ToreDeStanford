@@ -133,7 +133,7 @@ export function skyState(THREE, sunY, storm, out) {
   const low = 1 - THREE.MathUtils.smoothstep(sunY, 0.02, 0.45);          // lumière rasante
   const tw = THREE.MathUtils.smoothstep(sunY, -0.25, 0.0) * (1 - day);   // crépuscule
   const zen = c(0.012, 0.010, 0.016).lerp(c(0.36, 0.25, 0.22), day);
-  const hor = c(0.02, 0.016, 0.02).lerp(c(0.98, 0.68, 0.46), day).lerp(c(0.55, 0.38, 0.33), low * day * 0.4);
+  const hor = c(0.02, 0.016, 0.02).lerp(c(0.92, 0.70, 0.52), day).lerp(c(0.55, 0.38, 0.33), low * day * 0.4);
   hor.add(c(0.10, 0.07, 0.10).multiplyScalar(tw));
   const fog = hor.clone().multiplyScalar(0.92);
   const fogSun = c(1.15, 0.92, 0.78).multiplyScalar(day).add(c(0.25, 0.32, 0.45).multiplyScalar(tw));

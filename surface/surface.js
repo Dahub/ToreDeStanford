@@ -85,7 +85,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   const colony = buildColony(THREE, M, own, lowEnd, plan, await kitP); scene.add(colony.group);
   await tick();
   prog(0.35, 'Carte du site');
-  const maps = buildSiteMaps(THREE, colony.plan, ANISO, lowEnd); own.tex.add(maps.site); own.tex.add(maps.glow);
+  const maps = buildSiteMaps(THREE, colony.plan, ANISO, lowEnd); own.tex.add(maps.site); own.tex.add(maps.glow); own.tex.add(maps.marques);
   await tick();
   prog(0.45, 'Relief');
   const terrain = buildTerrain(THREE, atmo, T, maps, lowEnd); scene.add(terrain.group);
@@ -101,7 +101,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     if (Math.hypot(x - SITE.pit.x, z - SITE.pit.z) < SITE.pit.R + 20) return true;
     return false;
   };
-  const rocks = buildRocks(THREE, atmo, T, lowEnd, avoid); scene.add(rocks); rocks.children.forEach(m => { own.geo.add(m.geometry); own.mat.add(m.material); });
+  const rocks = await buildRocks(THREE, atmo, T, lowEnd, avoid).catch(e => { console.warn('surface : roches indisponibles', e); return new THREE.Group(); }); scene.add(rocks); colony.plan.obst.push(...(rocks.userData.obst || [])); rocks.children.forEach(m => { own.geo.add(m.geometry); own.mat.add(m.material); });
   const sky = buildSky(THREE, atmo); scene.add(sky.mesh); own.geo.add(sky.mesh.geometry); own.mat.add(sky.mat);
   await tick();
 
@@ -281,7 +281,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     skyState(THREE, s.y, storm, sk);
     sky.uni.uZen.value.copy(sk.zen); sky.uni.uHor.value.copy(sk.hor); atmo.uFogCol.value.copy(sk.fog); atmo.uFogSun.value.copy(sk.fogSun);
     const night = 1 - sk.day; atmo.uNight.value = night;
-    atmo.uFogA.value = THREE.MathUtils.lerp(1 / 21000, 1 / 380, storm); atmo.uFogB.value = THREE.MathUtils.lerp(1 / 8000, 1 / 1400, storm);
+    atmo.uFogA.value = THREE.MathUtils.lerp(1 / 29000, 1 / 380, storm); atmo.uFogB.value = THREE.MathUtils.lerp(1 / 8000, 1 / 1400, storm);
     m4.makeRotationAxis(axisV, 2 * Math.PI * simT / DAY); starRot.setFromMatrix4(m4);
     sky.uni.uStarRot.value.copy(starRot); sky.uni.uSunI.value = 45 * THREE.MathUtils.smoothstep(s.y, -0.03, 0.02);
     // soleil : atténué près de l'horizon et dans la tempête

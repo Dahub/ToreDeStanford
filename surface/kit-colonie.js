@@ -23,7 +23,7 @@ import { fogify } from './ciel.js';
 
 const BASE = new URL('../modeles/colonie/', import.meta.url);
 const DRACO = new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href;
-export const POUSSIERE = 0xb27a55;   // régolithe d'Ashar IV (couleur du sol éclairé)
+export const POUSSIERE = 0xaa8163;   // régolithe d'Ashar IV (couleur du sol éclairé)
 // peinture des coques (colonie_commun.peinture, procédurale) : claire et teintée par module, foncée pour les cadres ;
 // les éclats laissent voir l'acier gris (pas de rouille dans une atmosphère sèche de CO₂)
 const PEINTURE = '../../colonie/materiaux/peinture';
@@ -35,10 +35,10 @@ const VITRAGES = new Set(['col_serre', 'col_puits', 'col_vitre']);
 const EXTRA = {
   hab_peinture: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 1.0, usure: '#77756f' },
   hab_sombre: { carte: PEINTURE, echelle: 3.0, rugo: 0.95, metal: 0.45, teinte: 0.12, couleur: '#45484c', usure: '#8a8880' },
-  voute_regolithe: { carte: '../../colonie/materiaux/voute_regolithe', echelle: 4.0, rugo: 1.0, teinte: 0.6, couleur: '#c08c68', usure: '#9a6a4e' },
+  voute_regolithe: { carte: '../../colonie/materiaux/voute_regolithe', echelle: 4.0, rugo: 1.0, teinte: 0.6, couleur: '#b49074', usure: '#9a6a4e' },
   voute_fritte: { carte: 'beton_sale', echelle: 2.5, rugo: 1.0, teinte: 0.3, couleur: '#d2b49c', usure: '#8a6a56' },
-  urb_regolithe: { carte: '../../colonie/materiaux/urb_regolithe', echelle: 4.0, rugo: 1.0, metal: 0.0, teinte: 0.0, usure: '#9a6a4a' },
-  urb_fritte: { carte: '../../colonie/materiaux/urb_fritte', echelle: 2.0, rugo: 1.0, metal: 0.0, teinte: 0.0, usure: '#6e4a36' },
+  urb_regolithe: { carte: '../../colonie/materiaux/urb_regolithe', echelle: 4.0, rugo: 1.0, metal: 0.0, teinte: 0.0, couleur: '#ddf9ff', usure: '#9a6a4a' },
+  urb_fritte: { carte: '../../colonie/materiaux/urb_fritte', echelle: 2.0, rugo: 1.0, metal: 0.0, teinte: 0.0, couleur: '#daf6ff', usure: '#6e4a36' },
   urb_orange: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 0.08, couleur: '#b4561c', usure: '#77756f' },
   // lot Industrie (blender/colonie_industrie.py) : charpentes peintes en gris, peinture orange de repérage, minerai concassé,
   // panneaux de radiateurs (tôle nervurée sombre, métallique)
