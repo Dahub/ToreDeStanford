@@ -166,7 +166,10 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
   const balaie=(v,c)=>v.nom==='bus'&&!c.droit,gene2=(v,c,w,q)=>balaie(v,c)||balaie(w,q)||conflit(c,q);
   const peutEntrer=(v,n,f,c)=>{if(!sortieLibre(v,n,f))return false;if(n.prio&&n.prio!==v&&n.prio.choix&&gene2(v,c,n.prio,courbe(n.prio.e,n.prio.choix)))return false;
     for(const [w,q] of n.occ)if(w!==v&&gene2(v,c,w,q.c))return false;return true;};
-  let promeneur=null;
+  // point de la trajectoire à la distance d devant le centre du véhicule
+  const devant=(v,d)=>{let x,c,f;if(v.noeud){x=v.noeud.x+d;c=v.noeud.c;f=v.choix;}else{x=v.x+d;if(x<=v.e.L)return v.e.pt(v.e.u(x));x-=v.e.L;if(!v.choix)return v.e.pt(v.e.uB);f=v.choix;c=courbe(v.e,f);}
+    return x<=c.L?c.at(x)[0]:f.pt(f.u(Math.min(f.L,x-c.L)));};
+  let promeneur=null;const api={pietons:[],devant};
   function avancer(v,dt){const e=v.e,l=v.f.longueur/2;let gap=1e3,vm=e.vmax*v.vm*(v.nom==='bus'?0.85:1);
     if(v.noeud){vm=Math.min(vm,v.noeud.c.droit?8:4.2);const f=v.choix,der=f.V[f.V.length-1];if(der)gap=v.noeud.c.L-v.noeud.x+der.x-der.f.longueur/2-l-2;}
     else{const i=e.V.indexOf(v),w=e.V[i-1];if(w)gap=w.x-w.f.longueur/2-v.x-l-2;const reste=e.L-v.x-l*0.96;
@@ -178,6 +181,9 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
       if(v.nom==='bus')for(const p of e.arrets){const d=p-v.x;if(v.fait===p)continue;if(d>-1&&d<40){if(d<1.2&&v.v<0.4){v.att+=dt;if(v.att>8){v.att=0;v.fait=p;}}gap=Math.min(gap,Math.max(0,d-0.2));}}}
     // le promeneur sur la trajectoire : on s'arrête à deux mètres
     if(promeneur&&promeneur.alt<2.2){const dx=dS(promeneur.s,v.s),dy=promeneur.y-v.y;if(dx*dx+dy*dy<900){const c=Math.cos(v.rot),s=Math.sin(v.rot),a=dx*c+dy*s,b=-dx*s+dy*c;if(a>l*0.6&&Math.abs(b)<v.f.largeur/2+0.9)gap=Math.min(gap,a-l-2);}}
+    // les piétons engagés sur un passage (passants.js)
+    for(const w of api.pietons){const dx=dS(w.s,v.s),dy=w.y-v.y;if(dx*dx+dy*dy>400)continue;
+      for(let d=l*0.9;d<l+11;d+=0.8){const p=devant(v,d);if(Math.hypot(dS(p[0],w.s),p[1]-w.y)<v.f.largeur/2+(d<l+0.6?0.3:0.75)){gap=Math.min(gap,d-l-1.2);break;}}}
     const vt=Math.min(vm,Math.sqrt(Math.max(0,2*2.0*gap))),dv=vt-v.v;v.frein+=((dv<-0.25||v.v<0.2?1:0)-v.frein)*Math.min(1,dt*8);
     v.v=Math.max(0,v.v+Math.max(-6.5*dt,Math.min(1.7*dt,dv)));const pas=v.v*dt;v.roule+=pas;
     if(v.noeud){v.noeud.x+=pas;if(v.noeud.x>=v.noeud.c.L){const n=e.vers,f=v.choix,x=v.noeud.x-v.noeud.c.L;v.e=f;v.x=x;v.noeud=null;v.choix=null;v.fait=null;v.reserve=false;f.V.push(v);v.sort=n;}}
@@ -206,5 +212,5 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
   function setNight(k){nuit=k;reg.avant.value=0.9+k*1.7;reg.arriere.value=0.7+k*2.6;reg.corps.value=0.8-0.52*k;   // la nuit, une carrosserie blanche sous un lampadaire saturerait l'image
     FA.im.material.opacity=0.85*sm(0.05,0.7,k);}
   const stats={roulent:V.length,gares:GARES.length,bus:V.filter(v=>v.nom==='bus').length,voies:Q.voies.length,voiesTotal:Q.total,rejets:Q.rejets,gene:Q.gene};console.info('Circulation',stats);
-  return {update,setNight,vehicules:V,garees:GARES,reseau:Q,stats,groupe:grp,activer(b){actif=b;}};
+  return Object.assign(api,{update,setNight,vehicules:V,garees:GARES,reseau:Q,stats,groupe:grp,activer(b){actif=b;}});
 }

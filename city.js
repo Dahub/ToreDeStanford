@@ -686,7 +686,8 @@ export function planRues(plan){
     for(const [u0,u1] of intervalles(a.u0,a.u1,2,u=>okPv(...a.pt(u,0)))){parvis.push([u0,u1]);
       bande({...a,u0,u1},-4.2,4.2,0.085,0.085,'dalles',0.42,(s)=>s>=u0-0.01&&s<=u1+0.01,'haut','axe',false);
       for(const sg of[-1,1])bande({...a,u0,u1},sg*4.3-0.1,sg*4.3+0.1,0.09,0.09,'dalles',0.95,(s)=>s>=u0-0.01&&s<=u1+0.01,'haut','axe',false);}}
-  // zebra crossings on each carriageway, just outside the other street's sidewalk, at every junction
+  // zebra crossings on each carriageway, just outside the other street's sidewalk, at every junction (passages : for passants.js)
+  const passages=[];
   for(const a of A)for(const b of A){if(a===b||a.route||b.route||a.rang===b.rang)continue;
     const g=u=>{const [s,y]=a.pt(u,0);return b.dans(s,y)?b.lat(s,y):NaN;};
     const croix=[];for(let u=a.u0;u<a.u1-DU;u+=DU){const g0=g(u),g1=g(u+DU);if(g0*g1<=0){let x0=u,x1=u+DU;for(let k=0;k<20;k++){const m=(x0+x1)/2;if(g(m)*g0>0)x0=m;else x1=m;}croix.push((x0+x1)/2);}}
@@ -695,11 +696,11 @@ export function planRues(plan){
     for(const uc of croix)for(const sg of[-1,1]){if(uc+sg*6<a.u0||uc+sg*6>a.u1)continue;let x0=uc,x1=uc+sg*40;const D=b.hw+0.8+1.8;
       for(let k=0;k<24;k++){const m=(x0+x1)/2;if(Math.abs(g(m))<D)x0=m;else x1=m;}const u=(x0+x1)/2;
       const [s,y]=a.pt(u,0);if(!a.dans(s,y)||!solVoie(s,y,1)||A.some(c=>c!==a&&c!==b&&!c.route&&c.dans(s,y)&&Math.abs(c.lat(s,y))<c.hw+3))continue;
-      const bas=basAt(s),col=bas?2.4:4.0,ro=a.mono?a.rh:a.rh;
+      passages.push({a,u});const bas=basAt(s),col=bas?2.4:4.0,ro=a.mono?a.rh:a.rh;
       for(let o=-ro+0.4;o+0.5<=ro-0.3;o+=1.0){if(a.mono&&Math.abs(o)<a.med+0.3)continue;
         const [sA,yA]=a.pt(u-1.5,o),[sB,yB]=a.pt(u+1.5,o),[sC,yC]=a.pt(u+1.5,o+0.5),[sD,yD]=a.pt(u-1.5,o+0.5);
         G(sA,'asphalte').quad(P3a(sA,yA,HR+0.018),P3a(sB,yB,HR+0.018),P3a(sC,yC,HR+0.018),P3a(sD,yD,HR+0.018),[sA,yA],[sB,yB],[sC,yC],[sD,yD],col,UPa(sA));}}}
-  return {A,geo,slots,ponts,parvis};}
+  return {A,geo,slots,ponts,parvis,passages};}
 
 // street meshes: one per stretch of RUE.PAS m and material, added once the street textures are known to be there
 function rues({root,RU,T,addFill}){

@@ -9,6 +9,7 @@ import {buildTerrain} from './terrain.js';
 import {createFlora} from './flora.js';
 import {textureFeuillage,SEUIL} from './feuillage.js';
 import {creerCirculation} from './vehicules.js';
+import {creerPassants} from './passants.js';
 import {planCity,cityGround,buildCity,cityCollide,GARES,pontsPietons,inEsplanade,surCanal,piliersPont} from './city.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
@@ -60,6 +61,12 @@ export function buildInterior(ctx){
       if(walk&&g<WATER-0.6&&!each(s,o=>Math.abs(topH(o,s,y)-h)<0.7&&hit(o,s,y,0)))return true;
       return each(s,o=>h+0.6<topH(o,s,y)&&h>o.b-1.7&&hit(o,s,y,o.t===2||(o.t===3&&!o.mur)?Math.min(rad,0.1):rad));
     },
+    // obstacles fixes à la hauteur h, rangés par cases de 4 m : même réponse que blocked, bien plus vite (passants.js)
+    indexSol(h){const m=new Map(),K=4,NS=Math.ceil(C/K),cle=(i,j)=>(((i%NS)+NS)%NS)*4096+j+2048;
+      for(const o of new Set(grid.flat())){if(!(h+0.6<o.h&&h>o.b-1.7))continue;const c=o.t===1||o.t===3?o.s:o.m,es=o.t===1?o.r:o.t===3?Math.abs(o.ux)*o.hl+Math.abs(o.uy)*o.hw:o.hs,
+          y0=o.t===1?o.y-o.r:o.t===3?o.y-Math.abs(o.uy)*o.hl-Math.abs(o.ux)*o.hw:o.y0,y1=o.t===1?o.y+o.r:o.t===3?o.y+Math.abs(o.uy)*o.hl+Math.abs(o.ux)*o.hw:o.y1;
+        for(let i=Math.floor((c-es-0.5)/K);i<=Math.floor((c+es+0.5)/K);i++)for(let j=Math.floor((y0-0.5)/K);j<=Math.floor((y1+0.5)/K);j++){const k=cle(i,j);let l=m.get(k);if(!l)m.set(k,l=[]);l.push(o);}}
+      return (s,y,rad)=>{const l=m.get(cle(Math.floor(wrapS(s)/K),Math.floor(y/K)));if(l)for(const o of l)if(h+0.6<topH(o,s,y)&&hit(o,s,y,o.t===2||(o.t===3&&!o.mur)?Math.min(rad,0.1):rad))return true;return false;};},
     inCanal:()=>false,
     inTube:(rho,y)=>Math.hypot(rho-R,y)<TUBE-6
   };
@@ -539,7 +546,7 @@ export function buildInterior(ctx){
   let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
   // the city's kit buildings and walkways are assembled the first time someone is inside the ring
   // then the wall terraces (terrasses.js), with the kit's materials; without the models, the provisional state stays
-  let assemblage=null,murs=null,circulation=null;
+  let assemblage=null,murs=null,circulation=null,passants=null;
   const assembler=()=>assemblage||(assemblage=city.assembler({ANISO,register:lodRegister}).then(async r=>{
     if(MURS&&r?.kit_){try{murs=await poserTerrasses({root,kit:r.kit_,homes:terraceHomes,mobilier:murMob,niveaux:{NCT,CT0,CT1,FLOOR,TER_C,debut:lvS,fin:lvE,escaliers:cityStairs,bords:plan.bords,mobBords},mtx,addFill,T,addRect});
       murProv.removeFromParent();murProv.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
@@ -547,6 +554,10 @@ export function buildInterior(ctx){
     // les véhicules, une fois connus les escaliers, piliers et bâtiments définitifs (obstacles des voies)
     if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex});circulation.setNight(nuitK);}
       catch(e){console.warn('Circulation : véhicules indisponibles',e);circulation=null;}
+    // puis les passants, dont les chemins contournent le mobilier et qui traversent entre les véhicules
+    if(city.rues)try{passants=await creerPassants({root,RU:city.rues,mobilier:city.mobilier,world,circulation,addFill,canvasTex,
+        places:MURS?plan.bords.P.filter(p=>p.d>=7).map(p=>({s0:p.s0,s1:p.s1,y0:p.side>0?TER_C-p.d+1.5:-TER_C+4,y1:p.side>0?TER_C-4:-TER_C+p.d-1.5,h:0,n:Math.min(6,Math.round((p.s1-p.s0)*p.d/170))})):[]});}
+      catch(e){console.warn('Passants indisponibles',e);passants=null;}
     return r;}));
   // seen from space a texel of the station's shadow map is over a metre: trees, rocks and fences cast nothing visible there
   let sansOmbre=null;
@@ -555,7 +566,7 @@ export function buildInterior(ctx){
     else if(!sansOmbre){sansOmbre=[];root.traverse(o=>{if(o.isInstancedMesh&&o.castShadow){o.castShadow=false;sansOmbre.push(o);}});}}
   function update(t,dt,player,rider){
     if(player)assembler();
-    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);circulation?.update(dt,player);shores.update(t);
+    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);circulation?.update(dt,player);passants?.update(dt,player);shores.update(t);
     // lifts: dwell at the lobby with doors open, close, climb to the spoke, wait, come back down
     for(const tw of towers){tw.cabs.forEach((c,i)=>{let y,door;
         if(tw.ride&&i===tw.rideCab){y=tw.rideY;door=tw.rideDoor;}
@@ -569,5 +580,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {get circulation(){return circulation;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {get circulation(){return circulation;},get passants(){return passants;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }
