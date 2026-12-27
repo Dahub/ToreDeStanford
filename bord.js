@@ -66,21 +66,23 @@ export function creerBord({life,walker,addRect,heightAt,gares,OMEGA}){
   // action offerte par la touche E
   function action(st){
     if(life.model.state!=='pret')return null;            // la rame de repli n'a pas d'intérieur
-    if(tr)return tr.wait>EMBARQUE?{mono:'descendre',label:'E · Descendre ('+gares[tr.gare]+')'}:null;
+    if(tr)return tr.wait>EMBARQUE?{mono:'descendre',label:'Descendre ('+gares[tr.gare]+')'}:null;
     const q=auQuai(st);
     if(q){const t=aQuai(q.k);
-      if(t&&t.wait>EMBARQUE&&Math.abs(q.y)<ABORD&&Math.abs(dS(st.s,t.s))<27)return {mono:'monter',k:q.k,label:'E · Monter dans la rame vers '+gares[t.vers]};
-      return q.y<-3.7&&Math.abs(q.x)<4?{mono:'sol',k:q.k,label:'E · Redescendre au pied de la gare'}:null;}
+      if(t&&t.wait>EMBARQUE&&Math.abs(q.y)<ABORD&&Math.abs(dS(st.s,t.s))<27)return {mono:'monter',k:q.k,label:'Monter dans la rame vers '+gares[t.vers]};
+      return q.y<-3.7&&Math.abs(q.x)<4?{mono:'sol',k:q.k,label:'Redescendre au pied de la gare'}:null;}
     const g=gare(st);
-    return g&&Math.abs(g.x)<3.5&&g.y<pied(g.k)+0.4&&g.y>pied(g.k)-5&&st.alt-heightAt(st.s,st.y)<1?{mono:'quai',k:g.k,label:'E · Monter au quai du monorail ('+gares[g.k]+')'}:null;}
+    return g&&Math.abs(g.x)<3.5&&g.y<pied(g.k)+0.4&&g.y>pied(g.k)-5&&st.alt-heightAt(st.s,st.y)<1?{mono:'quai',k:g.k,label:'Monter au quai du monorail ('+gares[g.k]+')'}:null;}
 
   const delai=t=>{t=Math.max(0,Math.round(t));return t<60?t+' s':Math.floor(t/60)+' min '+String(t%60).padStart(2,'0');};
-  // ligne d'information de l'interface, à bord ou sur le quai
+  // message de l'interface, sur le quai ou à l'arrêt ; mesures à bord : [valeur, libellé]
   function texte(st){
-    if(tr)return tr.wait>0?`Arrêt ${gares[tr.gare]} · départ dans ${delai(tr.wait)} · prochaine gare : ${gares[tr.vers]}`:`Prochaine gare : ${gares[tr.vers]}, dans ${delai(duree(tr))} · ${Math.round(tr.v*3.6)} km/h`;
+    if(tr)return tr.wait>0?`Arrêt ${gares[tr.gare]}, départ dans ${delai(tr.wait)}`:null;
     const q=auQuai(st);if(!q)return null;const a=attente(q.k),t=prochaine(q.k);
-    return `Gare ${gares[q.k]} · `+(a===0?`rame à quai, départ dans ${delai(t.wait)}`:`prochaine rame dans ${delai(a)}`);}
-  return {action,texte,embarquer,quitter,asseoir,surQuai,auPied,sortie,avancer,aQuai,
+    return `Gare ${gares[q.k]}, `+(a===0?`rame à quai, départ dans ${delai(t.wait)}`:`prochaine rame dans ${delai(a)}`);}
+  const vitesse=()=>[Math.round((tr?tr.v:0)*3.6)+' km/h','vitesse'];
+  const gareSuivante=()=>tr?[delai(duree(tr)),'pour '+gares[tr.vers]]:['','gare'];
+  return {action,texte,vitesse,prochaine:gareSuivante,embarquer,quitter,asseoir,surQuai,auPied,sortie,avancer,aQuai,
     // la rame roule à contresens de la rotation : sa vitesse s'en retranche, on y pèse moins lourd
     pesanteur:rho=>(OMEGA*rho-(tr?tr.v:0))**2/rho/9.81,
     get rame(){return tr;},get allure(){return tr?tr.v/VMAX:0;},veh};

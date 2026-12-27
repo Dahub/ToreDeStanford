@@ -1,8 +1,9 @@
 // ============================================================================
 //  VOL — piloter un chasseur Taon dans le secteur de la station (mode « fly » de index.html)
 //
-//  const vol = createFlight({THREE, scene, canvas, ANISO, R, r, SPR, KS, sunDir, getAngle, getOmega, fleet, getWarFleet, audio, onQuit, extra})
+//  const vol = createFlight({THREE, scene, canvas, ANISO, R, r, SPR, KS, sunDir, getAngle, getOmega, fleet, getWarFleet, audio, ui, extra})
 //  extra (facultatif, ici l'ascenseur spatial) : {contacts(P, rho, hit), targets:[{name, center(p), rad, cls}], alert(p, v), avoid(p, T, out)}
+//  ui : l'interface commune (interface.js), qui dessine mesures, actions et messages d'après vol.mode, et écoute V, G, R et Échap
 //  vol.enter() / vol.exit() / vol.update(dt) / vol.cam (caméra de vol) / vol.engine (0..1, pour le son)
 //
 //  · mètres, repère de la scène (station au centre, axe de rotation Y) ; le chasseur a le nez en +Z, +X à bâbord (gauche)
@@ -22,7 +23,7 @@ const SPAWN = [1000, -1300, 4800];    // côté soleil, sous le plan de l'anneau
 const LOFF = [[8.6, -0.3, -7.2], [-8.6, -0.3, -7.2], [0, 1.3, -11.4]]; // feux du Taon (comme taon.js)
 
 export function createFlight(o) {
-  const { THREE, scene, canvas, ANISO, R, r, SPR, KS, sunDir, getAngle, getOmega, fleet, getWarFleet, audio, onQuit } = o;
+  const { THREE, scene, canvas, ANISO, R, r, SPR, KS, sunDir, getAngle, getOmega, fleet, getWarFleet, audio, ui } = o;
   const extra = o.extra || null;
   const $ = id => document.getElementById(id);
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -266,87 +267,57 @@ export function createFlight(o) {
 
   // ------------------------------------------------ cibles du HUD (marqueurs)
   const hud = document.createElement('div'); hud.id = 'fhud';
-  hud.innerHTML = '<div id="fmks"></div><div id="faim"></div><div id="fpro"></div><div id="falert" role="status"></div><div id="fmsg" aria-live="polite"></div>' +
-    '<div id="ftouch"><button type="button" data-k="KeyW">Gaz +</button><button type="button" data-k="KeyS">Gaz −</button><button type="button" data-k="ShiftLeft">Boost</button><button type="button" data-k="KeyX">Arrêt</button></div>';
+  hud.innerHTML = '<div id="fmks"></div><div id="faim"></div><div id="fpro"></div><div id="ftouch">' +
+    '<div class="ui-manette gauche"><button type="button" data-k="KeyW">Gaz +</button><button type="button" data-k="KeyS">Gaz −</button></div>' +
+    '<div class="ui-manette droite"><button type="button" data-k="ShiftLeft">Boost</button><button type="button" data-k="KeyX">Arrêt</button></div></div>';
   document.body.appendChild(hud);
   const css = document.createElement('style');
-  css.textContent = `#fhud{position:fixed;inset:0;pointer-events:none;z-index:4;display:none;font:12px/1.3 Sora,system-ui,sans-serif;overflow:hidden}
-body.m-fly #fhud{display:block}body.m-fly #cross{display:none!important}
-.fmk{position:absolute;left:0;top:0;white-space:nowrap;color:#9fe6ff;text-shadow:0 1px 4px #000,0 0 2px #000;will-change:transform}
-.fmk i{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border:1.5px solid currentColor;transform:rotate(45deg);border-radius:2px}
-.fmk span{position:absolute;left:12px;top:-9px}.fmk b{font-weight:600}
-.fmk.st{color:#ffd79a}.fmk.war{color:#ffb3a8}
+  css.textContent = `#fhud{position:fixed;inset:0;pointer-events:none;z-index:4;display:none;font:600 13px/18px Sora,system-ui,sans-serif;overflow:hidden}
+.fmk{position:absolute;left:0;top:0;white-space:nowrap;color:#a9e4f7;text-shadow:0 1px 4px #000,0 0 2px #000;will-change:transform}
+.fmk i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border:1.5px solid currentColor;transform:rotate(45deg)}
+.fmk span{position:absolute;left:14px;top:-9px}
+.fmk.st{color:#ffd79a}.fmk.war{color:#ffb9ae}.fmk.war:not(.flag).off{display:none}
 .fmk.off i{border:0;width:0;height:0;left:-7px;top:-7px;border-left:14px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent;transform:rotate(var(--a))}
-.fmk.off span{left:-40px;top:10px;text-align:center;width:80px;white-space:normal}
-#faim{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:1.5px solid rgba(190,240,255,.7);border-radius:50%;will-change:transform}
-#faim:after{content:'';position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;background:#bff0ff;border-radius:50%}
+.fmk.off:not(.cle) span{display:none}.fmk.off span{left:-40px;top:10px;text-align:center;width:80px;white-space:normal}
+#faim{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:1.5px solid #f3efe6;border-radius:50%;will-change:transform}
+#faim:after{content:'';position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;background:#f3efe6;border-radius:50%}
 #fpro{position:absolute;left:0;top:0;width:16px;height:16px;margin:-8px 0 0 -8px;border:2px solid #9dff9d;border-radius:50%;will-change:transform;display:none}
 #fpro:before,#fpro:after{content:'';position:absolute;background:#9dff9d}#fpro:before{left:-9px;top:5px;width:7px;height:2px;box-shadow:23px 0 0 #9dff9d}#fpro:after{left:5px;top:-9px;width:2px;height:7px}
-#falert{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:rgba(70,24,0,.78);border:1px solid #ff9a3c;color:#ffd9b0;border-radius:999px;padding:7px 18px;font-size:14px;display:none;text-align:center;max-width:calc(100vw - 40px)}
-#falert.crit{background:rgba(90,8,8,.82);border-color:#ff5a4a}
-#fmsg{position:absolute;left:50%;bottom:calc(14vh + 40px);transform:translateX(-50%);background:rgba(6,12,18,.7);border-radius:999px;padding:7px 18px;font-size:14px;opacity:0;transition:opacity .5s;text-align:center;max-width:calc(100vw - 40px)}
-#fmsg.on{opacity:1}
-#ftouch{position:absolute;left:50%;transform:translateX(-50%);bottom:84px;display:none;gap:8px;pointer-events:auto}
-#ftouch button{min-height:52px;min-width:72px;white-space:nowrap;background:rgba(10,17,25,.78)}#ftouch button.on{background:#0d3442;border-color:#6fe3ff}
-@media (pointer:coarse){body.m-fly #ftouch{display:flex}body.m-fly #prompt{display:none}}
-body.m-fly #bSnd{top:100px}
-@media (max-width:700px){body.m-fly #iS{display:none}body.m-fly #iacts{left:12px;right:12px;bottom:12px;justify-content:center}body.m-fly #iacts button{min-height:40px;padding:0 10px;font-size:12px}
-  .fmk.war:not(.flag) span{display:none}#ftouch button{min-width:64px}}
-body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:none}
-#ihint kbd{font:inherit;font-weight:600;color:#e8eef4}`;
+#ftouch{display:none}@media(pointer:coarse){#ftouch{display:block}}`;
   document.head.appendChild(css);
-  const touchEl = $('ftouch'), mkBox = $('fmks'), aim = $('faim'), pro = $('fpro'), alertEl = $('falert'), msgEl = $('fmsg');
+  const mkBox = $('fmks'), aim = $('faim'), pro = $('fpro');
   const targets = [];
   let nFleet = 0;
   function syncTargets() {
     if (targets.length && nFleet === fleet.length) return;
     const add = (name, center, rad, cls) => { const el = document.createElement('div'); el.className = 'fmk ' + (cls || ''); el.innerHTML = '<i></i><span></span>'; mkBox.appendChild(el); targets.push({ name, center, rad, el, span: el.lastChild, last: '' }); };
-    if (!targets.length) { add('Station', () => _a.set(0, 0, 0), 2500, 'st'); if (extra) for (const T of extra.targets) add(T.name, T.center, T.rad, T.cls); }
+    if (!targets.length) { add('Station', () => _a.set(0, 0, 0), 2500, 'st cle'); if (extra) for (const T of extra.targets) add(T.name, T.center, T.rad, T.cls); }
     for (let i = nFleet; i < fleet.length; i++, nFleet++) {
       const S = fleet[i], f = (S.ship.info && S.ship.info.focus) || {}, cen = V3(...(f.center || [0, 0, 0]));
       const war = i >= 3;
-      add(S.name, () => { S.ship.group.updateWorldMatrix(true, false); return _a.copy(cen).applyMatrix4(S.ship.group.matrixWorld); }, S.ship.extra ? 60 : f.radius || 300, war ? (i === 3 ? 'war flag' : 'war') : '');
+      // la flotte de guerre n'a qu'une étiquette, sur le vaisseau amiral ; les autres bâtiments gardent leur losange
+      add(war ? (i === 3 ? 'Flotte de guerre' : '') : S.name, () => { S.ship.group.updateWorldMatrix(true, false); return _a.copy(cen).applyMatrix4(S.ship.group.matrixWorld); }, S.ship.extra ? 60 : f.radius || 300, war ? (i === 3 ? 'war flag' : 'war') : '');
     }
   }
 
   // ------------------------------------------------ entrées
-  let layout = null;
-  if (navigator.keyboard && navigator.keyboard.getLayoutMap) navigator.keyboard.getLayoutMap().then(m => { layout = m; if (active) writeHint(); }).catch(() => { });
-  const FALL = { KeyW: 'Z/W', KeyA: 'Q/A', KeyQ: 'A/Q', KeyS: 'S', KeyD: 'D', KeyE: 'E', KeyC: 'C', KeyX: 'X', KeyV: 'V', KeyN: 'N', KeyR: 'R', KeyH: 'H', KeyI: 'I' };
-  const lab = code => { const k = layout && layout.get(code); return k ? k.toUpperCase() : FALL[code] || code; };
-  const k = c => '<kbd>' + lab(c) + '</kbd>';
-  let hintOn = true;
-  function writeHint() {
-    const h = $('ihint'); if (!h) return;
-    h.innerHTML = hintOn ? `Clic : souris aux commandes (tangage, lacet) · glisser sans clic : idem<br>${k('KeyW')} ${k('KeyS')} accélérer, ralentir · <kbd>Maj</kbd> boost · ${k('KeyX')} arrêt<br>` +
-      `${k('KeyA')} ${k('KeyD')} roulis · ${k('KeyQ')} ${k('KeyE')} dérive · <kbd>Espace</kbd> ${k('KeyC')} monter, descendre · <kbd>flèches</kbd> tangage, lacet<br>` +
-      `${k('KeyV')} vue cockpit · ${k('KeyN')} pilotage newtonien · ${k('KeyR')} revenir à la station · ${k('KeyI')} inverser la souris · molette : recul de la caméra<br>` +
-      `<kbd>Échap</kbd> libère la souris, une seconde fois pour quitter · ${k('KeyH')} masquer l'aide` : `${k('KeyH')} afficher les commandes`;
-  }
   // un appui bref : ±10 m/s de consigne ; maintenu : la consigne défile
   const tap = c => { if (newton) return; if (c === 'KeyW') sp = Math.min(SP_MAX, sp + 10); if (c === 'KeyS') sp = Math.max(SP_MIN, sp - 10); };
   const PILOT = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyQ', 'KeyE', 'Space', 'KeyC', 'KeyX', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-  const HANDLED = new Set([...PILOT, 'ShiftLeft', 'ShiftRight', 'KeyV', 'KeyN', 'KeyR', 'KeyH', 'KeyI', 'Escape']);
-  let unlockT = -1;
+  const HANDLED = new Set([...PILOT, 'ShiftLeft', 'ShiftRight', 'KeyI']);
   addEventListener('keydown', e => {
     if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!HANDLED.has(e.code)) return;
     e.preventDefault();
-    if (e.code === 'Escape') { if (document.pointerLockElement !== canvas && performance.now() - unlockT > 400) onQuit(); return; }
     if (e.repeat) { keys.add(e.code); return; }
     keys.add(e.code);
     if (PILOT.includes(e.code) && ap) cancelAp();
     tap(e.code);
-    if (e.code === 'KeyV') toggleView();
-    if (e.code === 'KeyN') toggleNewton();
-    if (e.code === 'KeyR') goHome();
-    if (e.code === 'KeyH') { hintOn = !hintOn; writeHint(); }
     if (e.code === 'KeyI') { invertY = !invertY; msg(invertY ? 'Souris : axe vertical inversé' : 'Souris : axe vertical normal'); }
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
   const locked = () => document.pointerLockElement === canvas;
-  document.addEventListener('pointerlockchange', () => { if (!locked()) unlockT = performance.now(); });
   canvas.addEventListener('click', () => { if (!active || locked()) return; try { const pr = canvas.requestPointerLock(); if (pr && pr.catch) pr.catch(() => { }); } catch (e) { } });
   const SENS = 0.0022;
   const steer = (dx, dy, k = 1) => { pendYaw -= dx * SENS * k; pendPitch += (invertY ? -dy : dy) * SENS * k; if (ap && Math.hypot(dx, dy) > 2) cancelAp(); };
@@ -360,20 +331,14 @@ body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:
     const c = b.dataset.k, on = ev => { ev.preventDefault(); keys.add(c); tap(c); b.classList.add('on'); if (ap && c !== 'ShiftLeft') cancelAp(); }, off = () => { keys.delete(c); b.classList.remove('on'); };
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
   });
-  let msgT = 0;
-  function msg(txt, dur = 3) { msgEl.textContent = txt; msgEl.classList.add('on'); msgT = dur; }
+  const msg = (txt, dur = 3) => ui.message(txt, dur);
 
   // ------------------------------------------------ commandes de haut niveau
-  function setLabels() {
-    const bv = $('bView'), bn = $('bNewt');
-    if (bv) bv.textContent = view === 'chase' ? 'Vue cockpit (V)' : 'Vue de poursuite (V)';
-    if (bn) bn.textContent = newton ? 'Pilotage arcade (N)' : 'Pilotage newtonien (N)';
-  }
-  function toggleView() { view = view === 'chase' ? 'cockpit' : 'chase'; cam.near = NEAR[view]; cam.updateProjectionMatrix(); setLabels(); msg(view === 'chase' ? 'Vue de poursuite' : 'Vue cockpit', 1.5); }
+  function toggleView() { view = view === 'chase' ? 'cockpit' : 'chase'; cam.near = NEAR[view]; cam.updateProjectionMatrix(); msg(view === 'chase' ? 'Vue de poursuite' : 'Vue cockpit', 1.5); }
   function toggleNewton() {
     newton = !newton; axes();
     if (!newton) { s = clamp(v.dot(fwd), SP_MIN, BOOST); sp = clamp(s, SP_MIN, SP_MAX); }
-    setLabels(); msg(newton ? 'Pilotage newtonien : la vitesse se conserve, chaque poussée compte (X : annuler la vitesse)' : 'Pilotage arcade : la vitesse suit le cap', 3.5);
+    msg(newton ? 'Pilotage newtonien : la vitesse se conserve, chaque poussée compte. X pour annuler la vitesse' : 'Pilotage arcade : la vitesse suit le cap', 3.5);
   }
   function goHome() {
     if (ap) { cancelAp(); return; }
@@ -381,10 +346,9 @@ body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:
     if (Math.abs(dir.y) < 0.35) { dir.y = (Math.sign(dir.y) || -1) * 0.35; const h = Math.hypot(dir.x, dir.z) || 1, k2 = Math.sqrt(1 - 0.35 * 0.35) / h; dir.x *= k2; dir.z *= k2; }
     ap = { T: dir.multiplyScalar(4200), phase: 'go' };
     { const h = Math.hypot(ap.T.x, ap.T.z); if (h < 900) { const hx = h > 1 ? ap.T.x / h : 1, hz = h > 1 ? ap.T.z / h : 0; ap.T.x = hx * 900; ap.T.z = hz * 900; } } // à l'écart du câble de l'ascenseur
-    msg('Autopilote : retour vers la station · une commande de pilotage pour reprendre la main', 4);
-    const b = $('bHome'); if (b) b.textContent = 'Annuler le retour (R)';
+    msg('Autopilote : retour vers la station. Une commande de pilotage pour reprendre la main', 4);
   }
-  function cancelAp(silent) { if (!ap) return; ap = null; axes(); sp = clamp(s, SP_MIN, SP_MAX); const b = $('bHome'); if (b) b.textContent = 'Revenir à la station (R)'; if (!silent) msg('Commandes manuelles', 1.5); }
+  function cancelAp(silent) { if (!ap) return; ap = null; axes(); sp = clamp(s, SP_MIN, SP_MAX); if (!silent) msg('Commandes manuelles', 1.5); }
 
   // évitement : premier obstacle (vaisseau, anneau) sur le segment p → T ; renvoie un point de passage
   const _w = V3();
@@ -411,16 +375,13 @@ body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:
     newton = false; view = 'chase'; cam.near = NEAR.chase; cam.fov = 62; cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
     camQ.copy(q).multiply(FLIP).multiply(TILT); placeCam(0);
     for (let i = 0; i < DUST * 3; i++) dustPos[i] = (Math.random() * 2 - 1) * DB; dustO.copy(cam.position); dust.position.copy(dustO); dustG.attributes.position.needsUpdate = true;
-    fighter.visible = dust.visible = true; active = true; keys.clear(); hintOn = true; writeHint(); setLabels();
-    const b = $('bHome'); if (b) b.textContent = 'Revenir à la station (R)';
-    const pr = $('prompt'); if (pr) pr.textContent = 'Clic pour prendre les commandes à la souris';
-    msg(matchMedia('(pointer:coarse)').matches ? 'Chasseur Taon paré · glisser sur l\u2019écran pour diriger, « Gaz + » pour accélérer' : 'Chasseur Taon paré · ' + lab('KeyW') + ' pour accélérer, clic pour piloter à la souris', 5);
+    fighter.visible = dust.visible = true; active = true; keys.clear(); hud.style.display = 'block';
+    msg(ui.doigt ? 'Glisser sur l\u2019écran pour diriger, Gaz + pour accélérer' : ui.touches(['KeyW'])[0] + ' pour accélérer, un clic pour piloter à la souris', 5);
   }
   function exit() {
     if (!active) return; active = false; ap = null; keys.clear(); drag = null;
-    fighter.visible = dust.visible = false; alertEl.style.display = 'none'; msgEl.classList.remove('on');
+    fighter.visible = dust.visible = false; hud.style.display = 'none'; ui.alerte('');
     if (locked()) document.exitPointerLock();
-    const pr = $('prompt'); if (pr) pr.textContent = 'Clic pour regarder autour';
   }
 
   // ------------------------------------------------ caméra
@@ -471,7 +432,7 @@ body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:
         if (dT < 90) { ap.phase = 'face'; msg('Arrivée près de la station', 2.5); }
       } else {
         apTarget = 0; turnToward(_n.copy(p).negate(), 1.2 * dt); axes();
-        if (fwd.dot(_n.normalize()) > 0.9995 && Math.abs(s) < 2) { cancelAp(true); sp = 0; msg('Station en vue · à vous', 2.5); }
+        if (fwd.dot(_n.normalize()) > 0.9995 && Math.abs(s) < 2) { cancelAp(true); sp = 0; msg('Station en vue, à vous', 2.5); }
       }
     }
     axes();
@@ -553,11 +514,11 @@ body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:
       if (on) { if (el.classList.contains('off')) el.classList.remove('off'); el.style.transform = `translate(${sc.x}px,${sc.y}px)`; }
       else {
         let dx = sc.cx, dy = -sc.cy; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-        const k = Math.min((W / 2 - 60) / Math.max(Math.abs(dx), 1e-3), (H / 2 - 60) / Math.max(Math.abs(dy), 1e-3));
+        const k = Math.min((W / 2 - 60) / Math.max(Math.abs(dx), 1e-3), (H / 2 - 110) / Math.max(Math.abs(dy), 1e-3));
         if (!el.classList.contains('off')) el.classList.add('off');
         el.style.transform = `translate(${W / 2 + dx * k}px,${H / 2 + dy * k}px)`; el.style.setProperty('--a', Math.atan2(dy, dx) + 'rad');
       }
-      if (txt) { const s2 = '<b>' + T.name + '</b> · ' + fmtD(d); if (s2 !== T.last) { T.span.innerHTML = s2; T.last = s2; } }
+      if (txt && T.name) { const s2 = T.name + ', ' + fmtD(d); if (s2 !== T.last) { T.span.textContent = s2; T.last = s2; } }
     }
     // réticule (axe du nez, à 2 km) et vecteur vitesse
     screen(_d.copy(fwd).multiplyScalar(2000).add(p), sc); aim.style.transform = `translate(${sc.x}px,${sc.y}px)`;
@@ -566,27 +527,26 @@ body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:
     // alerte de limite
     let al = '', crit = false;
     if (dist > SECTOR) { al = 'Hors du secteur : demi-tour assisté vers la station'; crit = true; }
-    else if (dist > SECTOR * 0.9) al = 'Limite du secteur dans ' + fmtD(SECTOR - dist) + ' · faites demi-tour';
+    else if (dist > SECTOR * 0.9) al = 'Limite du secteur dans ' + fmtD(SECTOR - dist) + ', faites demi-tour';
     else if (extra) { const x = extra.alert(p, v); if (x) { al = x.txt; crit = x.crit; } }
-    if (al) { if (alertEl.textContent !== al) alertEl.textContent = al; alertEl.style.display = 'block'; alertEl.classList.toggle('crit', crit);
-      if (t - lastBeep > (crit ? 1 : 2)) { lastBeep = t; audio.beep && audio.beep(crit); } }
-    else alertEl.style.display = 'none';
-    if (msgT > 0 && (msgT -= dt) <= 0) msgEl.classList.remove('on');
-    if (txt) {
-      // boutons tactiles et messages au-dessus de la barre d'actions (qui passe sur plusieurs lignes sur un écran étroit)
-      const ia = $('iacts'), tb = ia ? ia.getBoundingClientRect() : null;
-      if (tb) { const b = Math.round(H - tb.top + 10); touchEl.style.bottom = b + 'px'; msgEl.style.bottom = Math.max(b + (touchEl.offsetHeight ? touchEl.offsetHeight + 10 : 0), H * 0.14 + 40) + 'px'; }
-      const rG = $('rG'), rA = $('rA');
-      if (rG) rG.textContent = fmtN(vl) + ' m/s';
-      if (rA) {
-        const mode = ap ? 'Autopilote' : newton ? 'Newtonien' : 'Arcade · consigne ' + fmtN(sp) + ' m/s';
-        rA.innerHTML = (boostK > 0.5 ? '<b style="color:#ffcf8a;font-size:13px">BOOST</b> · ' : '') + mode + '<br>Station ' + fmtD(Math.max(0, p.length())) + ' · limite ' + fmtD(Math.max(0, SECTOR - p.length()));
-      }
-    }
+    ui.alerte(al, crit); if (al) {      if (t - lastBeep > (crit ? 1 : 2)) { lastBeep = t; audio.beep && audio.beep(crit); } }
   }
 
+  // ce que l'interface montre en vol (format : interface.js)
+  const mode = {
+    cat: 'flotte', lieu: 'Chasseur Taon', ici: 'Piloter un chasseur', manettes: true,
+    mesures: () => [[fmtN(v.length()) + ' m/s', ap ? 'autopilote' : boostK > 0.5 ? 'boost' : newton ? 'par inertie' : 'consigne ' + fmtN(sp)], [fmtD(p.length()), 'station'], [fmtD(Math.max(0, SECTOR - p.length())), 'limite']],
+    court: () => fmtN(v.length()) + ' m/s, station à ' + fmtD(p.length()),
+    actions: [{ nom: 'Vue cockpit', touche: 'V', code: 'KeyV', actif: () => view === 'cockpit', etats: ['poursuite', 'cockpit'], faire: toggleView },
+      { nom: 'Inertie', touche: 'G', code: 'KeyG', actif: () => newton, etats: ['arcade', 'newtonien'], faire: toggleNewton },
+      { nom: 'Autopilote', touche: 'R', code: 'KeyR', actif: () => !!ap, etats: ['coupé', 'vers la station'], faire: goHome }],
+    message: () => locked() || ui.doigt ? '' : 'Cliquer dans la scène pour piloter à la souris',
+    aide: [['Accélérer, ralentir', ['KeyW', 'KeyS']], ['Roulis', ['KeyA', 'KeyD']], ['Dérive', ['KeyQ', 'KeyE']], ['Monter, descendre', ['Espace', 'KeyC']], ['Boost', ['Maj']], ['Arrêt', ['X']], ['Tangage, lacet', 'flèches ou souris'], ['Inverser la souris', ['I']], ['Reculer la caméra', 'molette']],
+    gestes: [['Diriger', 'glisser'], ['Vitesse', 'Gaz +, Gaz −'], ['Accélérer fort', 'Boost'], ['S\u2019arrêter', 'Arrêt']],
+  };
+
   return {
-    cam, enter, exit, update, warm, SECTOR,
+    mode, cam, enter, exit, update, warm, SECTOR,
     get active() { return active; }, get engine() { return engS; }, get boost() { return boostK; },
     resize(w, h) { cam.aspect = w / h; cam.updateProjectionMatrix(); },
     // pour les tests

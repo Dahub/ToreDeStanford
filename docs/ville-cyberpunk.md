@@ -115,7 +115,7 @@ changement ailleurs, elle le décrit dans son rapport.
 
 | Session | Fichiers |
 |---|---|
-| **Urbanisme** | `zones.js`, `city.js`, `canal.js`, les appels à la ville dans `interior.js`, les noms de secteurs (`SECTORS`, `nav.js`, `hub.js`) |
+| **Urbanisme** | `zones.js`, `city.js`, `canal.js`, les appels à la ville dans `interior.js`, les noms de secteurs (`SECTORS`, `index.html`, `hub.js`) |
 | **Kit de bâtiments** | `blender/atelier.py`, `blender/ville_*.py` (sauf monorail), `modeles/ville/batiments/**`, `modeles/ville/materiaux/**`, `modeles/ville/catalogue.json`, `ville/kit.js`, `ville/apercu.html` |
 | **Monorail et gares** | `life.js`, `blender/monorail.py`, `modeles/ville/monorail/**` |
 | **Vague 2 · Assemblage** | `city.js`, `zones.js`, `canal.js`, les appels à la ville dans `interior.js` et `index.html` (nuit, brume, bloom de l'anneau), `blender/ville_passerelles.py`, `modeles/ville/passerelles/**` |

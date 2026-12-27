@@ -29,21 +29,21 @@ export function createControls({ THREE, camera, dom, container, heightAt, obst }
   // ---------------------------------------------------------------- manette tactile
   const ui = document.createElement('div');
   ui.className = 'surf-touch';
-  ui.innerHTML = `<div class="surf-joy"><div class="surf-knob"></div></div><button type="button" class="surf-jump" aria-label="Sauter">Sauter</button><button type="button" class="surf-jump surf-down">Descendre</button>`;
+  ui.innerHTML = `<div class="surf-joy"><div class="surf-knob"></div></div><div class="ui-manette droite"><button type="button" class="surf-jump">Sauter</button><button type="button" class="surf-down">Descendre</button></div>`;   // boutons : styles de ../interface.js
   const st = document.createElement('style');
   st.textContent = `.surf-touch{position:absolute;inset:0;pointer-events:none;display:none;z-index:5}
-    .surf-joy{position:absolute;left:24px;bottom:28px;width:120px;height:120px;border-radius:50%;border:1.5px solid rgba(255,235,215,.45);background:rgba(20,14,10,.25)}
-    .surf-knob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:rgba(255,235,215,.55)}
-    .surf-jump{position:absolute;right:24px;bottom:40px;width:76px;height:76px;border-radius:50%;border:1.5px solid rgba(255,235,215,.5);background:rgba(20,14,10,.35);color:#f3e6d8;font:600 12px system-ui,sans-serif;padding:0;pointer-events:auto;touch-action:none}
-    .surf-touch.vole .surf-jump{bottom:128px}.surf-touch .surf-down{bottom:40px!important;display:none}.surf-touch.vole .surf-down{display:block}`;
+    .surf-joy{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;border:1.5px solid rgba(243,239,230,.7);background:rgba(17,19,23,.5);box-sizing:border-box}
+    .surf-knob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:#f3efe6}
+    @media(min-width:701px) and (min-height:501px){.surf-joy{bottom:96px}}
+    .surf-touch:not(.vole) .surf-down{display:none}`;
   (container || document.body).append(st, ui);
   const knob = ui.querySelector('.surf-knob'), joyEl = ui.querySelector('.surf-joy'), jumpBtn = ui.querySelector('.surf-jump'), downBtn = ui.querySelector('.surf-down');
   for (const [b, c] of [[jumpBtn, 'Space'], [downBtn, 'KeyC']]) {
-    b.addEventListener('pointerdown', e => { e.preventDefault(); keys.add(c); if (c === 'Space') jumpReq = true; });
-    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => keys.delete(c));
+    b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('on'); keys.add(c); if (c === 'Space') jumpReq = true; });
+    for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, () => { keys.delete(c); b.classList.remove('on'); });
   }
   const joy = { id: null, x: 0, y: 0, cx: 0, cy: 0 };
-  const showTouch = () => { ui.style.display = coarse && mode === 'walk' && active ? 'block' : 'none'; ui.classList.toggle('vole', walk.vole); jumpBtn.textContent = walk.vole ? 'Monter' : 'Sauter'; jumpBtn.setAttribute('aria-label', jumpBtn.textContent); };
+  const showTouch = () => { ui.style.display = coarse && mode === 'walk' && active ? 'block' : 'none'; ui.classList.toggle('vole', walk.vole); jumpBtn.textContent = walk.vole ? 'Monter' : 'Sauter'; };
 
   // ---------------------------------------------------------------- regard (souris capturée par un clic, ou glisser)
   const locked = () => document.pointerLockElement === dom;
@@ -62,7 +62,7 @@ export function createControls({ THREE, camera, dom, container, heightAt, obst }
     try { dom.setPointerCapture(e.pointerId); } catch (_) { }
   };
   const onJoy = e => { let dx = (e.clientX - joy.cx) / 46, dy = (e.clientY - joy.cy) / 46; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; }
-    joy.x = dx; joy.y = dy; knob.style.transform = `translate(${dx * 38}px,${dy * 38}px)`; };
+    joy.x = dx; joy.y = dy; knob.style.transform = `translate(${dx * 32}px,${dy * 32}px)`; };
   const onMove = e => {
     if (e.pointerId === joy.id) { onJoy(e); return; }
     if (!drag || e.pointerId !== drag.id || locked()) return;

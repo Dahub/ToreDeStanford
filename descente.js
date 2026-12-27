@@ -10,10 +10,10 @@
 //  · le temps passe pour de bon : en orbite synchrone, le ciel tourne autour de l'axe de la planète en 4 h.
 //    La vitesse de croisière est choisie pour arriver au lever du soleil sur la colonie.
 // ============================================================================
+//  ui : l'interface commune (interface.js), qui dessine mesures et actions d'après desc.mode, et écoute Espace et Échap
 export function createDescent(o) {
-  const { THREE, scene, elev, ELEV, canvas, sunDir, SUN0, spinAxis, sky, farScene, sunLight, sunCol, starsU, P_RAD, P_DIST, ALT_KM, MU, T_DAY, audio } = o;
+  const { THREE, ui, scene, elev, ELEV, canvas, sunDir, SUN0, spinAxis, sky, farScene, sunLight, sunCol, starsU, P_RAD, P_DIST, ALT_KM, MU, T_DAY, audio } = o;
   const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-  const $ = id => document.getElementById(id);
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const fmt = (v, d = 0) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -70,7 +70,7 @@ export function createDescent(o) {
   }
 
   // ------------------------------------------------ caméra : autour de la cabine (glisser, molette, flèches)
-  let active = false, tau = 0, yawU = 0, pitchU = 0, dist = 95, fast = false, arrived = false, drag = null, hudT = 0, capped = {}, lastT = 0, prevPos = V3();
+  let active = false, tau = 0, yawU = 0, pitchU = 0, dist = 95, fast = false, arrived = false, drag = null, warp = 1, capped = {}, lastT = 0, prevPos = V3();
   const yaw0 = Math.atan2(U2.x, U2.z), yawN = Math.atan2(spinAxis.x, spinAxis.z), dYaw = Math.atan2(Math.sin(yaw0 - yawN), Math.cos(yaw0 - yawN)); // départ côté nord (quai des passagers), puis côté éclairé
   const keys = new Set();
   canvas.addEventListener('pointerdown', e => { if (!active) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
@@ -80,8 +80,6 @@ export function createDescent(o) {
   addEventListener('keydown', e => {
     if (!active || e.ctrlKey || e.metaKey || e.altKey) return;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ShiftLeft', 'ShiftRight'].includes(e.code)) { keys.add(e.code); e.preventDefault(); }
-    if (e.code === 'Space' && !e.repeat) { e.preventDefault(); skip(); }
-    if (e.code === 'Escape') { e.preventDefault(); o.onQuit(); }
   });
   addEventListener('keyup', e => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
@@ -133,9 +131,9 @@ export function createDescent(o) {
     setSky(0); sunDir.copy(SUN0); sky.quaternion.identity(); farScene.backgroundRotation.set(0, 0, 0);
     sunLight.color.copy(sunCol); sunLight.intensity = 4.6; scene.fog = null; elev.setFog(0, fog.color); starsU.uDim.value = 1;
   }
-  function setFast(v) { fast = v; const b = $('bDescFast'); if (b) { b.setAttribute('aria-pressed', v); b.textContent = v ? 'Vitesse normale' : 'Accélérer ×4'; } }
+  function setFast(v) { fast = v; }
   function skip() { if (!active || arrived) return; const entry = KN[4][0] - 1; tau = tau < entry - 0.5 ? entry : TAU_END; }
-  function cap(key, t, s) { if (capped[key]) return; capped[key] = true; o.caption && o.caption(t, s); }
+  function cap(key, t, s) { if (capped[key]) return; capped[key] = true; ui.message(s, 5, t); }
 
   // ------------------------------------------------ boucle
   function update(dt) {
@@ -165,28 +163,27 @@ export function createDescent(o) {
     // légendes
     if (st.phase === 'leg') cap('dep', 'Ascenseur spatial', 'Terminal de transbordement : le chariot amène la cabine de 40 m sur le câble');
     if (st.phase === 'node') cap('node', 'Départ', 'Les quatre groupes de roues motrices saisissent les rubans : 4 010 km jusqu’à l’atmosphère');
-    if (st.phase === 'cruise') cap('cru', 'Croisière', fmt(VC * 3.6) + ' km/h · le temps défile ' + fmt((KN[4][1] - KN[3][1]) / (KN[4][0] - KN[3][0])) + ' fois plus vite');
+    if (st.phase === 'cruise') cap('cru', 'Croisière', fmt(VC * 3.6) + ' km/h, le temps défile ' + fmt((KN[4][1] - KN[3][1]) / (KN[4][0] - KN[3][0])) + ' fois plus vite');
     if (st.phase === 'cruise' && lit < 0.5) cap('ecl', 'Éclipse', 'L’étoile Ashar passe derrière la planète');
     if (st.alt < 140000) cap('atm', 'Entrée dans l’atmosphère', '0,3 bar de gaz carbonique et d’azote, chargé de poussière ocre');
-    // tableau de bord
-    if ((hudT -= dt) <= 0) {
-      hudT = 0.12;
-      const r = P_DIST * 1000 + st.pos.y, gApp = (MU / (r * r) - (2 * Math.PI / T_DAY) ** 2 * r) / 9.81, s = sunAtColony();
-      const warp = dt > 0 ? (realT(tau + 0.05) - realT(Math.max(0, tau - 0.05))) / 0.1 * k : 0;
-      $('rG').textContent = st.alt > 100000 ? fmt(st.alt / 1000) + ' km' : fmt(st.alt / 1000, 1) + ' km';
-      $('rA').innerHTML = 'd’altitude · ' + fmt(st.v * 3.6) + ' km/h' + (arrived ? '' : ' · temps ×' + fmt(Math.max(1, warp))) +
-        '<br>Pesanteur ' + fmt(Math.max(0, gApp), 2) + ' g · trajet ' + hm(T) + ' / ' + hm(T_TOT) +
-        '<br>Soleil sur la colonie : ' + (s.el >= 0 ? '+' : '−') + fmt(Math.abs(s.el)) + '°';
-      const ph = { leg: 'Transfert du quai sur le câble', node: 'Sortie du terminal de transbordement', acc: 'Câble principal · accélération', cruise: 'Câble principal · croisière', dec: st.alt < 140000 ? 'Dans l’atmosphère · freinage' : 'Câble principal · freinage' }[st.phase];
-      const sub = arrived ? 'Arrivée à 20 km au-dessus de la colonie' : ph + ' · arrivée dans ' + hm(T_TOT - T);
-      if ($('iS').textContent !== sub) $('iS').textContent = sub;
-    }
+    if (dt > 0) warp = (realT(tau + 0.05) - realT(Math.max(0, tau - 0.05))) / 0.1 * k;
     if (!arrived && tau >= TAU_END) { arrived = true; const s = sunAtColony();
       o.onArrive && o.onArrive({ altitude: st.alt, speed: st.v, sunElevation: s.el, sunAzimuth: s.az, solarTime: s.solar, elapsed: T_TOT, sunDir: sunDir.clone(), cabin: st.pos.clone() }); }
   }
 
+  // ce que l'interface montre pendant la descente (format : interface.js)
+  const altitude = () => fmt(st.alt / 1000, st.alt > 100000 ? 0 : 1) + ' km', reste = () => { const s = Math.max(0, T_TOT - realT(tau)); return s < 3570 ? Math.round(s / 60) + ' min' : hm(s); };
+  const mode = {
+    cat: 'asc', lieu: 'Descente vers Ashar IV', ici: 'Descendre sur Ashar IV',
+    mesures: () => [[altitude(), 'altitude'], [fmt(st.v * 3.6) + ' km/h', 'temps ×' + fmt(arrived ? 1 : Math.max(1, warp))], [reste(), 'avant arrivée']],
+    court: () => altitude() + ', arrivée dans ' + reste(),
+    actions: [{ nom: 'Accélérer ×4', touche: 'Maj', actif: () => fast || keys.has('ShiftLeft') || keys.has('ShiftRight'), etats: ['normal', '×4'], faire: () => setFast(!fast) },
+      { nom: 'Passer', touche: 'Espace', code: 'Space', faire: skip }],
+    aide: [['Tourner autour', 'glisser ou flèches'], ['Reculer', 'molette'], ['Accélérer', ['Maj']], ['Passer', ['Espace']]], gestes: [['Tourner autour', 'glisser']],
+  };
+
   return {
-    cam, start, stop, update, skip, setFast, get fast() { return fast; }, get active() { return active; }, get arrived() { return arrived; },
+    mode, cam, start, stop, update, skip, setFast, get fast() { return fast; }, get active() { return active; }, get arrived() { return arrived; },
     get apparent() { return o.apparent || 0; }, get speedAudio() { return o.speedAudio || 0; }, get state() { return st; },
     resize(w, h) { cam.aspect = w / h; cam.updateProjectionMatrix(); },
     info: { VC, T_TOT, T_LEG, T_NODE, tA, tC, tD, D, H0, TAU_END },
