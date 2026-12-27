@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { update as lodUpdate, chunkify, register as lodRegister } from './lod.js';
 import { fusionner } from './fusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm,routeD,ROUTE_HW} from './zones.js';
+import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm,routeD,ROUTE_HW,sentierD} from './zones.js';
 import {buildTerrain} from './terrain.js';
 import {createFlora} from './flora.js';
 import {textureFeuillage,SEUIL} from './feuillage.js';
@@ -12,6 +12,7 @@ import {creerCirculation} from './vehicules.js';
 import {creerPassants} from './passants.js';
 import {poserToitures} from './toitures.js';
 import {planCity,cityGround,buildCity,cityCollide,GARES,pontsPietons,inEsplanade,surCanal,piliersPont} from './city.js';
+import {planCampagne,creerCampagne} from './campagne.js';
 import {buildShores} from './shores.js';
 import {buildCanal} from './canal.js';
 import {poserTerrasses} from './terrasses.js';
@@ -374,35 +375,9 @@ export function buildInterior(ctx){
     for(const g of km.values())fusionner(g);
   }
 
-  // ---------- agriculture: greenhouses, barns ----------
-  {
-    const glassM=new THREE.MeshStandardMaterial({color:0xd8e6ea,metalness:0.1,roughness:0.08,transparent:true,opacity:0.22,side:THREE.DoubleSide,depthWrite:false});
-    const frameM=new THREE.MeshStandardMaterial({color:0xe9ecec,metalness:0.4,roughness:0.4});addFill(frameM);
-    const plantM=new THREE.MeshStandardMaterial({color:0x3f6e2a,roughness:0.9});addFill(plantM);
-    const woodT=canvasTex(256,256,(x,w,h)=>{x.fillStyle='#6b4a32';x.fillRect(0,0,w,h);for(let i=0;i<32;i++){x.fillStyle=`rgb(${90+rnd()*40|0},${60+rnd()*25|0},${40+rnd()*15|0})`;x.fillRect(i*8+1,0,6,h);}});
-    woodT.repeat.set(4,1);const barnM=new THREE.MeshStandardMaterial({map:woodT,roughness:0.85});addFill(barnM);
-    const roofM=new THREE.MeshStandardMaterial({color:0x3a3f44,metalness:0.6,roughness:0.45});addFill(roofM);
-    const vault=new THREE.CylinderGeometry(6.2,6.2,40,28,1,true,-Math.PI/2,Math.PI).rotateZ(-Math.PI/2).rotateX(-Math.PI/2);
-    const arch=new THREE.TorusGeometry(6.25,0.09,5,24,Math.PI).rotateY(Math.PI/2);
-    const endG=new THREE.CircleGeometry(6.2,24,0,Math.PI).rotateY(Math.PI/2);
-    const box=new THREE.BoxGeometry(1,1,1).translate(0,0.5,0);
-    const prism=new THREE.CylinderGeometry(1,1,1,3,1).rotateX(Math.PI/2).rotateZ(Math.PI/2);
-    const gh=[],barns=[];
-    for(let cs=Math.ceil((2*SEC+80)/56);cs<Math.floor((4*SEC-80)/56);cs++)for(let cy=0;cy<NROW;cy++){
-      const s=cs*56+28,y=cy*21-FROW+10.5,f=field(s,y),z=zoneW(s);if(z.a<0.95||towerD(s,y)<34)continue;
-      if(Math.abs(y-riverY(s))<riverHalf(z,s)+13||Math.abs(riverY(s-20)-y)<riverHalf(z,s)+13||Math.abs(riverY(s+20)-y)<riverHalf(z,s)+13)continue;
-      if(Math.abs(y-MONO_Y)<9)continue;
-      if(f.type===6){const hg=Math.min(...[-20,0,20].flatMap(a=>[-6,0,6].map(b=>heightAt(s+a,y+b))));gh.push(frameAt(s,y,hg).clone());addRect(s-20,s+20,y-6.3,y+6.3,hg+6.3,-1);}
-      else if(f.type===4&&hash2(cs,cy+50)<0.22){const hb=heightAt(s,y);barns.push(frameAt(s,y,hb-0.1).clone());addRect(s-8,s+8,y-4.5,y+4.5,hb+9);}
-    }
-    // all greenhouses and barns share a handful of instanced meshes
-    const archesG=mergeGeometries(Array.from({length:11},(_,k)=>arch.clone().translate(-20+k*4,0,0)));
-    const endsG=mergeGeometries([endG.clone().translate(-20,0,0),endG.clone().translate(20,0,0)]);
-    const rowsG=mergeGeometries([-2,-1,0,1,2].map(r=>box.clone().scale(37,0.7,1.1).translate(0,0,r*2.2)));
-    const barnG=box.clone().scale(16,6,9),roofG=prism.clone().scale(16.6,3.2,5.6).translate(0,6.8,0);
-    const inst=(geo,mat,L,sh)=>{if(!L.length)return;const im=new THREE.InstancedMesh(geo,mat,L.length);L.forEach((m,i)=>im.setMatrixAt(i,m));im.castShadow=sh;im.receiveShadow=true;im.computeBoundingSphere();root.add(im);};
-    inst(vault,glassM,gh,false);inst(endsG,glassM,gh,false);inst(archesG,frameM,gh,true);inst(rowsG,plantM,gh,true);inst(barnG,barnM,barns,true);inst(roofG,roofM,barns,true);
-  }
+  // ---------- campagne : fermes, serres, granges, chalets (campagne.js) ; les modèles arrivent avec ceux de la ville ----------
+  for(let i=0;i<96;i++)rnd();   // tirages de l'ancienne texture de planches : la suite commune ne bouge pas
+  const planC=planCampagne({flora,addPente,addCirc});
 
   // ---------- agriculture: pasture fences, hay bales ----------
   const farmProps=[];
@@ -412,7 +387,7 @@ export function buildInterior(ctx){
     const posts=[],rails=[],bales=[];
     for(let cs=Math.ceil((2*SEC+80)/56);cs<Math.floor((4*SEC-80)/56);cs++)for(let cy=0;cy<NROW;cy++){
       const sc0=cs*56,yc0=cy*21-FROW,f=field(sc0+28,yc0+10.5),z=zoneW(sc0+28);if(z.a<0.95)continue;
-      const inRiver=(ss,yy)=>Math.abs(yy-riverY(ss))<riverHalf(zoneW(ss),ss)+3||towerD(ss,yy)<26||Math.abs(yy-MONO_Y)<1.5||routeD(ss,yy)<ROUTE_HW+1.4;
+      const inRiver=(ss,yy)=>Math.abs(yy-riverY(ss))<riverHalf(zoneW(ss),ss)+3||towerD(ss,yy)<26||Math.abs(yy-MONO_Y)<1.5||routeD(ss,yy)<ROUTE_HW+1.4||sentierD(ss,yy)<2.6;
       if(f.type===4){
         const pts=[];const S0=sc0+1.6,S1=sc0+54.4,Y0=yc0+1.6,Y1=yc0+19.4;
         for(let q=S0;q<=S1;q+=2.6)pts.push([q,Y0],[q,Y1]);for(let q=Y0+2.6;q<Y1-0.5;q+=2.6)pts.push([S0,q],[S1,q]);
@@ -422,7 +397,7 @@ export function buildInterior(ctx){
         for(let q=S0;q<S1-0.1;q+=2.6){seg(q,Y0,Math.min(q+2.6,S1),Y0);seg(q,Y1,Math.min(q+2.6,S1),Y1);}
         for(let q=Y0;q<Y1-0.1;q+=2.6){seg(S0,q,S0,Math.min(q+2.6,Y1));seg(S1,q,S1,Math.min(q+2.6,Y1));}
       }
-      if(f.type===1&&hash2(cs,cy+77)<0.35){for(let k=0;k<9;k++){const bs=sc0+6+rnd()*44,by=yc0+4+rnd()*13;if(inRiver(bs,by)){if(routeD(bs,by)<ROUTE_HW+1.4)rnd();continue;}bales.push([bs,by,rnd()*6.28]);}}
+      if((f.brut??f.type)===1&&hash2(cs,cy+77)<0.35){for(let k=0;k<9;k++){const bs=sc0+6+rnd()*44,by=yc0+4+rnd()*13;if(inRiver(bs,by)){if(routeD(bs,by)<ROUTE_HW+1.4)rnd();continue;}const br=rnd()*6.28;if(f.type===1)bales.push([bs,by,br]);}}
     }
     const pm=new THREE.InstancedMesh(postG,woodM,posts.length);posts.forEach((m,i)=>pm.setMatrixAt(i,m));
     const rm=new THREE.InstancedMesh(railG,woodM,rails.length);rails.forEach((m,i)=>rm.setMatrixAt(i,m));
@@ -544,10 +519,10 @@ export function buildInterior(ctx){
   const stats=flora.finalize(root);
   terrain.darken([...flora.footprints(),...city.footprints(),...farmProps]);
 
-  let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
+  let nuitK=0;function setNight(k){nuitK=k;circulation?.setNight(k);campagne?.setNight(k);for(const e of nightList)e.m.emissiveIntensity=e.b*(1+k*3.2);city.setNight(k);}
   // the city's kit buildings and walkways are assembled the first time someone is inside the ring
   // then the wall terraces (terrasses.js), with the kit's materials; without the models, the provisional state stays
-  let assemblage=null,murs=null,circulation=null,passants=null,toitures=null;
+  let assemblage=null,murs=null,circulation=null,passants=null,toitures=null,campagne=null;
   // scooters garés : ceux du mobilier des rues, et ceux des façades des Bas-Quartiers (rangs de n, l'avant vers la façade)
   const scootersGares=()=>{const L=city.mobilier.filter(m=>m.nom==='scooter').map(m=>({s:m.s,y:m.y,h:m.h,rot:m.rot})),a=new THREE.Vector3(),b=new THREE.Vector3();
     (plan.infos||[]).forEach((inf,j)=>{for(const [k,g] of (inf?.scooters||[]).entries())for(let i=0;i<g.n;i++){if(Math.abs(Math.sin(j*12.9898+k*78.233+i*37.719)*43758.5453)%1<0.3)continue;const x=-g.n*0.39+0.39+i*0.78;a.set(x,0,0).applyMatrix4(g.m);b.set(x+Math.sin(j*3.1+k+i*1.7)*0.2,0,-1).applyMatrix4(g.m);
@@ -557,6 +532,7 @@ export function buildInterior(ctx){
       murProv.removeFromParent();murProv.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
       catch(e){console.warn('Terrasses : modules indisponibles, façades provisoires conservées',e);murs=null;}}
     if(r?.kit_&&plan.infos)try{toitures=await poserToitures({root,kit:r.kit_,plan,mtx,addFill,T,addPente});}catch(e){console.warn('Toitures indisponibles',e);toitures=null;}
+    if(r?.kit_)try{campagne=await creerCampagne({root,plan:planC,kit:r.kit_,mtx,addFill,T,ANISO});campagne.setNight(nuitK);}catch(e){console.warn('Campagne indisponible',e);campagne=null;}
     // les véhicules, une fois connus les escaliers, piliers et bâtiments définitifs (obstacles des voies)
     if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),scooters:scootersGares(),world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex});circulation.setNight(nuitK);}
       catch(e){console.warn('Circulation : véhicules indisponibles',e);circulation=null;}
@@ -572,7 +548,7 @@ export function buildInterior(ctx){
     else if(!sansOmbre){sansOmbre=[];root.traverse(o=>{if(o.isInstancedMesh&&o.castShadow){o.castShadow=false;sansOmbre.push(o);}});}}
   function update(t,dt,player,rider){
     if(player)assembler();
-    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);toitures?.update(player||rider);circulation?.update(dt,player);passants?.update(dt,player);shores.update(t);
+    terrain.update(dt,t,player);flora.update(t,player||rider);lodUpdate(player||rider);city.update(player||rider);murs?.update(player||rider);toitures?.update(player||rider);campagne?.update(player||rider);circulation?.update(dt,player);passants?.update(dt,player);shores.update(t);
     // lifts: dwell at the lobby with doors open, close, climb to the spoke, wait, come back down
     for(const tw of towers){tw.cabs.forEach((c,i)=>{let y,door;
         if(tw.ride&&i===tw.rideCab){y=tw.rideY;door=tw.rideDoor;}

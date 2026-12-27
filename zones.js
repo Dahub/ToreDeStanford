@@ -81,6 +81,21 @@ export function routeY(s){const x=wrapS(s)/2,i=Math.min(RT_N-1,Math.floor(x)),f=
 export const routeD=(s,y)=>enRoute(s)?Math.abs(y-routeY(s)):99;
 export const ceintD=s=>{s=wrapS(s);return Math.min(Math.abs(dS(s,CEINT_S)),Math.abs(s-(2*SEC-CEINT_S)));};
 
+// ---------- fermes, domaines et hameaux des champs ; chalets et cabanes de la nature (choisis en fin de module) ----------
+// Un site des champs réunit des parcelles entières (type 10 de field) ; un site de la nature est un disque de rayon r. Le sol
+// s'y aplanit à la hauteur h. sens : +1 quand la façade regarde vers −y, −1 vers +y (toujours vers la rivière et la route).
+export const SITES={champs:[],nature:[],lac:[],sentiers:[]};
+const COUR=new Map(),NATG=new Map(),SENT=new Map(),MAILLE=32,cleN=(a,b)=>a*64+b+20;
+export const siteDe=(cs,cy)=>COUR.get(cs*16+cy);
+const sitesNature=(s,y)=>NATG.get(cleN(Math.floor(wrapS(s)/MAILLE),Math.floor(y/MAILLE)));
+// distance (m) au bord d'un site des champs, vers l'intérieur
+const bordSite=(o,s,y)=>Math.min(o.L/2-Math.abs(dS(s,o.s)),o.P/2-Math.abs(y-o.y));
+export function sentierD(s,y){const L=SENT.get(cleN(Math.floor(wrapS(s)/MAILLE),Math.floor(y/MAILLE)));let m=99;if(L)for(const [a,b] of L)m=Math.min(m,Math.hypot(dS(s,a),y-b));return m;}
+// rien ne pousse tout seul ici : cours, abords des maisons, chemins
+export function reserve(s,y){const z=wrapS(s);if(sentierD(s,y)<1.9)return true;
+  if(z>2*SEC&&z<4*SEC){const e=(a,b)=>siteDe(Math.floor((z+a)/56),Math.floor((y+b+FROW)/21)),o=e(-1,-1);return !!o&&o===e(1,1)&&o===e(-1,1)&&o===e(1,-1);}   // les haies de pourtour restent
+  for(const o of sitesNature(s,y)||[])if(Math.hypot(dS(s,o.s),y-o.y)<o.r)return true;return false;}
+
 export function heightAt(s,y){
   const z=zoneW(s),ay=Math.abs(y);
   let nat=0,agr=0;
@@ -88,9 +103,11 @@ export function heightAt(s,y){
     nat=(15-4*lac(s))*sm(-0.15,0.75,fbm(s,y+31,N(48),70,4))+3.2*fbm(s,y,N(180),22,3);
     nat+=sm(FLOOR_W-75,FLOOR_W+10,ay)*(24+16*fbm(s,y+77,N(90),30,3));
     nat=Math.max(0,nat);
+    for(const o of sitesNature(s,y)||[]){const d=Math.hypot(dS(s,o.s),y-o.y);if(d<o.r+13)nat+=(o.h-nat)*(1-sm(o.r,o.r+13,d));}
   }
   // champs : plancher doux à 0,35 m, sinon les creux passent sous la rivière (WATER) et sous la grève (sable, sans culture)
-  if(z.a>0.001){const d=(0.9+2.6*vig(s))*fbm(s,y+5,N(60),50,3)-0.35;agr=0.35+0.5*(d+Math.sqrt(d*d+0.05));}
+  if(z.a>0.001){const d=(0.9+2.6*vig(s))*fbm(s,y+5,N(60),50,3)-0.35;agr=0.35+0.5*(d+Math.sqrt(d*d+0.05));
+    const o=siteDe(Math.floor(wrapS(s)/56),Math.floor((y+FROW)/21));if(o)agr+=(o.h-agr)*sm(0,7,bordSite(o,s,y));}
   let base=z.n*nat+z.a*agr;
   const yr=riverY(s),dr=Math.abs(y-yr),hw=riverHalf(z,s),bk=dr<hw+6?bankSide(s,y):null;
   base*=sm(hw,hw+38,dr);
@@ -113,6 +130,7 @@ export function field(s,y){
   const cs=Math.floor(wrapS(s)/56),cy=Math.floor((y+FROW)/21),lx=wrapS(s)-cs*56,ly=(y+FROW)-cy*21;
   const r=hash2(cs,cy),v=hash2(cs,cy+977)<vig(cs*56+28);
   const type=v?(r<0.5?7:r<0.68?8:r<0.86?5:9):(r<0.32?1:r<0.52?2:r<0.68?3:r<0.88?4:6);
+  const o=siteDe(cs,cy);if(o)return {type:10,brut:type,edge:bordSite(o,s,y),cs,cy,lx,ly,site:o};
   return {type,edge:Math.min(lx,56-lx,ly,21-ly),cs,cy,lx,ly};
 }
 export function forestD(s,y){
@@ -153,6 +171,9 @@ export function sample(s,y,o){
     if(F<0.3&&m<0.42){crop=4;cover=z.n;}}
   if(z.a>0){const f=field(s,y);let gw=0,sw=0,mw=0,pw=0;
     if(dr<hw+9||dt<24||ay>FROW-0.5){mw=1;}
+    else if(f.type===10){const o=f.site,u=Math.abs(dS(s,o.s)),v=(y-o.y)*o.sens,b=2.2*fbm(s,y+91,N(900),7,2);
+      // cour de gravier, ourlée d'herbe ; dans un hameau, une rue et une placette
+      const g=o.k==='hameau'?Math.max(1-sm(2.6,3.6,Math.abs(v+b*0.3)),1-sm(9,12,Math.hypot(u,v)+b)):sm(4.5,7.5,f.edge+b)*(1-sm(8,11,v+b))*(1-0.7*sm(0.56,0.72,0.5+0.5*fbm(s,y+17,N(420),12,2)));pw=g;gw=1-g;}
     else if(f.edge<1.3){pw=1;}
     else if(f.type===1||f.type===2||f.type===3){sw=1;if(z.a>0.7){crop=f.type;cover=z.a*sm(1.3,2.6,f.edge);}}
     else if(f.type===6){pw=0.6;gw=0.4;}
@@ -165,6 +186,8 @@ export function sample(s,y,o){
   if(z.c>0){const park=parcSol(s,y),al=park>0.02?allee(s,y)*park:0;w[5]+=z.c*(1-park);w[0]+=z.c*(park-al);w[8]+=z.c*al;grass+=z.c*(park-al)*0.85;}
   // accotements de la route de campagne : gravier, puis herbe rase
   if(z.c<0.98){const rd=routeD(s,y);if(rd<7){const g=1-sm(3.5,4.6,rd);for(let i=0;i<10;i++)w[i]*=1-g;w[3]+=g;grass*=sm(3.7,5.5,rd);cover*=sm(4.4,6.5,rd);}}
+  // chemins de terre des chalets, et gravier devant les portes
+  if(Math.max(z.n,z.a)>0.3){const d=sentierD(s,y);if(d<2.4){const g=(1-sm(0.9,2.1,d+0.6*fbm(s,y+63,N(1500),4,2)))*Math.max(z.n,z.a);for(let i=0;i<10;i++)w[i]*=1-g;w[3]+=g;grass*=1-g;cover*=1-sm(2.4,1.2,d);}}
   // rock on steep ground
   const rk=Math.min(1,sm(0.55,1.15,slope)*(1-z.c)+(ay>FLOOR_W-8?sm(0.7,1.2,slope):0));
   if(rk>0){for(let i=0;i<10;i++)w[i]*=1-rk;grass*=1-rk;cover*=1-rk;
@@ -196,4 +219,33 @@ export function sample(s,y,o){
   // Ville : le dallage du terrain (couches 5 et 8, brunes) prend la teinte gris clair des trottoirs de granit
   if(z.c>0&&s<SEC+40){let q=0;for(let i=0;i<10;i++)q+=w[i];if(q>0){const v=(1-vil(s)),a=w[5]/q*v,b=w[8]/q*v;o.tint[0]*=1+0.16*a+0.16*b;o.tint[1]*=1+0.38*a+0.24*b;o.tint[2]*=1+0.6*a+0.32*b;}}
   return o;
+}
+
+// ---------- choix des sites (hasard d'après la position ; heightAt et field sont encore sans site à ce moment) ----------
+{
+  const inscrire=(M,s,y,r,o)=>{for(let a=Math.floor((s-r)/MAILLE);a<=Math.floor((s+r)/MAILLE);a++)for(let b=Math.floor((y-r)/MAILLE);b<=Math.floor((y+r)/MAILLE);b++){const k=cleN(Math.floor(wrapS(a*MAILLE+1)/MAILLE),b);let L=M.get(k);if(!L)M.set(k,L=[]);L.push(o);}};
+  // champs : [genre, parcelles le long, parcelles en travers] à intervalles réguliers ; la meilleure place à ±170 m
+  const gares=k=>spokeS(k)+0.13*SEC,VOEUX=[['ferme',1,2],['hameau',2,2],['ferme',1,2],['ferme',1,2],['ferme',1,2],['ferme',1,2],['ferme',1,2],['ferme',1,2],['domaine',1,2],['ferme',1,2],['domaine',1,2],['hameau',2,2],['domaine',1,2],['ferme',1,2],['domaine',1,2],['domaine',1,2]];
+  const pris=[];VOEUX.forEach(([k,nc,nl],i)=>{const s0=2*SEC+190+(2*SEC-380)*(i+0.5)/VOEUX.length;let best=null,bn=1e9;
+    for(let cs=Math.floor((s0-170)/56);cs<=Math.floor((s0+170)/56);cs++)for(let cy=1;cy+nl<=NROW-1;cy++){const a=cs*56,b=a+nc*56,y0=cy*21-FROW,y1=y0+nl*21,s=(a+b)/2,y=(y0+y1)/2;let ok=towerD(s,y)>50+nc*28&&!(y0-6<MONO_Y&&y1+6>MONO_Y)&&!pris.some(o=>Math.abs(o.s-s)<130+nc*28);
+      if(Math.abs(s-gares(s<3*SEC?2:3))<75+nc*28&&Math.abs(y-MONO_Y)<50)ok=false;
+      for(let q=a;q<=b&&ok;q+=7){const yr=riverY(q),r=routeY(q);if(yr>y0-14&&yr<y1+14||r>y0-7&&r<y1+7)ok=false;}
+      if(!ok)continue;const n=hash2(cs,cy*7+400)*90+Math.abs(s-s0)*0.3+Math.abs(y-routeY(s))*0.35;if(n<bn){bn=n;best={k,s,y,L:nc*56,P:nl*21,cs,cy,nc,nl};}}
+    if(!best)return;best.sens=best.y>riverY(best.s)?1:-1;best.h=Math.max(0.45,heightAt(best.s,best.y));pris.push(best);});
+  // nature : clairières et lisières peu pentues, du côté de la route
+  const nat=[];for(const [a,b,n] of[[4*SEC+130,5*SEC-90,10],[5*SEC+60,C-160,7]]){const L=[];
+    for(let s=a;s<b;s+=17)for(let y=-120;y<=122;y+=9){const rd=Math.abs(y-routeY(s));if(y<riverY(s)+24||rd<15||rd>75||lakeE(s,y)<2||towerD(s,y)<45||Math.abs(y-MONO_Y)<18||Math.abs(y)>FLOOR_W-26)continue;
+      let mn=99,mx=-99;for(const [u,v] of[[0,0],[9,0],[-9,0],[0,9],[0,-9]]){const h=heightAt(s+u,y+v);mn=Math.min(mn,h);mx=Math.max(mx,h);}if(mx-mn>4.5||mn<0.3)continue;
+      L.push([Math.abs(forestD(s,y)-0.3)*2+(mx-mn)*0.12+hash2(s|0,y+500)*0.7,s,y,(mn+mx)/2]);}
+    L.sort((p,q)=>p[0]-q[0]);let k=0;for(const [,s,y,h] of L){if(k>=n)break;if(nat.some(o=>Math.hypot(o.s-s,o.y-y)<120))continue;nat.push({k:'chalet',s,y,h,r:9.5,rot:Math.atan2(y-routeY(s),22*(hash2(s|0,7)-0.5))-Math.PI/2,v:hash2(s|0,y+9)});k++;}}
+  // lac : cabanes sur pilotis au bord de l'eau, au large de la plage et du ponton
+  const lac_=[[-190,-1],[-95,-1],[0,-1],[-150,1],[-40,1]].map(([d,c])=>({s:LAKE.s+d,y:LAKE.y+c*LAKE.b*Math.sqrt(0.71-(d/LAKE.a)**2),sens:c}));
+  const ajoutSentier=P=>{SITES.sentiers.push(P);for(const p of P)inscrire(SENT,p[0],p[1],4,p);};
+  // chemins : du seuil à la route en se courbant ; le long de la rive sud du lac, jusqu'à la plage
+  for(const o of nat){const s1=o.s+(hash2(o.s|0,3)-0.5)*44,y1=routeY(s1),L=Math.hypot(s1-o.s,y1-o.y),P=[],c=(hash2(o.s|0,5)-0.5)*14;for(let i=0;i<=L/1.6;i++){const t=i/(L/1.6),f=Math.sin(t*Math.PI)*c;P.push([o.s+(s1-o.s)*t+f,o.y+(y1-o.y)*t+f*0.4]);}ajoutSentier(P);}
+  {const P=[];for(let t=Math.PI*0.72;t<Math.PI*1.86;t+=0.006){const e=1.14;P.push([LAKE.s-Math.cos(t+Math.PI)*LAKE.a*e*0.96,LAKE.y-Math.abs(Math.sin(t))*LAKE.b*e]);}const Q=P.filter(p=>p[0]<LAKE.s+215&&p[0]>LAKE.s-225&&p[1]<LAKE.y-30);const D=[];for(let i=1;i<Q.length;i++){const [a,b]=[Q[i-1],Q[i]],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/1.6));for(let k=0;k<n;k++)D.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n]);}ajoutSentier(D);}
+  // l'accès d'une ferme : droit jusqu'à la route, quand la rivière ne les sépare pas
+  for(const o of pris)if(o.sens>0){const s=o.s-3,y1=routeY(s),P=[];for(let y=o.y-o.P/2+3;y>y1;y-=1.6)P.push([s,y]);ajoutSentier(P);}
+  for(const o of pris){SITES.champs.push(o);for(let a=0;a<o.nc;a++)for(let b=0;b<o.nl;b++)COUR.set((o.cs+a)*16+o.cy+b,o);}
+  for(const o of nat){SITES.nature.push(o);inscrire(NATG,o.s,o.y,o.r+13,o);}SITES.lac.push(...lac_);
 }

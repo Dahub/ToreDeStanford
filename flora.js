@@ -7,7 +7,7 @@ import { NOEUDS } from './rendu.js';
 const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: the foliage shader in TSL
 import { register as lodRegister, thinCards } from './lod.js';
 import { textureFeuillage, textureDessin, SEUIL } from './feuillage.js';
-import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW,routeD,ROUTE_HW} from './zones.js';
+import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW,routeD,ROUTE_HW,reserve} from './zones.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -88,8 +88,12 @@ function defineTypes(){
   {const parts=[limb(V(0,0,0),V(0.05,1,0),4.2,0.3,0.18,8),flare(0.3)];for(let i=0;i<5;i++){const a=i*1.3+0.3;parts.push(limb(V(0,3.4,0),V(Math.cos(a),1.1,Math.sin(a)),2.4,0.13,0.06,5));}
    TYPES.maple={trunk:mergeGeometries(parts),crown:crownCards(r,96,V(0,6.4,0),V(3.3,3.0,3.3),2.3),leaf:'broad',bark:'bark',h:9.5};}
   // 8 cypress: tall narrow column
-  {const parts=[limb(V(0,0,0),V(0,1,0),2.0,0.2,0.14,6),flare(0.2)];
-   TYPES.cypress={trunk:mergeGeometries(parts),crown:crownCards(r,70,V(0,5.8,0),V(0.95,4.9,0.95),1.25),leaf:'conifer',bark:'bark',h:11};}
+  // rameaux dressés, serrés contre l'axe, en fuseau (les tirages de l'ancienne couronne sont gardés pour la suite)
+  {crownCards(r,70,V(0,5.8,0),V(0.95,4.9,0.95),1.25);const q=rng(44),parts=[limb(V(0,0,0),V(0,1,0),2.0,0.2,0.14,6),flare(0.2)],L=[];
+   for(let k=0;k<17;k++){const t=k/16,y=0.75+8.9*t,rad=0.92*Math.pow(Math.sin(Math.PI*Math.min(1,0.2+0.8*t*0.98)),0.55)*(1-0.35*t),nb=k>14?4:7;
+     for(let i=0;i<nb;i++){const a=(i+0.6*q())/nb*Math.PI*2+k*2.4,rr=rad*(0.72+0.28*q()),out=V(Math.cos(a),0,Math.sin(a)),dir=V(out.x*0.2,1,out.z*0.2).normalize(),tg=V(-out.z,0,out.x).addScaledVector(out,(q()-0.5)*1.1).normalize(),l=1.5+0.5*q();
+       L.push({c:V(out.x*rr,y+0.45*l,out.z*rr),o:0.6+0.4*q(),rt:dir,up:tg,w:l,h:0.95+0.3*q(),q:Math.floor(q()*4),ln:V(0,y-0.3,0)});}}
+   TYPES.cypress={trunk:mergeGeometries(parts),crown:cards(L),leaf:'conifer',bark:'bark',h:11};}
   // 9 olive: gnarled low trunk, wide silvery crown
   {const parts=[limb(V(0,0,0),V(0.25,1,0.1),1.4,0.24,0.18,7),limb(V(0.3,1.2,0.1),V(-0.6,1,0.3),1.5,0.15,0.08,6),limb(V(0.3,1.2,0.1),V(0.7,1,-0.4),1.6,0.14,0.07,6),flare(0.24)];
    TYPES.olive={trunk:mergeGeometries(parts),crown:crownCards(r,50,V(0.2,2.9,0),V(2.0,1.2,2.0),1.3),leaf:'broad',bark:'bark',h:4.2};}
@@ -147,6 +151,7 @@ export function createFlora({ANISO,addCirc}){
   const NCH=24,CH=C/NCH,NCH_LOW=160,TREE_NEAR=450,nearOnly=[],items=[],LOW=new Set(['shrub','vine','lavender','flowers','fern','hedge']),NOSHADOW=new Set(['lavender','flowers','fern']);
   const add=(type,s,y,sc,tint=1,rot=Math.random()*Math.PI*2,lift=null)=>{s=wrapS(s);const h=lift??heightAt(s,y)-0.15;
     // rien ne pousse sur la route de campagne ni sur ses accotements (l'obstacle reste posé, inerte : free() inchangé)
+    if(lift===null&&reserve(s,y))return;   // cours de ferme, abords des chalets, chemins
     if(lift===null&&routeD(s,y)<ROUTE_HW+(LOW.has(type)?0.8:2.2)){if(!LOW.has(type)&&addCirc)addCirc(s,y,0.3*sc+0.1,-1e3);return;}
     items.push({type,s,y,h,sc,tint,rot});
     if(!LOW.has(type)&&addCirc)addCirc(s,y,0.3*sc+0.1,h+3.5*sc,lift===null?-99:h-0.5);};   // arbre de toit : rien n'est bloqué dessous
@@ -200,14 +205,14 @@ export function createFlora({ANISO,addCirc}){
       else if(F>0.15&&F<0.4&&r()<0.05)add('shrub',ss,yy,0.6+r()*0.8,0.85+r()*0.25);}
     // fallen logs in the forests
     for(let i=0;i<4000&&logs.length<1100;i++){const s=4*SEC+r()*2*SEC,y=(r()*2-1)*(YN-10),z=zoneW(s);if(z.n<0.6)continue;if(forestD(s,y)<0.35||towerD(s,y)<20)continue;
-      const h=heightAt(s,y),L=3+r()*5,rad=0.18+r()*0.22,rot=r()*6.28;if(h<WATER+0.4||routeD(s,y)<ROUTE_HW+1+L/2)continue;
+      const h=heightAt(s,y),L=3+r()*5,rad=0.18+r()*0.22,rot=r()*6.28;if(h<WATER+0.4||routeD(s,y)<ROUTE_HW+1+L/2||reserve(s,y))continue;
       const h2=Math.min(heightAt(s+Math.cos(rot)*L/2,y-Math.sin(rot)*L/2),heightAt(s-Math.cos(rot)*L/2,y+Math.sin(rot)*L/2));
       logs.push({s,y,h:Math.min(h,h2)+rad*0.55,L,rad,rot});if(addCirc)addCirc(s,y,L*0.35,h+rad*1.2);}
     // rocks: river banks, lake shore, slopes in the nature zone
     for(let i=0;i<6000;i++){const s=4*SEC+r()*2*SEC,y=(r()*2-1)*(YN-2),z=zoneW(s);if(z.n<0.5)continue;
       const h=heightAt(s,y),hx=heightAt(s+1,y),slope=Math.abs(hx-h),dr=Math.abs(y-riverY(s)),e=lakeE(s,y);
       const hw=riverHalf(z,s),ok=(dr>hw-1&&dr<hw+4)||(e>0.85&&e<1.4)||slope>0.6||r()<0.12;if(!ok||towerD(s,y)<18)continue;
-      const sc=0.5+Math.pow(r(),2)*2.6;if(routeD(s,y)<ROUTE_HW+0.8+sc){r();r();continue;}rocks.push({s,y,h:h-0.35*sc,sc,v:Math.floor(r()*3),rot:r()*6.28});if(addCirc&&sc>0.7)addCirc(s,y,sc*0.8,h+sc*0.9);}
+      const sc=0.5+Math.pow(r(),2)*2.6;if(routeD(s,y)<ROUTE_HW+0.8+sc||reserve(s,y)){r();r();continue;}rocks.push({s,y,h:h-0.35*sc,sc,v:Math.floor(r()*3),rot:r()*6.28});if(addCirc&&sc>0.7)addCirc(s,y,sc*0.8,h+sc*0.9);}
   }
   // wooded walls: groves along the rock faces of the nature zone and in the gaps between two rows of terraces (own random
   // numbers, planted after everything else: nothing already placed moves)
