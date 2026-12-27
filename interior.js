@@ -392,7 +392,7 @@ export function buildInterior(ctx){
       const s=cs*56+28,y=cy*21-FROW+10.5,f=field(s,y),z=zoneW(s);if(z.a<0.95||towerD(s,y)<34)continue;
       if(Math.abs(y-riverY(s))<riverHalf(z,s)+13||Math.abs(riverY(s-20)-y)<riverHalf(z,s)+13||Math.abs(riverY(s+20)-y)<riverHalf(z,s)+13)continue;
       if(Math.abs(y-MONO_Y)<9)continue;
-      if(f.type===6){const F=frameAt(s,y,0).clone();gh.push(F);addRect(s-20,s+20,y-6.3,y+6.3,6.3,-1);}
+      if(f.type===6){const hg=Math.min(...[-20,0,20].flatMap(a=>[-6,0,6].map(b=>heightAt(s+a,y+b))));gh.push(frameAt(s,y,hg).clone());addRect(s-20,s+20,y-6.3,y+6.3,hg+6.3,-1);}
       else if(f.type===4&&hash2(cs,cy+50)<0.22){const hb=heightAt(s,y);barns.push(frameAt(s,y,hb-0.1).clone());addRect(s-8,s+8,y-4.5,y+4.5,hb+9);}
     }
     // all greenhouses and barns share a handful of instanced meshes

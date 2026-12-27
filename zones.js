@@ -89,7 +89,8 @@ export function heightAt(s,y){
     nat+=sm(FLOOR_W-75,FLOOR_W+10,ay)*(24+16*fbm(s,y+77,N(90),30,3));
     nat=Math.max(0,nat);
   }
-  if(z.a>0.001)agr=(0.9+2.6*vig(s))*fbm(s,y+5,N(60),50,3);
+  // champs : plancher doux à 0,35 m, sinon les creux passent sous la rivière (WATER) et sous la grève (sable, sans culture)
+  if(z.a>0.001){const d=(0.9+2.6*vig(s))*fbm(s,y+5,N(60),50,3)-0.35;agr=0.35+0.5*(d+Math.sqrt(d*d+0.05));}
   let base=z.n*nat+z.a*agr;
   const yr=riverY(s),dr=Math.abs(y-yr),hw=riverHalf(z,s),bk=dr<hw+6?bankSide(s,y):null;
   base*=sm(hw,hw+38,dr);
