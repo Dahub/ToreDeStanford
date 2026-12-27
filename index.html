@@ -726,10 +726,11 @@ const elevators=[];
 }
 
 // hub
+let hubGlass;
 {
   const P=a=>a.map(p=>new THREE.Vector2(p[0]+0.001,p[1]));
   outer.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(P([[18.5,-136],[22,-130],[32,-128],[38,-120],[72,-108],[88,-82],[93,-40],[93,40],[88,82]]),128),hullMaterial(10,3))));
-  const hubGlass=new THREE.MeshStandardMaterial({color:0x7d93a3,metalness:1,roughness:0.05,transparent:true,opacity:0.3,envMapIntensity:2,side:THREE.DoubleSide,depthWrite:false});
+  hubGlass=new THREE.MeshStandardMaterial({color:0x7d93a3,metalness:1,roughness:0.05,transparent:true,opacity:0.3,envMapIntensity:2,side:THREE.DoubleSide,depthWrite:false});
   const band=new THREE.Mesh(new THREE.LatheGeometry(P([[88,82],[72,108]]),128),hubGlass);band.renderOrder=2;outer.add(band);
   const fixes=new THREE.Group();outer.add(fixes); // mullions and blocks merged (fusion.js)
   const muM=new THREE.MeshStandardMaterial({color:0x8d969e,metalness:0.6,roughness:0.35}),blM=new THREE.MeshStandardMaterial({color:0x2b3238,metalness:0.5,roughness:0.5});
@@ -911,7 +912,7 @@ const fmtN=(v,d)=>v.toFixed(d).replace('.',',');
 const walker=createWalker({cam:walkCam,canvas,FLOOR,R,OMEGA,world:interior.world,hubProfile:HUB_PROFILE,onChange:st=>{
   document.body.classList.toggle('locked',st.locked);$('bFly').textContent=st.fly?'Marcher (F)':'Voler (F)';}});
 // ---------- hub interior (phase 3) ----------
-const hub=buildHub({parent:outer,canvasTex,rnd,ANISO});
+const hub=buildHub({parent:outer,canvasTex,rnd,ANISO}),hubP=hub.equiper().catch(e=>console.warn('Moyeu : équipements indisponibles',e));
 const envHub=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envMoyeu())):(()=>{const s=new THREE.Scene();s.add(new THREE.Mesh(new THREE.SphereGeometry(100,64,32),new THREE.ShaderMaterial({side:THREE.BackSide,
   vertexShader:`varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
   fragmentShader:`varying vec3 d;void main(){vec3 n=normalize(d);float b=1.0-abs(n.y);vec3 c=mix(vec3(0.5,0.55,0.6),vec3(0.85,0.88,0.9),b*b);c+=vec3(1.5,1.3,1.1)*smoothstep(0.93,0.99,b);gl_FragColor=vec4(c*0.8,1.0);}`})));
@@ -1137,7 +1138,7 @@ function setEnv(kind){
   envKind=kind;const ring=kind==='ring',hb=kind==='hub';
   scene.fog=ring?fog:null;
   poserEnv(ring?envAnneau():hb?envHub:envOut);ciel.visible=ring;if(!ring)lueur.force.value=0;
-  hemi.visible=ring;collarGlow.visible=ring;if(coque)coque.visible=!ring&&!envOccupe;interior.hullLining.forEach(m=>m.visible=ring);interior.ombres(ring); // just under the hull: from outside it would show through it
+  hemi.visible=ring;collarGlow.visible=ring;if(coque)coque.visible=!ring&&!envOccupe;if(hub.detail)hub.detail.visible=!ring&&!envOccupe;interior.hullLining.forEach(m=>m.visible=ring);interior.ombres(ring); // just under the hull: from outside it would show through it
   // the ships stay visible from inside too (through the windows of the ring and the hub)
   glassMat.opacity=ring?0.16:0.34;
   fillU.value=ring?0.015:0.4;
@@ -1145,7 +1146,7 @@ function setEnv(kind){
   ao.enabled=ring||hb;renderer.toneMapping=ring?THREE.NeutralToneMapping:THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure=ring?0.74:hb?0.8:1.0;scene.environmentIntensity=ring?0.5:hb?0.35:0.42;
   finish.uniforms.uGrade.value=ring||hb?0.35:1.0;skyGrade.enabled=ring||hb;skyGrade.uniforms.uGain.value=1.26/renderer.toneMappingExposure;bloom.radius=ring||hb?0.55:0.85;
-  hub.lights.forEach(l=>l.intensity=hb?3200:0);
+  hub.lights.forEach(l=>l.intensity=hb?4600:0);hubGlass.roughness=hb?0.5:0.05;hubGlass.opacity=hb?0.14:0.3;
   bloom.strength=ring||hb?0.55:0.62;if(!ring){interior.setNight(0);life.setNight(0);}
   const sc=sunLight.shadow.camera;
   if(ring){Object.assign(sc,{left:-230,right:230,top:230,bottom:-230,near:50,far:1600});sunLight.shadow.bias=-0.0004;sunLight.shadow.normalBias=0.06;sunLight.color.setRGB(1,0.92,0.8);sunLight.intensity=3.0;}
@@ -1452,7 +1453,7 @@ function frame(){
   sunLight.shadow.needsUpdate=true; // drawn by the first render of this frame that needs it
   renderReflection(dt);
   // équipements de la coque : pas pendant la prise des reflets de la ville (deux compilations à la fois, programmes refusés)
-  if(coque)coque.visible=envKind!=='ring'&&!envOccupe;
+  if(coque)coque.visible=envKind!=='ring'&&!envOccupe;if(hub.detail)hub.detail.visible=envKind!=='ring'&&!envOccupe;
   if(NOEUDS&&(first||(t%1)<dt))masquerNonPortes(scene,farScene); // migration: unported shaders are hidden (rendu.js)
   post.render();
   if(first)firstImage();
@@ -1511,7 +1512,7 @@ resize();
 // WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
 // station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)
 // la coque entre dans la scène avant cette compilation : ajoutée pendant, ses programmes pouvaient être refusés (carte d'ombre pas prête)
-coque=await coqueP;
+coque=await coqueP;await hubP;
 if(NOEUDS){const t0=performance.now();$('loadMsg').textContent='Compilation des shaders…';
   masquerNonPortes(scene,farScene);try{await post.compile();}catch(e){console.warn('compileAsync',e);}
   console.info('WebGPU : shaders compilés en',Math.round(performance.now()-t0),'ms');}
