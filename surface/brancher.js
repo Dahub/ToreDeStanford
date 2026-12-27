@@ -14,7 +14,7 @@
 //     la surface remplace celle de la station. La station reste en mode 'descent' et continue de calculer
 //     et de dessiner sa vue en dessous (coût doublé). Pour l'éviter, une ligne dans frame() de la station :
 //       if (window.__surfaceOn) { requestAnimationFrame(frame); return; }   (le module pose window.__surfaceOn)
-//   · Échap, « Revenir à la station » ou tout changement de mode de la station → dispose() puis api.back().
+//   · Échap (une première fois pour libérer la souris si elle est capturée), « Revenir à la station » ou tout changement de mode de la station → dispose() puis api.back().
 //  Options : surfaceHandler({ preload: true, THREE, renderer }) construit la surface dès l'appel de surfaceHandler()
 //  (au chargement de la station), pour que l'arrivée à 20 km ne fige pas l'image pendant la construction.
 // ============================================================================
@@ -60,7 +60,10 @@ export function surfaceHandler({ preload = false, THREE: T0 = null, renderer: R0
     let alive = true, last = performance.now();
     const ui = createSurfaceUI(S, { root, onBack: () => quit(true), arrivalCtx: ctx, stats: false });
     const onResize = () => S.resize(innerWidth, innerHeight); addEventListener('resize', onResize); onResize();
-    const onKey = e => { if (e.code === 'Escape') quit(false); }; addEventListener('keydown', onKey);  // la station traite aussi Échap (retour)
+    // souris capturée : Échap la libère seulement (comme en vol, vol.js) ; en phase de capture, avant la station, qui traite aussi Échap (retour)
+    let unlockT = -1e9; const onLock = () => { if (!document.pointerLockElement) unlockT = performance.now(); }; document.addEventListener('pointerlockchange', onLock);
+    const onKey = e => { if (e.code !== 'Escape') return; if (document.pointerLockElement || performance.now() - unlockT < 400) { e.stopImmediatePropagation(); return; } quit(false); };
+    addEventListener('keydown', onKey, true);
     window.__surfaceOn = true; S.setActive(true);
     // accès pour le menu Lieux pendant qu'on est au sol
     window.__surface = { goTo: id => { S.skipArrival(); S.goTo(id); }, back: () => quit(true), S };   // S : mise au point (heure, captures)
@@ -68,7 +71,7 @@ export function surfaceHandler({ preload = false, THREE: T0 = null, renderer: R0
       if (!alive) return; alive = false;
       const proprio = num === derniere;   // sinon l'état global (pause de la station, menu Lieux, HUD masqué) est à la surface plus récente
       if (proprio) { window.__surfaceOn = false; window.__surface = null; }
-      removeEventListener('resize', onResize); removeEventListener('keydown', onKey);
+      removeEventListener('resize', onResize); removeEventListener('keydown', onKey, true); document.removeEventListener('pointerlockchange', onLock);
       ui.dispose(); S.setActive(false); S.dispose(); root.remove(); style.remove();
       if (proprio) document.body.classList.remove('sf-on');
       if (callBack && proprio) api.back();
