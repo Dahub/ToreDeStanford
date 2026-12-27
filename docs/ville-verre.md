@@ -100,19 +100,30 @@ des murs qui ne vont pas avec la ville.
   - Le mur lui-même varie : failles plantées, immeubles-tours plus fréquents, immeubles récents dans les Bas-Quartiers.
   - Tirages privés : la suite de `r()` et de `rnd()` ne change pas (1 756 liens tirés, 1 707 gardés). Les volumes se posent avec les modules
     de `terrasses.js` ; sans `terrasses.glb`, des volumes simples les remplacent.
-- **Véhicules** (`vehicules.js`, `blender/ville_vehicules.py`) : 449 véhicules roulent sur le réseau de `planRues`, 474
-  sont garés. Entre deux ruelles à sens unique, un morceau de ceinture ne sert que dans un sens. Dans un
-  virage, `virage` prend l'arc le plus ample qui ne touche ni borne ni trottoir occupé. La nuit, `corps`
-  assombrit les carrosseries, qui satureraient l'image sous les lampadaires.
+- **Véhicules** (`vehicules.js`, `blender/ville_vehicules.py`) : flotte autonome de deux types, sans poste de conduite.
+  Environ 450 roulent sur le réseau de `planRues`, 1 000 se rechargent.
+  - `voiture` : un galet à bulle de verre continue. `camion` : une proue aveugle et deux modules de fret sur un châssis plat ;
+    il évite les ruelles des Bas-Quartiers et traverse seul un carrefour quand il tourne (plus de 6 m).
+  - Quelques voitures de l'avenue sont des navettes (`navette`) : elles s'arrêtent aux abris.
+  - Entre deux ruelles à sens unique, un morceau de ceinture ne sert que dans un sens. Dans un virage, `virage` prend l'arc
+    le plus ample qui ne touche ni borne ni trottoir occupé. La nuit, `corps` assombrit les carrosseries, qui satureraient
+    l'image sous les lampadaires.
   - Croisements : plusieurs véhicules traversent ensemble si leurs trajectoires ne se coupent pas. Un véhicule ne s'engage
-    que si la sortie est libre ; un bus traverse seul.
-  - Scooters garés (16 471, modèle `scooter_gare`) : leurs places viennent du mobilier des rues et des prises `bq_scooters` du kit.
-    Ils sont immobiles : `garerScooters` ne refait leurs matrices que si le promeneur a bougé de 1,5 m.
-  - `aTeinte.a` = 0 pour un véhicule garé : phares et feux éteints.
-- **Passants** (`passants.js`, `blender/ville_passants.py`) : dix silhouettes, 4 600 personnes sur 60 km de trottoirs. Elles
-  marchent, traversent aux passages, attendent le bus, s'assoient, discutent. Les poids de la marche sont dans les UV des
-  sommets. Elles testent la trajectoire réelle des véhicules (`devant`), qui leur cèdent le passage. Contrôle : simuler
-  120 s au moins, compter les contacts (0 attendu). `world.indexSol(h)` donne les mêmes réponses que `blocked`, bien plus vite.
+    que si la sortie est libre. Contrôle : simuler 120 s, compter les contacts (0 attendu) et les arrêts (environ 10 %).
+  - `aTeinte.a` = 0 pour un véhicule garé (feux éteints), −1 sous une ombrière (éclairé par ses réglettes la nuit).
+  - L'export glTF retourne v : `charger` rétablit métal et lueur (1 − v). Sans cela, toute la tôle luit comme un feu arrière.
+- **Recharge** (même fichier, pièces du même `.glb`) : une `borne` par place le long de l'avenue, et des stations derrière les
+  trottoirs : travées `station` de deux places sous une aile solaire, borne double au pied du mât, câbles `*_cable*` pour
+  les voitures branchées. `bon` n'accepte qu'un sol plat et libre, hors allées, parvis, canal, pieds de tours, cultures et plantes basses (`flora.basse`) ;
+  `terrain.tondre` retire l'herbe sous la dalle. Les pièces immobiles (`FIXES`, avec les 16 471 scooters garés du mobilier
+  et des prises `bq_scooters`) ne sont reprises que si le promeneur a bougé de 1,5 m.
+- **Passants** (`passants.js`, `blender/ville_passants.py`) : dix silhouettes en tenue d'habitat spatial (tunique, manteau
+  en biais, robe, capuche, technicien à exosquelette, combinaison, sport, ancien, cape, parka), 4 700 personnes sur 60 km
+  de trottoirs. Elles marchent, traversent aux passages, attendent la navette, s'assoient, discutent. Les poids de la marche
+  sont dans les UV des sommets. Bandes et galons se posent sur le profil du buste (`bande`, `galon`) : pas d'ellipse au jugé,
+  elle traverserait le vêtement. Une teinte de 1,25 désigne un liseré lumineux (`lisere`, sous le seuil du bloom).
+  Elles testent la trajectoire réelle des véhicules (`devant`), qui leur cèdent le passage. Contrôle : simuler 120 s au
+  moins, compter les contacts (0 attendu). `world.indexSol(h)` donne les mêmes réponses que `blocked`, bien plus vite.
 - **Toits** (`toitures.js`, `blender/ville_toits.py`) : 2 177 toits reçoivent un usage (jardin, détente, machines, solaire,
   potager, linge) tiré selon le quartier. La place libre vient de la géométrie réelle du toit, des prises et des immeubles
   empilés. Un toit dont la dalle couvre moins de 45 % de l'emprise reste nu. Les sols ont leurs propres textures

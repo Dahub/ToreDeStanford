@@ -7,7 +7,7 @@ import { NOEUDS } from './rendu.js';
 const AT=NOEUDS?await import('./anneau-tsl.js'):null; // WebGPU: the foliage shader in TSL
 import { register as lodRegister, thinCards } from './lod.js';
 import { textureFeuillage, textureDessin, SEUIL } from './feuillage.js';
-import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,beachW,routeD,ROUTE_HW,reserve} from './zones.js';
+import {R,TUBE,FLOOR,FLOOR_W,FROW,NROW,C,SEC,WATER,LAKE,MONO_Y,lac,zoneW,heightAt,forestD,field,riverY,riverHalf,lakeE,towerD,hash2,fbm,sm,wrapS,dS,beachW,routeD,ROUTE_HW,reserve} from './zones.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
@@ -275,5 +275,8 @@ export function createFlora({ANISO,addCirc}){
   // contact-shadow footprints for the terrain
   function footprints(){const L=[];for(const it of items){const R0=LOW.has(it.type)?1.2*it.sc:it.type==='olive'?2.2*it.sc:it.type==='cypress'?1.3*it.sc:it.type==='fruit'?2.6*it.sc:it.type==='poplar'?2.2*it.sc:4.2*it.sc;if(it.type==='fern'||it.type==='flowers'||it.type==='lavender'||it.type==='vine')continue;L.push({s:it.s,y:it.y,r:R0,k:it.type==='shrub'||it.type==='hedge'?0.35:0.5},{s:it.s,y:it.y,r:1.4*it.sc,k:0.35});}
     for(const o of rocks)L.push({s:o.s,y:o.y,r:o.sc*1.8,k:0.45});for(const o of logs)L.push({s:o.s,y:o.y,r:o.L*0.55,k:0.3});return L;}
-  return {add,populate,boiserParois,finalize,update,footprints,count:()=>items.length};
+  // une plante basse (buisson, haie, vigne, fleurs) à moins de r ? Elles ne sont pas dans la grille d'obstacles
+  let basses=null;function basse(s,y,r){const K=4,n=Math.ceil(C/K);if(!basses){basses=new Map();for(const it of items)if(LOW.has(it.type)){const c=Math.floor(it.s/K)%n*4096+Math.floor(it.y/K);let l=basses.get(c);if(!l)basses.set(c,l=[]);l.push(it);}}
+    const i=Math.floor(wrapS(s)/K),j=Math.floor(y/K);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const it of basses.get(((i+a+n)%n)*4096+j+b)||[])if(Math.hypot(dS(it.s,s),it.y-y)<r+0.5*it.sc)return true;return false;}
+  return {add,populate,boiserParois,finalize,update,footprints,basse,count:()=>items.length};
 }

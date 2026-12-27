@@ -544,7 +544,7 @@ export function buildInterior(ctx){
     if(r?.kit_)try{campagne=await creerCampagne({root,plan:planC,kit:r.kit_,mtx,addFill,T,ANISO});campagne.setNight(nuitK);}catch(e){console.warn('Campagne indisponible',e);campagne=null;}
     suivi(0.91);
     // les véhicules, une fois connus les escaliers, piliers et bâtiments définitifs (obstacles des voies)
-    if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),scooters:scootersGares(),world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex});circulation.setNight(nuitK);}
+    if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),scooters:scootersGares(),world,heightAt,inEsplanade,towerD,surCanal,addPente,addCirc,libreA:(s,y,r,h)=>free0(s,y,r,h),basse:flora.basse,terrain,addFill,canvasTex});circulation.setNight(nuitK);}
       catch(e){console.warn('Circulation : véhicules indisponibles',e);circulation=null;}
     suivi(0.95);
     // puis les passants, dont les chemins contournent le mobilier et qui traversent entre les véhicules
