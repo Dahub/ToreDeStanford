@@ -24,3 +24,6 @@ blender -b --factory-startup -P blender/colonie_sol.py -- . [textures | pierre |
   Les blocs de plus de 1,3 m arrêtent le promeneur.
 - `brown_mud_rocks` est sombre (vert médian 0,056 en linéaire) : multiplier par 8 avant d'appliquer un seuil.
   `aerial_rocks` contient de la mousse : la désaturer.
+- Promeneur, caméra et `S.heightAt` suivent `solDessine` (moins de 10 cm d'écart avec le maillage), pas la hauteur calculée,
+  qui s'en écarte de plusieurs mètres loin du site. Dans la fosse, c'est l'inverse : le carreau fin suit `heightAt`.
+- Biais d'ombre proportionnel au pixel d'ombre (`surface.js`) : une valeur fixe effaçait l'ombre des petits objets.

@@ -195,10 +195,12 @@ export function buildTerrain(THREE, atmo, tex, maps, lowEnd) {
 
 // ---------------------------------------------------------------- rochers
 // altitude du maillage dessiné (mailles de 30 m à 2 km) : une roche posée sur heightAt y flotterait ou s'y enfoncerait
-function solDessine(lowEnd) {
+// (elle sert aussi au promeneur et à la caméra ; dans la fosse, le carreau fin suit heightAt)
+export function solDessine(lowEnd) {
   const NT = lowEnd ? 320 : 400, k = 2 * Math.PI / NT, R = [0]; while (R[R.length - 1] < 14000) { const r = R[R.length - 1]; R.push(r + Math.max(lowEnd ? 4 : 3, r * k)); }
   return (x, z) => {
-    const r = Math.hypot(x, z); let i = 0, j = R.length - 1; while (j - i > 1) { const m = i + j >> 1; if (R[m] <= r) i = m; else j = m; }
+    const r = Math.hypot(x, z); if (r > 13500 || Math.hypot(x - SITE.pit.x, z - SITE.pit.z) < SITE.pit.R + 30) return heightAt(x, z);
+    let i = 0, j = R.length - 1; while (j - i > 1) { const m = i + j >> 1; if (R[m] <= r) i = m; else j = m; }
     const det = q => q > 6000 ? 1 : 2, a = (Math.atan2(z, x) / k + NT) % NT, a0 = Math.floor(a), u = a - a0, v = Math.min(1, (r - R[i]) / (R[j] - R[i]));
     const H = (q, b) => heightAt(Math.cos(b * k) * q, Math.sin(b * k) * q, det(q)), hb = H(R[i], a0 + 1), hc = H(R[j], a0);
     return u + v <= 1 ? (1 - u - v) * H(R[i], a0) + u * hb + v * hc : (1 - v) * hb + (1 - u) * hc + (u + v - 1) * H(R[j], a0 + 1);
@@ -237,7 +239,7 @@ export async function buildRocks(THREE, atmo, tex, lowEnd, avoid) {
     const mat = fogify(new THREE.MeshStandardMaterial({ map: tex.pierre, normalMap: tex.pierreN, vertexColors: true, roughness: 0.95 }), atmo);
     if (NOEUDS) cleUnique(mat, 'roche'); else mat.userData.key = 'roche';
     const mesh = new THREE.InstancedMesh(geo, mat, ms.length); ms.forEach((m, i) => mesh.setMatrixAt(i, m));
-    mesh.castShadow = !/petit|galets/.test(o.name); mesh.receiveShadow = true; mesh.name = 'rochers-' + o.name; mesh.computeBoundingSphere(); group.add(mesh); tris += geo.index.count / 3 * ms.length; });
+    mesh.castShadow = !/galets/.test(o.name); mesh.receiveShadow = true; mesh.name = 'rochers-' + o.name; mesh.computeBoundingSphere(); group.add(mesh); tris += geo.index.count / 3 * ms.length; });
   console.info('Colonie : roches', { posees: n, appels: group.children.length, tris: Math.round(tris) });
   return group;
 }

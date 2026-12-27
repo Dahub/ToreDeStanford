@@ -90,7 +90,7 @@ function buttes(x, z) {
   let w = 1 - smooth(15000, 24000, d); for (const [a, b, r] of LIBRES) { w *= smooth(r, r + 1100, Math.hypot(x - a, z - b)); if (w === 0) return 0; }
   const v = (noise2(x / 1500 + 21, z / 1500 - 8) + 0.35 * noise2(x / 520 - 4, z / 520 + 6)) * 1.9 + 0.7, q = Math.max(0, v), f = q - Math.floor(q);
   const c = 1 - Math.abs(noise2(x / 700 + 40, z / 700));
-  return w * (30 * (Math.floor(q) + smooth(0.74, 1, f) + 0.12 * f) + 9 * c * c * c);
+  return w * (30 * (Math.floor(q) + smooth(0.62, 1, f) + 0.12 * f) + 9 * c * c * c);
 }
 
 // relief brut (sans nivellement) : bassins ondulés, buttes, crêtes lointaines
