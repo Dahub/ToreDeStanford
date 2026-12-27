@@ -1,0 +1,5 @@
+/tex/*
+  Cache-Control: public, max-age=86400
+
+/vaisseau/tex/*
+  Cache-Control: public, max-age=86400

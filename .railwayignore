@@ -1,0 +1,8 @@
+# Garde-fou : le deploiement passe par deploiement/deployer.ps1, qui exporte main dans un dossier a part.
+# Si "railway up" est lance a la main depuis la racine, ne pas envoyer les outils ni les copies de travail.
+.claude/
+.git*
+blender/
+deploiement/
+docs/
+README.md
