@@ -151,6 +151,7 @@ import { LIEUX_COLONIE } from './surface/lieux.js';
 import { plaquer, creerCoque } from './coque.js';
 import { buildLife, GARES } from './life.js';
 import { creerBord } from './bord.js';
+import { creerVoyageurs } from './voyageurs.js';
 import { createAudio } from './audio.js';
 import { createFlight } from './vol.js';
 import { buildElevator, ELEV } from './ascenseur.js';
@@ -875,6 +876,7 @@ const envHub=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envMoy
 const life=buildLife({parent:station,FLOOR,C:interior.C,L:interior.L,rnd,addFill,addCirc:interior.addCirc,heightAt:interior.heightAt,canvasTex});
 interior.clearForecourts(); // obstacles of the old piers and tower on the city station forecourts
 const bord=creerBord({life,walker,addRect:interior.addRect,heightAt:interior.heightAt,gares:GARES,OMEGA}); // riding the monorail
+const voyageurs=creerVoyageurs({life,bord}); // the people who ride it, drawn with the passers-by
 const audio=createAudio();
 addEventListener('pointerdown',()=>audio.start());addEventListener('keydown',()=>audio.start());
 // ---------- piloting a Taon fighter through the sector (mode 'fly', see vol.js) ----------
@@ -1354,7 +1356,9 @@ function frame(){
   {const d=cam.position.distanceTo(astree.group.position);if(d<2600)astreeModel.request();astreeModel.near(d);} // Blender model near, procedural far
   updateShips(t);astree.update(t);pelerin.update(t);martinet.update(t);if(warFleet&&warFleet.group.visible)warFleet.update(t);
   giant.children[0].rotation.y=t*0.01;
-  {const st=walker.st;interior.update(t,dt,mode==='ring'?{s:st.s,y:st.y,alt:st.alt-interior.heightAt(st.s,st.y)}:null,mode==='ride'?{s:st.s}:null);}life.update(t);
+  // the trains first: their passengers, then the walker on board, are placed from where the trains now are
+  life.update(t);
+  {const st=walker.st,pl=mode==='ring'?{s:st.s,y:st.y,h:st.alt,alt:st.alt-interior.heightAt(st.s,st.y)}:null;voyageurs.update(dt,pl,interior.passants);interior.update(t,dt,pl,mode==='ride'?{s:st.s}:null);}
   doorCur+=((mode==='hub'||mode==='ride'||(mode==='dock'&&dk&&dk.t>dk.dur*0.42)?1:0)-doorCur)*Math.min(1,dt*0.9);
   hub.update(t,doorCur);
   if(mode==='ring'||mode==='hub'||mode==='ride'){
@@ -1495,7 +1499,7 @@ function navPlaces(){
     {id:'col',nom:'Colonie',groups:LIEUX_COLONIE.map((g,i,L)=>({nom:g.nom,items:[...g.sous.map(x=>it(x.nom,()=>goColony(x.id))),...(i===L.length-1?[it("Revoir l'arrivée",()=>goColony())]:[])]}))}];
 }
 
-window.__tore={ui,bord,directRame,monteAuQuai,astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, AMB, ciel, lueur, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
+window.__tore={ui,bord,voyageurs,directRame,monteAuQuai,astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, AMB, ciel, lueur, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
 resize();
 // WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
 // station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)

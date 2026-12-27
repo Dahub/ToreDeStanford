@@ -58,6 +58,7 @@ mélanger un nouveau script et un ancien modèle.
 | `interior.js`, `zones.js`, `terrain.js`, `city.js`, `flora.js`, `shores.js`, `canal.js`, `life.js`, `lod.js` | Intérieur de l'anneau : six quartiers (Ville, Bas-Quartiers, Champs, Vignes, Forêt, Lac) |
 | `hub.js`, `walker.js` | Moyeu central et déplacements à pied |
 | `bord.js` | Prendre le monorail : quais, montée et descente (touche E), marche et places assises à bord. Les rames roulent dans `life.js` |
+| `rame.js`, `voyageurs.js` | Plan d'une rame (portes, sièges, poignées) et voyageurs : attente à quai, descente puis montée, trajet, escaliers. Dessinés par `passants.js` |
 | `ascenseur.js`, `descente.js` | Ascenseur spatial (câble, terminal de fret, grimpeurs, contrepoids) et descente vers la planète |
 | `vol.js` | Pilotage d'un chasseur dans un secteur de 30 km |
 | `audio.js` | Ambiance sonore (coupée par défaut) |
