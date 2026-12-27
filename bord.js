@@ -48,7 +48,7 @@ export function creerBord({life,walker,addRect,heightAt,gares,OMEGA}){
   function quitter(){if(!tr)return;tr=null;cible=null;life.ligne.aBord(false);}
 
   // ---------- positions d'arrivée du promeneur : {s, y, yaw, h} ----------
-  const surQuai=k=>({s:ST[k].s0-f(k)*3.2,y:yM-f(k)*4.3,yaw:(f(k)<0?Math.PI:0)+0.45,h:quai});   // le quai et la rame en enfilade
+  const surQuai=k=>({s:ST[k].s0-f(k)*7.2,y:yM-f(k)*4.2,yaw:(f(k)<0?Math.PI:0)+0.45,h:quai});   // le quai et la rame en enfilade
   const auPied=k=>{const y=yM+f(k)*(pied(k)-2.2);return {s:ST[k].s0,y,yaw:-f(k)*Math.PI/2,h:Math.max(0,heightAt(ST[k].s0,y))};};
   // descente : toujours du côté de l'accès (seul quai des gares de campagne)
   const sortie=()=>{const k=tr.gare;return {k,s:tr.s+porte(veh.x),y:yM-f(k)*2.6,yaw:-f(k)*Math.PI/2,h:quai};};

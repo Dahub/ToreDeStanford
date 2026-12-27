@@ -668,7 +668,12 @@ def tower(m, x0, x1, y0, y1, z_top, levels, nlifts, z_roof):
         lx0 = x1 - 0.3 - (i + 1) * (lw + 0.2); lx1 = lx0 + lw; ly1 = y1 - 3.3; ly0 = ly1 - lw
         for (x, y) in [(lx0, ly0), (lx1, ly0), (lx0, ly1), (lx1, ly1)]:
             box2(m, x - 0.06, x + 0.06, y - 0.06, y + 0.06, 0.0, z_top + 2.6, 'mono_alu')
-        for zl in levels:   # portes palières
+        if i == 0:          # rez-de-chaussée : accès au sous-sol, opaque, ouvert côté gare ; les voyageurs y passent (voyageurs.js)
+            for (xa, xb, ya, yb) in [(lx0 - 0.08, lx0 + 0.08, ly0 - 0.08, ly1), (lx1 - 0.08, lx1 + 0.08, ly0 - 0.08, ly1), (lx0 - 0.08, lx1 + 0.08, ly0 - 0.08, ly0 + 0.08)]:
+                box2(m, xa, xb, ya, yb, 0.0, 2.75, 'mono_acier_gris')
+            box2(m, lx0 - 0.08, lx1 + 0.08, ly0 - 0.08, ly1, 2.75, 2.95, 'mono_acier_gris')
+            box2(m, lx0 + 0.1, lx1 - 0.1, ly1 - 0.02, ly1 + 0.03, 2.45, 2.55, 'ville_neon_cyan')
+        for zl in (levels[1:] if i == 0 else levels):   # portes palières
             box2(m, lx0 + 0.06, lx1 - 0.06, ly1 - 0.05, ly1 + 0.05, zl, zl + 2.5, 'mono_acier_gris')
             for s_ in (-1, 1): xm = (lx0 + lx1) / 2 + s_ * 0.31; box2(m, xm - 0.30, xm + 0.30, ly1 + 0.05, ly1 + 0.07, zl + 0.02, zl + 2.15, 'mono_alu')
             box2(m, (lx0 + lx1) / 2 - 0.3, (lx0 + lx1) / 2 + 0.3, ly1 + 0.05, ly1 + 0.07, zl + 2.25, zl + 2.33, 'ville_neon_cyan')

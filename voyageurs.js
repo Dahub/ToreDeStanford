@@ -32,7 +32,7 @@ export function creerVoyageurs({life,bord}){
   // escalier de la tour, de z au sol : n volées de 3,36 m depuis x0, les paires en ya, les impaires en yb (tower, monorail.py)
   const ZM=21.8,VOLEE=3.36;
   function tour(p,x0,ya,yb,z,n,dev){const x1=x0+VOLEE,e=dev*0.8;for(let k=n-1;k>=0;k--){const pair=k%2===0,y=(pair?ya:yb)+e,a=pair?x1:x0,b=pair?x0:x1,s=Math.sign(b-a),h=z*(k+1)/n,bas=z*k/n;p(a-s*0.6,y,h);p(a,y,h);p(b,y,bas);p(b+s*0.6,y,bas);}
-    p(x0-0.75,yb+1,0);p(x0-0.75,yb+4,0);}
+    p(x0-0.75,yb+1,0);const ville=n===11,xa=ville?3.05:2.05,ye=ville?-9.9:-9.7;p(x0-0.75,ye+0.9,0);p(xa,ye+0.9+e*0.5,0);p(xa,ye-0.9,0);}   // jusqu'à l'accès au sous-sol
   // chemin du quai (depuis x) jusqu'au bas de l'escalier
   function sortie(q,x,monte=false){const P=[],T=TREMIE[q.cle],c=q.cg,p=(a,b,h)=>P.push(g2v(q,a,b,h)),gx=x*f(q.k),dev=(monte?1:-1)*(0.14+R()*0.22);   // on monte d'un côté, on descend de l'autre
     if(genre(q.k)==='ville'){const [h0,h1]=T,dans=a=>a>h0-0.8&&a<h1+0.8,haut=c<0?h0:h1,bas=c<0?h1-2.4:h0+2.4,av=haut+(c<0?-0.7:0.7);
@@ -97,9 +97,11 @@ export function creerVoyageurs({life,bord}){
   function ecarter(v,dt,voisins,moi){let ex=0,ey=0;const c=Math.cos(v.rot),n=Math.sin(v.rot),px=v.x+v.ox,py=v.y0+v.oy;
     // on ne dépasse pas à travers celui qui marche devant
     v.suivi=9;if(!v.dansPorte)for(const w of voisins){if(!w.ch)continue;const dx=w.x+w.ox-px,dy=w.y0+w.oy-py,a=dx*c+dy*n;if(a>0.02&&a<0.85&&Math.abs(-dx*n+dy*c)<0.36&&Math.cos(w.rot-v.rot)>0.2)v.suivi=Math.min(v.suivi,Math.max(0.3,w.v*(a<0.5?0.7:0.95)));}
-    const pousse=(x,y,r)=>{const dx=x-px,dy=y-py,a=dx*c+dy*n,b=-dx*n+dy*c;if(a<-0.15||a>1.1||Math.abs(b)>r)return;const k=(b>0?-1:1)*(r-Math.abs(b))*(1-Math.max(0,a)/1.4);ex+=-n*k;ey+=c*k;};
-    for(const w of voisins)if(w!==v)pousse(w.x+w.ox,w.y0+w.oy,0.46);if(moi)pousse(moi.x,moi.y,0.62);
-    const e=Math.min(1,dt*4);v.ox+=(Math.max(-0.5,Math.min(0.5,ex))-v.ox)*e;v.oy+=(Math.max(-0.5,Math.min(0.5,ey))-v.oy)*e;
+    const pousse=(x,y,r,L=1.1)=>{const dx=x-px,dy=y-py,a=dx*c+dy*n,b=-dx*n+dy*c;if(a<-0.15-(L-1.1)*0.6||a>L||Math.abs(b)>r)return;const k=(b>0?-1:1)*(r-Math.abs(b))*(1-Math.max(0,a)/(L*1.3));ex+=-n*k;ey+=c*k;};
+    for(const w of voisins)if(w!==v)pousse(w.x+w.ox,w.y0+w.oy,0.46);if(moi)pousse(moi.x,moi.y,0.85,2.2);   // le promeneur : de plus loin, et plus au large
+    const e=Math.min(1,dt*(moi?6:4)),l=moi?0.9:0.5;v.ox+=(Math.max(-l,Math.min(l,ex))-v.ox)*e;v.oy+=(Math.max(-l,Math.min(l,ey))-v.oy)*e;
+    // et jamais à moins de 50 cm de lui
+    if(moi&&!v.dansPorte){const dx=v.x+v.ox-moi.x,dy=v.y0+v.oy-moi.y,d=Math.hypot(dx,dy);if(d<0.5&&d>1e-3){v.ox+=dx/d*(0.5-d);v.oy+=dy/d*(0.5-d);}}
     // jamais dans la caisse ni dans la façade du quai
     if(v.z<quai-0.5){}   // escaliers, salle : la voie est ailleurs
     else if(!v.dansPorte){const y=v.y0+v.oy,a=Math.abs(y),s=Math.sign(y)||1;if(v.tr>=0||Math.abs(v.y0)<SEUIL){const m=Math.abs(v.x+v.ox-porte(v.x))<0.75?1.1:0.68;if(a>m)v.oy=s*Math.max(Math.abs(v.y0),m)-v.y0;}else if(a<2.02)v.oy=s*Math.max(2.02,Math.min(Math.abs(v.y0),2.02))-v.y0;}
@@ -169,7 +171,7 @@ export function creerVoyageurs({life,bord}){
       if(v.dansPorte){const tr=trains[v.tr>=0?v.tr:v.train];if(tr.wait>0&&tr.wait<FERME+0.4)tr.wait=FERME+0.4;}
       const d=Math.abs(dS(ref+v.x,j.s));if(d>70){v.ox=v.oy=0;v.suivi=9;continue;}
       const V=G.filter(w=>w!==v&&w.etat!=='bord'&&Math.abs(w.z-v.z)<1&&(w.tr>=0)===(v.tr>=0)&&Math.abs(w.x-v.x)<1.6&&Math.abs(w.y0-v.y0)<1.6&&(v.tr>=0?w.tr===v.tr:w.q?.k===v.q?.k));
-      ecarter(v,dt,V,Math.abs(j.h-v.z)<1.2?{x:dS(j.s,ref),y:j.y-yM}:null);}
+      ecarter(v,dt,V,Math.abs(j.h-v.z)<1.2&&d<4&&Math.abs(j.y-yM-v.y0)<4?{x:dS(j.s,ref),y:j.y-yM}:null);}
   }
   // positions dans l'anneau, relues par passants.js
   function placer(){liste.length=0;for(const v of G){const ref=v.tr>=0?trains[v.tr].s:v.q?v.q.s0:trains[v.train].s;v.s=wrapS(ref+v.x+v.ox);v.y=yM+v.y0+v.oy;v.h0=v.z;v.sansOmbre=v.allure<0&&v.allure>=-1.4;liste.push(v);}}
