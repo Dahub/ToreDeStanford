@@ -24,7 +24,7 @@ const tn = Fn(([p, P]) => {
   return mix(mix(thp(i, P), thp(i.add(vec2(1.0, 0.0)), P), f.x), mix(thp(i.add(vec2(0.0, 1.0)), P), thp(i.add(vec2(1.0, 1.0)), P), f.x), f.y);
 }).setLayout({ name: 'terrainTn', type: 'float', inputs: [{ name: 'p', type: 'vec2' }, { name: 'P', type: 'float' }] });
 const RG = [0.93, 0.95, 0.8, 0.9, 0.96, 0.72, 0.45, 0.94, 0.68, 0.74];
-const TN = [[0.84, 1.1, 0.72], [0.92, 1.0, 0.84], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0.95, 0.95, 0.95], [0.86, 1.08, 0.7], [1.12, 1.12, 1.12], [1, 1, 1]];
+const TN = [[0.52, 0.88, 0.56], [0.52, 0.56, 0.48], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0.95, 0.95, 0.95], [0.80, 1.42, 0.92], [1.12, 1.12, 1.12], [1, 1, 1]];
 
 const terrainN = property('vec3', 'terrainN');   // normale de détail mélangée, posée par le calcul de la couleur
 export function terrainNoeuds(mat, U, fillU, o) {
@@ -35,7 +35,7 @@ export function terrainNoeuds(mat, U, fillU, o) {
   const calc = Fn(() => {
     const wt = [vW.x, vW.y, vW.z, vW.w, vW2.x, vW2.y, vW2.z, vW2.w, vW3.x, vW3.y];
     const gx = dFdx(vM).toVar(), gy = dFdy(vM).toVar();
-    const mac = tn(vM.div(o.M1), o.P1).toVar(), mac2 = tn(vM.div(o.M2).add(vec2(0.0, 5.3)), o.P2);
+    const mac = tn(vM.div(o.M1), o.P1).toVar(), mac2 = tn(vM.div(o.M2).add(vec2(0.0, 5.3)), o.P2).toVar();
     const albAcc = vec3(0.0).toVar(), norAcc = vec3(0.0).toVar(), tot = float(0.0).toVar(), rAcc = float(0.0).toVar();
     for (let i = 0; i < 10; i++) {
       const w = wt[i];
@@ -55,6 +55,8 @@ export function terrainNoeuds(mat, U, fillU, o) {
     const alb = albAcc.div(tot).toVar(), trough = rAcc.div(tot).toVar();
     terrainN.assign(normalize(norAcc.div(tot).add(vec3(0.0, 0.0, 0.001))));
     alb.mulAssign(mac2.mul(0.24).add(0.88));
+    // herbe : grandes nuances, de l'herbe sèche au trèfle
+    alb.mulAssign(mix(vec3(1.0), mix(vec3(1.34, 1.08, 0.92), vec3(0.80, 0.90, 0.68), smoothstep(0.22, 0.78, mac.mul(0.6).add(mac2.mul(0.4)))), clamp(vW.x.add(vW2.w).mul(1.2), 0.0, 1.0)));
     const wet = un.sub(smoothstep(o.W1, o.W2, vCrop.z));
     alb.mulAssign(mix(1.0, 0.56, wet)); trough.assign(mix(trough, 0.28, wet.mul(0.85)));
     If(vCrop.y.greaterThan(0.01), () => {
@@ -134,7 +136,7 @@ export function herbeNoeuds(mat, GU, o) {
     const dist = length(vec2(gS, gY).sub(uCenter)).toVar(), fade = un.sub(smoothstep(uP * 0.3, uP * 0.48, dist)).toVar();
     const tache = sin(gS.mul(0.21).add(gY.mul(0.13))).mul(0.25).add(sin(gY.mul(0.29).sub(gS.mul(0.09)).add(1.7)).mul(0.25)).add(0.5).toVar();
     const ht = float(0.0).toVar(), wd = float(o.wd0).toVar(), keep = dens.toVar(), pli = float(0.55).toVar();
-    const cB = vec3(0.05, 0.075, 0.02).toVar(), cT = mix(vec3(0.15, 0.25, 0.06), vec3(0.27, 0.31, 0.095), tache.mul(0.7).add(aB.w.mul(0.3))).toVar();
+    const cB = vec3(0.05, 0.075, 0.02).toVar(), cT = mix(vec3(0.115, 0.225, 0.052), vec3(0.215, 0.29, 0.085), tache.mul(0.7).add(aB.w.mul(0.3))).toVar();
     const pose = (k, h, w, p, b, t) => { keep.assign(k); ht.assign(h); wd.mulAssign(w); pli.assign(p); cB.assign(vec3(...b)); cT.assign(Array.isArray(t) ? vec3(...t) : t); };
     If(ct.greaterThan(0.5).and(ct.lessThan(1.5)), () => pose(cov.mul(0.55), 0.95, 0.75, 0.16, [0.16, 0.12, 0.04], mix(vec3(0.42, 0.32, 0.13), vec3(0.62, 0.48, 0.22), aRnd.y)))
       .ElseIf(ct.greaterThan(1.5).and(ct.lessThan(2.5)), () => pose(cov.mul(select(abs(fract(gY.div(0.9)).sub(0.5)).mul(2.0).greaterThanEqual(0.42), 1.0, 0.0)), 0.30, 4.5, 0.8, [0.04, 0.09, 0.025], [0.17, 0.30, 0.09]))
@@ -142,7 +144,7 @@ export function herbeNoeuds(mat, GU, o) {
       .ElseIf(ct.greaterThan(4.5).and(ct.lessThan(5.5)), () => pose(cov.mul(0.5), 1.75, 1.6, 0.25, [0.12, 0.15, 0.055], [0.46, 0.42, 0.24]))
       .Else(() => {
         ht.assign(mix(0.16, 0.4, aRnd.y.mul(0.6).add(tache.mul(0.4))));
-        If(ct.greaterThan(3.5).and(aRnd.x.greaterThan(0.9)).and(aB.w.greaterThan(0.6)), () => {
+        If(ct.greaterThan(3.5).and(aRnd.x.greaterThan(0.95)).and(aB.w.greaterThan(0.7)), () => {
           cT.assign(select(aRnd.z.greaterThanEqual(0.5), vec3(0.75, 0.36, 0.6), vec3(0.9, 0.78, 0.25))); ht.addAssign(0.08); wd.mulAssign(1.6);
         });
       });
@@ -162,7 +164,7 @@ export function herbeNoeuds(mat, GU, o) {
     const c = mix(cB, cT, smoothstep(0.0, 0.85, t)).mul(aB.w.mul(0.5).add(0.75));
     // au loin, la couleur du sol : le bord de l'herbe ne se voit pas
     const loin = smoothstep(uP * 0.12, uP * 0.4, dist).mul(uP > 50 ? 0.75 : 0).mul(select(ct.lessThan(0.5).or(ct.greaterThan(3.5).and(ct.lessThan(4.5))), 1.0, 0.0));
-    vGCol.assign(mix(c, vec3(0.19, 0.215, 0.07), loin));
+    vGCol.assign(mix(c, vec3(0.135, 0.2, 0.058), loin));
     return gpos;
   })();
   mat.colorNode = vec4(vGCol, 1.0);   // couleur blanche × couleur du brin (color_fragment puis *= vGCol)

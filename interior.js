@@ -231,7 +231,7 @@ export function buildInterior(ctx){
   {
     // dry-stone retaining walls and grassed field terraces
     const stoneM=new THREE.MeshStandardMaterial({map:T('tex/f/stacked_stone_wall.jpg',true,Math.round((AT1-AT0)/2.6),1.4),normalMap:T('tex/f/stacked_stone_wall_nor.jpg',false,Math.round((AT1-AT0)/2.6),1.4),color:new THREE.Color(1.35,1.75,2.2),roughness:0.95,side:THREE.DoubleSide});addFill(stoneM);
-    const soilM=addFill(new THREE.MeshStandardMaterial({map:T('tex/g/grass_ground_diff.jpg',true,Math.round((AT1-AT0)/2.5),0.55),normalMap:T('tex/g/grass_ground_nor_gl.jpg',false,Math.round((AT1-AT0)/2.5),0.55),color:new THREE.Color(0.8,1.05,0.6),roughness:0.95,side:THREE.DoubleSide}));
+    const soilM=addFill(new THREE.MeshStandardMaterial({map:T('tex/g/grass_ground_diff.jpg',true,Math.round((AT1-AT0)/2.5),0.55),normalMap:T('tex/g/grass_ground_nor_gl.jpg',false,Math.round((AT1-AT0)/2.5),0.55),color:new THREE.Color(0.82,1.42,0.86),roughness:0.95,side:THREE.DoubleSide}));
     const segs=Math.round((AT1-AT0)/8);
     for(const side of[1,-1]){
       const poly=[];

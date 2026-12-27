@@ -66,12 +66,13 @@ function defineTypes(){
   {const parts=[limb(V(0,0,0),V(0.05,1,0),7.5,0.17,0.07,7),flare(0.17)];for(let i=0;i<4;i++){const a=i*1.7,y=4+i*0.8;parts.push(limb(V(0,y,0),V(Math.cos(a),1.4,Math.sin(a)),1.8,0.06,0.03,5));}
    TYPES.birch={trunk:mergeGeometries(parts),crown:crownCards(r,52,V(0,8.2,0),V(2.0,3.3,2.0),1.9),leaf:'broad',bark:'birch',h:12};}
   // 2 conifer
-  {const parts=[limb(V(0,0,0),V(0,1,0),14,0.32,0.04,8),flare(0.32)];const L=[];
-   for(let k=0;k<13;k++){const t=k/12,y=2.0+t*11.4,rad=3.1*Math.pow(1-t,0.85)+0.35;const nb=7;
-     for(let i=0;i<nb;i++){const a=i/nb*Math.PI*2+k*0.7+r()*0.3,dir=V(Math.cos(a),-0.28,Math.sin(a)).normalize(),tg=V(-Math.sin(a),0,Math.cos(a));
-       const c=V(0,y,0).addScaledVector(dir,rad*0.55);
-       L.push({c,o:0.95,rt:dir,up:tg,w:rad*1.15,h:rad*0.95,q:Math.floor(r()*4),ln:V(0,y-1,0)});
-       L.push({c:c.clone().add(V(0,-0.2,0)),o:0.6,rt:dir,up:V(0,1,0),w:rad*1.1,h:rad*0.6,q:Math.floor(r()*4),ln:V(0,y-1,0)});}}
+  // étages de plus en plus serrés vers la cime ; chaque branche est un V de deux cartes, tombante en bas, dressée en haut
+  {const q=rng(43),parts=[limb(V(0,0,0),V(0,1,0),14,0.3,0.03,8),flare(0.3)],L=[],NE=21,ax=V(0,1,0);
+   for(let k=0;k<NE;k++){const u=k/(NE-1),y=1.7+12*(1-Math.pow(1-u,1.45)),t=(y-1.7)/12,rad=(3.0*Math.pow(1-t,0.92)+0.42)*(k<2?0.8:1),nb=Math.round(8-3*t);
+     for(let i=0;i<nb;i++){const a=(i+0.5*q())/nb*Math.PI*2+k*2.4,l=rad*(0.82+0.32*q()),dir=V(Math.cos(a),-0.42+0.95*t*t+(q()-0.5)*0.14,Math.sin(a)).normalize(),tg=V(-Math.sin(a),0,Math.cos(a)),nr=V(0,0,0).crossVectors(dir,tg).normalize();
+       if(nr.dot(ax)<0)nr.negate();const c=V(0,y+(q()-0.5)*0.25,0).addScaledVector(dir,l*0.5),b=0.52+0.48*q();
+       for(const g of[-1,1])L.push({c:c.clone().addScaledVector(nr,-0.04*l),o:0.62+0.38*b*(0.6+0.4*t),rt:dir,up:tg.clone().addScaledVector(nr,g*0.62),w:l*1.08,h:l*(0.92+0.2*q()),q:Math.floor(q()*4),ln:V(0,y-0.9,0)});}}
+   for(let i=0;i<3;i++){const a=i*1.05;L.push({c:V(0,13.75,0),o:1,rt:V(0,1,0),up:V(Math.cos(a),0,Math.sin(a)),w:1.5,h:0.85,q:i,ln:V(0,12.6,0)});}
    TYPES.conifer={trunk:mergeGeometries(parts),crown:cards(L),leaf:'conifer',bark:'bark',h:14.5};}
   // 3 poplar
   {const parts=[limb(V(0,0,0),V(0,1,0),9,0.26,0.1,7),flare(0.26)];TYPES.poplar={trunk:mergeGeometries(parts),crown:crownCards(r,66,V(0,9.6,0),V(1.7,6.0,1.7),2.1),leaf:'broad',bark:'bark',h:16};}

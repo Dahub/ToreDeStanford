@@ -156,7 +156,8 @@ export function sample(s,y,o){
     else if(f.edge<1.3){pw=1;}
     else if(f.type===1||f.type===2||f.type===3){sw=1;if(z.a>0.7){crop=f.type;cover=z.a*sm(1.3,2.6,f.edge);}}
     else if(f.type===6){pw=0.6;gw=0.4;}
-    else if(f.type===7||f.type===8){sw=0.75;mw=0.25;}
+    else if(f.type===7){sw=0.52;mw=0.48;}
+    else if(f.type===8){sw=0.75;mw=0.25;}
     else if(f.type===5||f.type===9){gw=f.type===9?0.4:1;mw=f.type===9?0.6:0;}
     else {mw=1;crop=4;cover=z.a*0.6;}
     w[0]+=z.a*gw;w[4]+=z.a*sw;w[7]+=z.a*mw;w[3]+=z.a*pw;grass+=z.a*(gw+mw*0.95+sw*0.05);}

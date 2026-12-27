@@ -33,7 +33,7 @@ float thp(vec2 i,float P){i.x=mod(i.x,P);return th(i);}
 float tn(vec2 p,float P){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(thp(i,P),thp(i+vec2(1.,0.),P),f.x),mix(thp(i+vec2(0.,1.),P),thp(i+vec2(1.,1.),P),f.x),f.y);}
 const float SC[10]=float[10](__SC__);
 const float RG[10]=float[10](0.93,0.95,0.8,0.9,0.96,0.72,0.45,0.94,0.68,0.74);
-const vec3 TN[10]=vec3[10](vec3(0.84,1.1,0.72),vec3(0.92,1.0,0.84),vec3(1.0),vec3(1.0),vec3(1.0),vec3(1.0),vec3(0.95),vec3(0.86,1.08,0.7),vec3(1.12),vec3(1.0));
+const vec3 TN[10]=vec3[10](vec3(0.52,0.88,0.56),vec3(0.52,0.56,0.48),vec3(1.0),vec3(1.0),vec3(1.0),vec3(1.0),vec3(0.95),vec3(0.80,1.42,0.92),vec3(1.12),vec3(1.0));
 `;
 const SPLAT=`
 float wt[10];wt[0]=vW.x;wt[1]=vW.y;wt[2]=vW.z;wt[3]=vW.w;wt[4]=vW2.x;wt[5]=vW2.y;wt[6]=vW2.z;wt[7]=vW2.w;wt[8]=vW3.x;wt[9]=vW3.y;
@@ -53,6 +53,8 @@ for(int i=0;i<10;i++){
 }
 vec3 alb=albAcc/tot;vec3 tnrm=normalize(norAcc/tot+vec3(0.,0.,0.001));float trough=rAcc/tot;
 alb*=0.88+0.24*mac2;
+// herbe : grandes nuances, de l'herbe sèche au trèfle
+{float hb=clamp((wt[0]+wt[7])*1.2,0.,1.);alb*=mix(vec3(1.),mix(vec3(1.34,1.08,0.92),vec3(0.80,0.90,0.68),smoothstep(0.22,0.78,mac*0.6+mac2*0.4)),hb);}
 float wet=1.0-smoothstep(__W1__,__W2__,vCrop.z);alb*=mix(1.0,0.56,wet);trough=mix(trough,0.28,wet*0.85);
 if(vCrop.y>0.01){
   int ct=int(vCrop.x+0.5);float cs=__CS__;vec3 det=textureGrad(tAlb,vec3(vM/cs,7.0),gx/cs,gy/cs).rgb;float dl=dot(det,vec3(0.33))*2.3;
@@ -207,12 +209,12 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
         float dist=length(vec2(gS,gY)-uCenter);float fade=1.0-smoothstep(uP*0.3,uP*0.48,dist);
         float large=1.0+dist*${wdD.toFixed(3)};
         float tache=0.5+0.25*sin(gS*0.21+gY*0.13)+0.25*sin(gY*0.29-gS*0.09+1.7);
-        float ht=0.0,wd=${wd0.toFixed(4)},keep=dens,pli=0.55;vec3 cB=vec3(0.05,0.075,0.02),cT=mix(vec3(0.15,0.25,0.06),vec3(0.27,0.31,0.095),tache*0.7+aB.w*0.3);
+        float ht=0.0,wd=${wd0.toFixed(4)},keep=dens,pli=0.55;vec3 cB=vec3(0.05,0.075,0.02),cT=mix(vec3(0.115,0.225,0.052),vec3(0.215,0.29,0.085),tache*0.7+aB.w*0.3);
         if(ct>0.5&&ct<1.5){keep=cov*0.55;ht=0.95;wd*=0.75;pli=0.16;cB=vec3(0.16,0.12,0.04);cT=mix(vec3(0.42,0.32,0.13),vec3(0.62,0.48,0.22),aRnd.y);}
         else if(ct>1.5&&ct<2.5){keep=cov*step(0.42,abs(fract(gY/0.9)-0.5)*2.0);ht=0.30;wd*=4.5;pli=0.8;cB=vec3(0.04,0.09,0.025);cT=vec3(0.17,0.30,0.09);}
         else if(ct>2.5&&ct<3.5){keep=cov*0.7;ht=1.05;wd*=1.5;pli=0.2;cB=vec3(0.05,0.10,0.025);cT=mix(vec3(0.17,0.27,0.07),vec3(0.66,0.55,0.08),smoothstep(0.3,0.65,aB.w));}
         else if(ct>4.5&&ct<5.5){keep=cov*0.5;ht=1.75;wd*=1.6;pli=0.25;cB=vec3(0.12,0.15,0.055);cT=vec3(0.46,0.42,0.24);}
-        else{ht=mix(0.16,0.4,aRnd.y*0.6+tache*0.4);if(ct>3.5&&aRnd.x>0.9&&aB.w>0.6){cT=mix(vec3(0.9,0.78,0.25),vec3(0.75,0.36,0.6),step(0.5,aRnd.z));ht+=0.08;wd*=1.6;}}
+        else{ht=mix(0.16,0.4,aRnd.y*0.6+tache*0.4);if(ct>3.5&&aRnd.x>0.95&&aB.w>0.7){cT=mix(vec3(0.9,0.78,0.25),vec3(0.75,0.36,0.6),step(0.5,aRnd.z));ht+=0.08;wd*=1.6;}}
         float alive=step(aRnd.w,keep*fade)*step((ct>4.5&&ct<5.5)?${(WATER-0.45).toFixed(2)}:${(WATER+0.25).toFixed(2)},gh);
         ht*=(0.6+0.6*aB.w)*alive*(0.55+0.45*fade);wd*=large*alive;
         float phi=gS/uFloor;vec3 radial=vec3(cos(phi),0.,sin(phi));vec3 Uu=-radial;vec3 Tt=vec3(-sin(phi),0.,cos(phi));vec3 Aa=vec3(0.,1.,0.);
@@ -223,7 +225,7 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
         vec3 gpos=radial*(uFloor-gh)+Aa*(gY+pied.y)+Tt*pied.x+side*position.x*wd+Uu*(t*ht*(1.0-0.3*pli*t))+(face*pli*(0.5+aB.w)*0.8+Tt*wind.x+Aa*wind.y)*t*t*ht;
         vec3 objectNormal=normalize(Uu+face*0.25);
         float loin=smoothstep(uP*0.12,uP*0.4,dist)*${P>50?'0.75':'0.0'};
-        vGCol=mix(cB,cT,smoothstep(0.0,0.85,t))*(0.75+0.5*aB.w);if(ct<0.5||(ct>3.5&&ct<4.5))vGCol=mix(vGCol,vec3(0.19,0.215,0.07),loin);`)
+        vGCol=mix(cB,cT,smoothstep(0.0,0.85,t))*(0.75+0.5*aB.w);if(ct<0.5||(ct>3.5&&ct<4.5))vGCol=mix(vGCol,vec3(0.135,0.2,0.058),loin);`)
         .replace('#include <begin_vertex>','vec3 transformed=gpos;');
       sh.fragmentShader='varying vec3 vGCol;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vGCol;')
         .replace('#include <normal_fragment_begin>','float faceDirection=1.0;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');   // both faces of a blade are lit alike
