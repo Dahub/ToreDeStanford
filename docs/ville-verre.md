@@ -101,7 +101,7 @@ des murs qui ne vont pas avec la ville.
   - Tirages privés : la suite de `r()` et de `rnd()` ne change pas (1 756 liens tirés, 1 707 gardés). Les volumes se posent avec les modules
     de `terrasses.js` ; sans `terrasses.glb`, des volumes simples les remplacent.
 - **Véhicules** (`vehicules.js`, `blender/ville_vehicules.py`) : flotte autonome de deux types, sans poste de conduite.
-  Environ 450 roulent sur le réseau de `planRues`, 1 000 se rechargent.
+  Environ 450 roulent sur le réseau de `planRues`, 970 sont garés (880 voitures, 90 camions).
   - `voiture` : un galet à bulle de verre continue. `camion` : une proue aveugle et deux modules de fret sur un châssis plat ;
     il évite les ruelles des Bas-Quartiers et traverse seul un carrefour quand il tourne (plus de 6 m).
   - Quelques voitures de l'avenue sont des navettes (`navette`) : elles s'arrêtent aux abris.
@@ -112,7 +112,7 @@ des murs qui ne vont pas avec la ville.
     que si la sortie est libre. Contrôle : simuler 120 s, compter les contacts (0 attendu) et les arrêts (environ 10 %).
   - `aTeinte.a` = 0 pour un véhicule garé (feux éteints), −1 sous une ombrière (éclairé par ses réglettes la nuit).
   - L'export glTF retourne v : `charger` rétablit métal et lueur (1 − v). Sans cela, toute la tôle luit comme un feu arrière.
-- **Recharge** (même fichier, pièces du même `.glb`) : une `borne` par place le long de l'avenue, et des stations derrière les
+- **Recharge** (même fichier, pièces du même `.glb`) : une `borne` par place de voiture le long de l'avenue (les camions garés n'en ont pas), et des stations derrière les
   trottoirs : travées `station` de deux places sous une aile solaire, borne double au pied du mât, câbles `*_cable*` pour
   les voitures branchées. `bon` n'accepte qu'un sol plat et libre, hors allées, parvis, canal, pieds de tours, cultures et plantes basses (`flora.basse`) ;
   `terrain.tondre` retire l'herbe sous la dalle. Les pièces immobiles (`FIXES`, avec les 16 471 scooters garés du mobilier
