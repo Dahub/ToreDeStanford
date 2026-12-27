@@ -4,6 +4,8 @@ Ce document est la référence des sessions qui étendent le pilote « ville de 
 `pilote-ville-verre`). Il remplace la direction artistique de `docs/ville-cyberpunk.md` § 1. Les § 2 à 6 de ce
 document restent valables : géographie, zones réservées, repère, kit modulaire, formats.
 
+> Pilote et lots terminés : tout est dans `main`, et la branche `pilote-ville-verre` citée ici est abandonnée.
+
 Une session ne modifie ni ce fichier ni le `README.md`. Elle signale dans son rapport ce qu'il faudrait y changer.
 
 ## 1. Direction artistique
