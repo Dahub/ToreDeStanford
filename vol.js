@@ -52,19 +52,24 @@ export function createFlight(o) {
     mLights = by('taons-feux'); mLights.count = 3;
     LOFF.forEach((L, k) => mLights.setMatrixAt(k, _m.makeTranslation(L[0], L[1], L[2]).multiply(_s.makeScale(0.32, 0.32, 0.32))));
     mLights.instanceMatrix.needsUpdate = true;
+    // feux de position sous le seuil du bloom : à 40 m de la caméra, ceux de l'escadrille (faits pour être vus de loin) éblouissent
+    mLights.setColorAt(0, _c.setRGB(1.5, 0.08, 0.04)); mLights.setColorAt(1, _c.setRGB(0.04, 0.9, 0.14));
   }
 
   // ------------------------------------------------ poussière spatiale autour de la caméra (sensation de vitesse)
   const DUST = 700, DB = 360;
   const dustPos = new Float32Array(DUST * 3);
   for (let i = 0; i < DUST * 3; i++) dustPos[i] = (Math.random() * 2 - 1) * DB;
-  const dustG = new THREE.BufferGeometry(); dustG.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dustG = new THREE.BufferGeometry(); dustG.setAttribute('position', new (NOEUDS ? THREE.InstancedBufferAttribute : THREE.BufferAttribute)(dustPos, 3));
   const dotT = (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
     gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const dustM = { size: 0.5, map: dotT, color: 0x8fa4b8, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false };
-  // WebGPU ne trace que des points d'un pixel : un sprite instancié par grain, même taille (atténuée avec la distance)
+  // WebGPU ne trace que des points d'un pixel : un sprite instancié par grain, même taille (atténuée avec la distance),
+  // plafonnée à quelques pixels. L'attribut doit être un InstancedBufferAttribute : instancedBufferAttribute() ne le rend pas
+  // instancié, et les 700 grains devenaient 700 fois le même quad géant, un voile blanc sur tout l'écran
   const dust = NOEUDS ? (() => { const m = new THREE.PointsNodeMaterial(dustM); m.positionNode = TSL.instancedBufferAttribute(dustG.attributes.position);
+    m.sizeNode = TSL.min(dustM.size, TSL.positionView.z.negate().mul(0.01));
     const sp = new THREE.Sprite(m); sp.count = DUST; return sp; })() : new THREE.Points(dustG, new THREE.PointsMaterial(dustM));
   dust.frustumCulled = false; dust.visible = false; dust.userData.noAO = true; scene.add(dust);
   const dustO = V3();
@@ -517,7 +522,7 @@ body:not(.m-fly) #bHome,body:not(.m-fly) #bView,body:not(.m-fly) #bNewt{display:
       // le jet s'allonge depuis le col de la tuyère (z = −12,1), sans s'en détacher
       mGlow.setMatrixAt(0, _m.makeTranslation(0, 0, -12.1).multiply(_s.makeScale(1, 1, 0.55 + 1.05 * engS)).multiply(_s2.makeTranslation(0, 0, 12.1))); mGlow.instanceMatrix.needsUpdate = true;
       mGlow.material.emissiveIntensity = 0.4 + 2.8 * engS;
-      const st = ((t / 1.4) % 1) < 0.05 ? 8 : 0; mLights.setColorAt(2, _c.setRGB(st, st, st)); mLights.instanceColor.needsUpdate = true;
+      const st = ((t / 1.4) % 1) < 0.05 ? 0.8 : 0; mLights.setColorAt(2, _c.setRGB(st, st, st)); mLights.instanceColor.needsUpdate = true;
     }
     placeCam(dt);
     // --- poussière : un cube de 720 m qui suit la caméra (les grains sont recyclés de l'autre côté)
