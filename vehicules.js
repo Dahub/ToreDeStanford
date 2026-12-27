@@ -135,7 +135,7 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
 
   // ---- conduite
   const choisir=v=>{let S=v.e.suite;if(v.nom==='bus')S=S.filter(f=>f.a.mono||f.a.ceint);if(!S.length)S=v.e.suite;
-    const poids=f=>(f.a===v.e.a?(v.nom==='bus'?6:2.2):1)*(f.a.route?0.35:f.a.mono?1.5:1)*(v.nom==='bus'&&f.a.mono?5:1)/(1+f.V.length*40/Math.max(40,f.L));
+    const poids=f=>(f.a===v.e.a?(v.nom==='bus'?6:2.2):1)*(f.a.route?0.35:f.a.mono?1.5:1)*(v.nom==='bus'&&f.a.mono?5:1)/(1+f.V.length*40/Math.max(40,f.L)+(f.V.length*26/Math.max(26,f.L))**2);
     let T=0;for(const f of S)T+=poids(f);let k=R()*T;for(const f of S){k-=poids(f);if(k<=0)return f;}return S[S.length-1];};
   // virage : tout droit jusqu'au coin, un arc, tout droit. L'arc est le plus ample (9 m de coupe, au moins 2,4) qui ne
   // touche ni borne ni trottoir occupé ; null si les deux voies ne se croisent pas devant le véhicule
@@ -157,15 +157,22 @@ export async function creerCirculation({root,RU,abris=[],world,heightAt,inEsplan
     let o=p;for(let i=1;i<=n;i++){const z=B(i/n);T.push(T[i-1]+Math.hypot(z[0]-o[0],z[1]-o[1]));o=z;}
     c={L:T[n],droit:f.a===e.a,at:x=>{let i=0;while(i<n-1&&T[i+1]<x)i++;const t=(i+Math.min(1,Math.max(0,(x-T[i])/(T[i+1]-T[i]||1))))/n,u=1-t;
       return [B(t),[0,1].map(j=>3*u*u*(P[1][j]-P[0][j])+6*u*t*(P[2][j]-P[1][j])+3*t*t*(P[3][j]-P[2][j]))];}};m.set(f,c);return c;};
-  const peutEntrer=(v,n,f,c)=>{if(n.prio&&n.prio!==v)return false;for(const [w,q] of n.occ)if(w!==v&&!(c.droit&&q.droit&&q.a===f.a))return false;
-    const der=f.V[f.V.length-1];if(der&&der.x-der.f.longueur/2<v.f.longueur+2.5)return false;for(const w of n.occ.keys())if(w!==v&&w.choix===f)return false;return true;};
+  // deux traversées se gênent si leurs trajectoires passent à moins d'une largeur de véhicule l'une de l'autre
+  const genes=new Map(),conflit=(c,q)=>{if(c===q)return true;let m=genes.get(c);if(!m)genes.set(c,m=new Map());let r=m.get(q);if(r!==undefined)return r;
+    const P=z=>z.pts||(z.pts=Array.from({length:15},(_,i)=>z.at(z.L*i/14)[0]));r=P(c).some(a=>P(q).some(b=>Math.hypot(dS(a[0],b[0]),a[1]-b[1])<2.7));m.set(q,r);return r;};
+  // place à la sortie du carrefour : personne n'y entre sans pouvoir le dégager
+  const sortieLibre=(v,n,f)=>{const der=f.V[f.V.length-1];if(der&&der.x-der.f.longueur/2<v.f.longueur+2.5)return false;for(const w of n.occ.keys())if(w!==v&&w.choix===f)return false;return true;};
+  // un bus qui tourne balaie le carrefour : il l'a pour lui seul
+  const balaie=(v,c)=>v.nom==='bus'&&!c.droit,gene2=(v,c,w,q)=>balaie(v,c)||balaie(w,q)||conflit(c,q);
+  const peutEntrer=(v,n,f,c)=>{if(!sortieLibre(v,n,f))return false;if(n.prio&&n.prio!==v&&n.prio.choix&&gene2(v,c,n.prio,courbe(n.prio.e,n.prio.choix)))return false;
+    for(const [w,q] of n.occ)if(w!==v&&gene2(v,c,w,q.c))return false;return true;};
   let promeneur=null;
   function avancer(v,dt){const e=v.e,l=v.f.longueur/2;let gap=1e3,vm=e.vmax*v.vm*(v.nom==='bus'?0.85:1);
     if(v.noeud){vm=Math.min(vm,v.noeud.c.droit?8:4.2);const f=v.choix,der=f.V[f.V.length-1];if(der)gap=v.noeud.c.L-v.noeud.x+der.x-der.f.longueur/2-l-2;}
     else{const i=e.V.indexOf(v),w=e.V[i-1];if(w)gap=w.x-w.f.longueur/2-v.x-l-2;const reste=e.L-v.x-l*0.96;
       if(!v.choix)v.choix=choisir(v);const c=courbe(e,v.choix),n=e.vers;
-      if(!w){const D=v.v*v.v/4+5;if(reste<D){if(peutEntrer(v,n,v.choix,c)){n.occ.set(v,{a:v.choix.a,droit:c.droit});v.reserve=true;if(n.prio===v)n.prio=null;}
-          if(!v.reserve){gap=Math.min(gap,reste);if(v.v<0.3){v.att0+=dt;if(v.att0>5&&!n.prio)n.prio=v;if(v.att0>14){v.choix=choisir(v);v.att0=0;if(n.prio===v)n.prio=null;}}}
+      if(!w){const D=v.v*v.v/4+5;if(reste<D){if(peutEntrer(v,n,v.choix,c)){n.occ.set(v,{c});v.reserve=true;if(n.prio===v)n.prio=null;}
+          if(!v.reserve){gap=Math.min(gap,reste);if(v.v<0.3){v.att0+=dt;const libre=sortieLibre(v,n,v.choix);if(n.prio===v&&!libre)n.prio=null;if(v.att0>5&&!n.prio&&libre)n.prio=v;if(v.att0>14){v.choix=choisir(v);v.att0=0;if(n.prio===v)n.prio=null;}}}
           else{v.att0=0;if(!c.droit)vm=Math.min(vm,4.2+Math.max(0,reste)*0.25);}}}
       // arrêt de bus
       if(v.nom==='bus')for(const p of e.arrets){const d=p-v.x;if(v.fait===p)continue;if(d>-1&&d<40){if(d<1.2&&v.v<0.4){v.att+=dt;if(v.att>8){v.att=0;v.fait=p;}}gap=Math.min(gap,Math.max(0,d-0.2));}}}
