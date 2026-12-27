@@ -19,6 +19,7 @@
 //  (au chargement de la station), pour que l'arrivée à 20 km ne fige pas l'image pendant la construction.
 // ============================================================================
 import { buildSurface } from './surface.js';
+export { fichiersColonie } from './surface.js';
 import { createSurfaceUI } from './interface.js';
 
 const HIDE = `body.sf-on #hud,body.sf-on #ihud,body.sf-on #cap,body.sf-on #bSnd,body.sf-on #tload,body.sf-on .lb,body.sf-on #skip{display:none!important}`;

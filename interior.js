@@ -532,15 +532,21 @@ export function buildInterior(ctx){
   const scootersGares=()=>{const L=city.mobilier.filter(m=>m.nom==='scooter').map(m=>({s:m.s,y:m.y,h:m.h,rot:m.rot})),a=new THREE.Vector3(),b=new THREE.Vector3();
     (plan.infos||[]).forEach((inf,j)=>{for(const [k,g] of (inf?.scooters||[]).entries())for(let i=0;i<g.n;i++){if(Math.abs(Math.sin(j*12.9898+k*78.233+i*37.719)*43758.5453)%1<0.3)continue;const x=-g.n*0.39+0.39+i*0.78;a.set(x,0,0).applyMatrix4(g.m);b.set(x+Math.sin(j*3.1+k+i*1.7)*0.2,0,-1).applyMatrix4(g.m);
         const s=wrapS(Math.atan2(a.z,a.x)*FLOOR),h=FLOOR-Math.hypot(a.x,a.z);if(h>1||city.mobilier.some(m=>Math.abs(m.y-a.y)<1&&Math.abs(dS(m.s,s))<1))continue;L.push({s,y:a.y,h:Math.max(0,h),rot:Math.atan2(b.y-a.y,dS(Math.atan2(b.z,b.x)*FLOOR,s))});addCirc(s,a.y,0.38,h+1.1);}});return L;};
-  const assembler=()=>assemblage||(assemblage=city.assembler({ANISO,register:lodRegister}).then(async r=>{
+  // suivi(f) : avancement, de 0 à 1 (écran de chargement)
+  const assembler=(suivi=()=>{})=>assemblage||(assemblage=city.assembler({ANISO,register:lodRegister,onEtape:(k,n)=>suivi(0.45+0.3*k/n),onFichier:(k,n)=>suivi(0.45*k/n)}).then(async r=>{
+    suivi(0.8);
     if(MURS&&r?.kit_){try{murs=await poserTerrasses({root,kit:r.kit_,homes:terraceHomes,mobilier:murMob,niveaux:{NCT,CT0,CT1,FLOOR,TER_C,debut:lvS,fin:lvE,escaliers:cityStairs,bords:plan.bords,mobBords},mtx,addFill,T,addRect});
       murProv.removeFromParent();murProv.traverse(o=>{if(o.isInstancedMesh)o.dispose();});}
       catch(e){console.warn('Terrasses : modules indisponibles, façades provisoires conservées',e);murs=null;}}
+    suivi(0.84);
     if(r?.kit_&&plan.infos)try{toitures=await poserToitures({root,kit:r.kit_,plan,mtx,addFill,T,addPente});}catch(e){console.warn('Toitures indisponibles',e);toitures=null;}
+    suivi(0.88);
     if(r?.kit_)try{campagne=await creerCampagne({root,plan:planC,kit:r.kit_,mtx,addFill,T,ANISO});campagne.setNight(nuitK);}catch(e){console.warn('Campagne indisponible',e);campagne=null;}
+    suivi(0.91);
     // les véhicules, une fois connus les escaliers, piliers et bâtiments définitifs (obstacles des voies)
     if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),scooters:scootersGares(),world,heightAt,inEsplanade,towerD,surCanal,addPente,addFill,canvasTex});circulation.setNight(nuitK);}
       catch(e){console.warn('Circulation : véhicules indisponibles',e);circulation=null;}
+    suivi(0.95);
     // puis les passants, dont les chemins contournent le mobilier et qui traversent entre les véhicules
     if(city.rues)try{passants=await creerPassants({root,RU:city.rues,mobilier:city.mobilier,world,circulation,addFill,canvasTex,
         places:MURS?plan.bords.P.filter(p=>p.d>=7).map(p=>({s0:p.s0,s1:p.s1,y0:p.side>0?TER_C-p.d+1.5:-TER_C+4,y1:p.side>0?TER_C-4:-TER_C+p.d-1.5,h:0,n:Math.min(6,Math.round((p.s1-p.s0)*p.d/170))})).concat([0,1].map(k=>({s0:spokeS(k)-27,s1:spokeS(k)+27,y0:-27,y1:27,h:0.03,n:12}))):[]});}

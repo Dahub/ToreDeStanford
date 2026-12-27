@@ -23,6 +23,14 @@ python -m http.server 8737
 
 puis ouvrir http://localhost:8737
 
+## Chargement
+
+Tout se charge et se construit derrière l'écran d'attente (`chargement`, en tête d'`index.html` : étapes pondérées et barre de
+progression) : station, ville, monorail, flotte, Astrée détaillée, fichiers de la colonie, puis une visite à blanc de l'anneau et du
+moyeu (`repeter`) qui prépare shaders, textures et reflets. Un fichier manquant n'arrête rien : sa version de repli reste. La colonie
+se construit à chaque arrivée, depuis le cache du navigateur ; un nouveau fichier de la colonie s'ajoute de lui-même à la liste
+(`fichiersColonie`, `surface/surface.js`) s'il passe par ses tables de textures et de modèles. La console donne la durée des étapes.
+
 ## Organisation
 
 | Fichier ou dossier | Rôle |

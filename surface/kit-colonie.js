@@ -49,6 +49,9 @@ const EXTRA = {
   port_orange: { carte: PEINTURE, echelle: 3.0, rugo: 1.0, metal: 0.15, teinte: 0.0, couleur: '#c0642a', usure: '#77756f' },   // livrée des navettes, bornes
 };
 
+// cartes des matériaux propres à la colonie, pour le préchargement (fichiersColonie, surface.js)
+export const fichiersCartes = () => [...new Set(Object.values(EXTRA).map(d => d.carte))].flatMap(c => ['_c', '_n'].map(x => new URL('../ville/materiaux/' + c + x + '.webp', BASE).href));
+
 export async function chargerKitColonie({ THREE, renderer, ANISO = 8, atmo, fichiers = ['habitats.glb'] }) {
   try {
     const draco = new DRACOLoader().setDecoderPath(DRACO);

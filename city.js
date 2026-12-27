@@ -1279,10 +1279,10 @@ function fusionLoin(bm,parent,tronconDe,proxies){const M=new THREE.Matrix4(),p=n
     if(!pr){let vis=true;const L=[];pr={L,get visible(){return vis;},set visible(v){if(v===vis)return;vis=v;for(const [m,I] of L)for(const i of I)m.setVisibleAt(i,v);}};proxies.set(ch,pr);}
     pr.L.push([bm,ids]);}}
 
-async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,ANISO=8,register,onEtape=null,onKit=null}){
+async function assemblerVille({root,plan,mtx,U,fillU,addRect,addCirc,addPente,free,attente,lampes,ANISO=8,register,onEtape=null,onFichier=null,onKit=null}){
   const t0=performance.now(),yieldUI=()=>new Promise(r=>setTimeout(r,0)),B=plan.batiments,K=kitStyles();
   const {chargerKit}=await import('./ville/kit.js');
-  const kit=await chargerKit({nuit:U.uNight,fill:fillU,anisotropie:ANISO});onKit&&onKit(kit);
+  const kit=await chargerKit({nuit:U.uNight,fill:fillU,anisotropie:ANISO,onEtape:onFichier});onKit&&onKit(kit);
   const base=new URL('./modeles/ville/passerelles/',import.meta.url);
   const piecesP=Promise.all([chargerPieces(kit,new URL('passerelles.glb',base).href),fetch(new URL('pieces.json',base)).then(r=>r.json())])
     .catch(e=>{console.warn('Ville : passerelles Blender indisponibles',e);return null;});
