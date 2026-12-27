@@ -275,7 +275,7 @@ export function createFlight(o) {
   css.textContent = `#fhud{position:fixed;inset:0;pointer-events:none;z-index:4;display:none;font:600 13px/18px Sora,system-ui,sans-serif;overflow:hidden}
 .fmk{position:absolute;left:0;top:0;white-space:nowrap;color:#a9e4f7;text-shadow:0 1px 4px #000,0 0 2px #000;will-change:transform}
 .fmk i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border:1.5px solid currentColor;transform:rotate(45deg)}
-.fmk span{position:absolute;left:14px;top:-9px}
+.fmk span{position:absolute;left:14px;top:-9px}.fmk.g:not(.off) span{left:auto;right:14px}
 .fmk.st{color:#ffd79a}.fmk.war{color:#ffb9ae}.fmk.war:not(.flag).off{display:none}
 .fmk.off i{border:0;width:0;height:0;left:-7px;top:-7px;border-left:14px solid currentColor;border-top:7px solid transparent;border-bottom:7px solid transparent;transform:rotate(var(--a))}
 .fmk.off:not(.cle) span{display:none}.fmk.off span{left:-40px;top:10px;text-align:center;width:80px;white-space:normal}
@@ -511,10 +511,10 @@ export function createFlight(o) {
       if (d < T.rad * 0.9) { el.style.display = 'none'; continue; }
       el.style.display = ''; screen(C, sc);
       const on = !sc.behind && sc.x > 30 && sc.x < W - 30 && sc.y > 30 && sc.y < H - 30;
-      if (on) { if (el.classList.contains('off')) el.classList.remove('off'); el.style.transform = `translate(${sc.x}px,${sc.y}px)`; }
+      if (on) { if (el.classList.contains('off')) el.classList.remove('off'); el.classList.toggle('g', sc.x > W - 180); el.style.transform = `translate(${sc.x}px,${sc.y}px)`; }
       else {
         let dx = sc.cx, dy = -sc.cy; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
-        const k = Math.min((W / 2 - 60) / Math.max(Math.abs(dx), 1e-3), (H / 2 - 110) / Math.max(Math.abs(dy), 1e-3));
+        const k = Math.min((W / 2 - 60) / Math.max(Math.abs(dx), 1e-3), Math.max(40, H / 2 - (dy > 0 ? 190 : 110)) / Math.max(Math.abs(dy), 1e-3));   // en bas : au-dessus de la barre et du message
         if (!el.classList.contains('off')) el.classList.add('off');
         el.style.transform = `translate(${W / 2 + dx * k}px,${H / 2 + dy * k}px)`; el.style.setProperty('--a', Math.atan2(dy, dx) + 'rad');
       }
@@ -537,7 +537,7 @@ export function createFlight(o) {
     cat: 'flotte', lieu: 'Chasseur Taon', ici: 'Piloter un chasseur', manettes: true,
     mesures: () => [[fmtN(v.length()) + ' m/s', ap ? 'autopilote' : boostK > 0.5 ? 'boost' : newton ? 'par inertie' : 'consigne ' + fmtN(sp)], [fmtD(p.length()), 'station'], [fmtD(Math.max(0, SECTOR - p.length())), 'limite']],
     court: () => fmtN(v.length()) + ' m/s, station à ' + fmtD(p.length()),
-    actions: [{ nom: 'Vue cockpit', touche: 'V', code: 'KeyV', actif: () => view === 'cockpit', etats: ['poursuite', 'cockpit'], faire: toggleView },
+    actions: [{ nom: 'Vue cockpit', rang: 'Vue', touche: 'V', code: 'KeyV', actif: () => view === 'cockpit', etats: ['poursuite', 'cockpit'], faire: toggleView },
       { nom: 'Inertie', touche: 'G', code: 'KeyG', actif: () => newton, etats: ['arcade', 'newtonien'], faire: toggleNewton },
       { nom: 'Autopilote', touche: 'R', code: 'KeyR', actif: () => !!ap, etats: ['coupé', 'vers la station'], faire: goHome }],
     message: () => locked() || ui.doigt ? '' : 'Cliquer dans la scène pour piloter à la souris',

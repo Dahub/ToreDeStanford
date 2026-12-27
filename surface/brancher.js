@@ -40,6 +40,7 @@ export function surfaceHandler({ preload = false, THREE: T0 = null, renderer: R0
     const root = document.createElement('div'); root.style.cssText = 'position:fixed;inset:0;z-index:9;pointer-events:none';   // sous l'interface de la page (10)
     document.body.append(root);
     const lever = api.ui.sur({ cat: 'col', lieu: 'Arrivée sur Ashar IV', ici: "Revoir l'arrivée", court: 'Préparation de la colonie', message: 'Préparation de la colonie…', sortir: () => { if (num === derniere) { derniere++; lever(); api.back(); } } });
+    api.ui.message('');
     let S;
     try {
       S = pre ? await pre : await buildSurface({ THREE: api.THREE, renderer: api.renderer, ANISO: (api.renderer.capabilities?.getMaxAnisotropy?.() ?? api.renderer.getMaxAnisotropy()), container: root, autoArrival: false });
