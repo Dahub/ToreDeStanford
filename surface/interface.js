@@ -28,6 +28,10 @@ const CSS = `
 .sfui .sf-time button{min-height:30px;padding:0 10px}
 .sf-hint{position:absolute;left:16px;bottom:64px;color:var(--mute);font-size:12px;max-width:min(420px,60vw);text-shadow:0 1px 8px rgba(0,0,0,.7)}
 .sfui:not(.has-back) .sf-back{display:none}
+.sf-cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,.85);box-shadow:0 0 0 1px rgba(0,0,0,.35);display:none}
+.sf-prompt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:10px 20px;font-size:14px;opacity:0;transition:opacity .4s}
+.sfui.free .sf-prompt{opacity:1}.sfui.locked .sf-cross{display:block}
+@media (pointer:coarse){.sf-prompt{display:none}}
 @media (max-width:640px){
   .sf-title h1{font-size:15px}.sf-title p{display:none}.sf-read{font-size:11px}.sf-read b{font-size:12px}
   .sf-dock{gap:6px;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom))}
@@ -39,9 +43,11 @@ const CSS = `
 }`;
 
 const HINTS = {
-  arrival: 'Fin de la descente le long du câble. Glissez pour regarder autour de la cabine.',
-  orbit: 'Glisser : tourner · clic droit ou deux doigts : déplacer · molette ou pincer : zoom · ZQSD/flèches : avancer',
-  walk: 'Glisser : regarder · ZQSD/WASD ou flèches : marcher · Maj : courir · Espace : sauter (0,63 g)',
+  arrival: 'Fin de la descente le long du câble. Clic ou glisser pour regarder autour de la cabine.',
+  orbit: 'Glisser : tourner · clic droit ou deux doigts : déplacer · molette ou pincer : zoom · ZQSD/flèches : avancer · F : voler librement',
+  // mêmes commandes que l'anneau de la station
+  walk: 'Clic pour piloter la vue · ZQSD ou WASD pour avancer · Maj pour courir · Espace pour sauter · F pour voler · Échap pour libérer la souris',
+  fly: 'Clic pour piloter la vue · ZQSD ou WASD pour avancer · Maj pour accélérer · Espace et C pour monter, descendre · F pour marcher · Échap pour libérer la souris',
 };
 
 export function createSurfaceUI(S, { root, onBack = null, arrivalCtx = null, stats = true } = {}) {
@@ -51,12 +57,14 @@ export function createSurfaceUI(S, { root, onBack = null, arrivalCtx = null, sta
     <div class="sf-title"><h1>Ashar IV · Port-Ancre</h1><p>Colonie minière au pied de l'ascenseur spatial</p></div>
     <div class="sf-read"></div>
     <div class="sf-arr"><div class="g"><b class="sf-alt">—</b><span class="sf-sub">altitude</span></div><button type="button" class="sf-skip">Passer l'arrivée</button></div>
+    <div class="sf-cross"></div><div class="sf-prompt">Clic pour regarder autour</div>
     <div class="sf-hint"></div>
     <div class="sf-dock">
       <div class="sf-grp">
         <button type="button" class="sf-back">Revenir à la station</button>
-        <button type="button" class="sf-orbit" aria-pressed="false">Survoler</button>
-        <button type="button" class="sf-walk" aria-pressed="false">Marcher</button>
+        <button type="button" class="sf-walk" aria-pressed="false">Marcher (F)</button>
+        <button type="button" class="sf-fly" aria-pressed="false">Voler (F)</button>
+        <button type="button" class="sf-orbit" aria-pressed="false">Vue orbitale</button>
         <button type="button" class="sf-again">Revoir l'arrivée</button>
         <select class="sf-view" aria-label="Aller à">
           <option value="">Aller à…</option><option value="tour">Tour d'ancrage</option><option value="ville">Ville</option><option value="mine">Mine du cratère</option>
@@ -80,6 +88,10 @@ export function createSurfaceUI(S, { root, onBack = null, arrivalCtx = null, sta
   q('hour').oninput = e => S.setHour(+e.target.value);
   q('orbit').onclick = () => S.setMode('orbit');
   q('walk').onclick = () => S.setMode('walk');
+  q('fly').onclick = () => S.setMode('fly');
+  // le bouton cliqué rend le clavier aux déplacements (sinon Espace le rappuie), le curseur de l'heure aussi
+  el.addEventListener('click', e => { const b = e.target.closest('button'); if (b) b.blur(); });
+  q('hour').addEventListener('change', e => e.target.blur());
   q('again').onclick = () => arrivalCtx ? S.arriveFrom(arrivalCtx) : S.arrive();
   q('skip').onclick = () => S.skipArrival();
   q('back').onclick = () => onBack && onBack();
@@ -95,13 +107,16 @@ export function createSurfaceUI(S, { root, onBack = null, arrivalCtx = null, sta
     fps += (1 / Math.max(dt, 1e-3) - fps) * 0.05; hudT += dt;
     if (hudT < 0.15) return; hudT = 0;
     const s = S.state;
-    if (s.mode !== lastMode) { lastMode = s.mode; el.classList.toggle('arriving', s.mode === 'arrival'); el.classList.toggle('walking', s.mode === 'walk');
-      q('orbit').setAttribute('aria-pressed', s.mode === 'orbit'); q('walk').setAttribute('aria-pressed', s.mode === 'walk'); q('hint').textContent = HINTS[s.mode] || ''; }
+    const m = s.mode === 'walk' && s.fly ? 'fly' : s.mode;
+    el.classList.toggle('locked', s.locked); el.classList.toggle('free', !s.locked && !s.flying && s.mode === 'walk');
+    if (m !== lastMode) { lastMode = m; el.classList.toggle('arriving', s.mode === 'arrival'); el.classList.toggle('walking', s.mode === 'walk');
+      q('orbit').setAttribute('aria-pressed', s.mode === 'orbit'); q('walk').setAttribute('aria-pressed', m === 'walk'); q('fly').setAttribute('aria-pressed', m === 'fly'); q('hint').textContent = HINTS[m] || ''; }
     if (s.arrival) { q('alt').textContent = fmt(s.alt) + ' m';
       q('sub').textContent = `altitude · ${fmt(s.speed * 3.6)} km/h${s.arrival.warp > 1.05 ? ' · temps ×' + fmt(s.arrival.warp) : ''} · arrivée dans ${Math.ceil(s.arrival.left)} s`; }
     if (document.activeElement !== q('hour')) q('hour').value = s.hour.toFixed(2);
     q('hlab').textContent = hh(s.hour) + ' · ' + phase(s.hour);
     q('read').innerHTML = `<b>${s.storm ? 'Tempête de poussière' : '−41 °C · 0,3 bar CO₂/N₂'}</b><br>gravité 0,63 g · jour de 4 h` +
+      (s.mode === 'walk' ? `<br>${s.fly ? 'En vol · ' : ''}${s.alt < 2.2 ? 'Au sol' : 'Altitude ' + fmt(s.alt) + ' m'}` : '') +
       (stats ? `<br>${fmt(fps)} i/s · ${fmt(s.calls)} appels · ${(s.tris / 1e6).toFixed(2)} M tri` : '');
   }
   function dispose() { removeEventListener('keydown', onKey); ro.disconnect(); el.remove(); st.remove(); }

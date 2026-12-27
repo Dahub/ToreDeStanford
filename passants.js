@@ -3,7 +3,7 @@
 //  · réseau : chaque trottoir de planRues (city.js) donne un chemin qui contourne le mobilier (programmation dynamique sur
 //    la largeur libre) ; les chemins se rejoignent aux coins de rue et par les passages piétons dessinés ;
 //  · conduite : on marche à droite, on attend au bord que la voie soit libre, les véhicules laissent finir ceux qui
-//    traversent (vehicules.js), on évite le promeneur ; d'autres attendent le bus, sont assis ou parlent par deux ;
+//    traversent (vehicules.js), on évite le promeneur ; d'autres attendent la navette, sont assis ou parlent par deux ;
 //  · rendu : un appel par silhouette et par distance. La marche est calculée dans le nuanceur d'après les poids portés par
 //    les sommets (voir le script Blender) ; la place de chacun vient de l'attribut aP, pas d'une matrice d'instance
 //    (positionNode passe après l'instanciation en WebGPU).
@@ -11,18 +11,18 @@
 // =====================================================================================================================
 import * as THREE from 'three';
 import {FLOOR,dS,sm,wrapS} from './zones.js';
-import {NOEUDS,TSL,cleUnique} from './rendu.js';
+import {NOEUDS,TSL,cleUnique,partage} from './rendu.js';
 
 const BASE=new URL('./modeles/ville/passants/',import.meta.url);
 const R_PROCHE=38,R_LOIN=330,HK=0.14,HR=0.05,PAS=0.8,RAYON=0.24;
 function hasard(g){let a=(g>>>0)^0x9e3779b9;return ()=>{a|=0;a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
 
-// couleurs linéaires des vêtements
-const HAUTS=[[0.030,0.034,0.042],[0.045,0.060,0.095],[0.55,0.54,0.50],[0.62,0.61,0.58],[0.22,0.035,0.030],[0.060,0.095,0.070],[0.26,0.17,0.085],[0.14,0.145,0.15],[0.09,0.17,0.24],[0.42,0.30,0.10],[0.30,0.115,0.10],[0.10,0.07,0.12]];
-const BAS=[[0.022,0.030,0.052],[0.040,0.058,0.100],[0.020,0.021,0.023],[0.085,0.085,0.088],[0.20,0.155,0.10],[0.055,0.052,0.040]];
-const SOMBRES=[0,1,7,5,6,11];
-const TYPES={costume:{part:0.13,hauts:[0,1,7],bas:[2,3]},manteau:{part:0.10,hauts:SOMBRES},robe:{part:0.09},sweat:{part:0.14,assis:true},ouvrier:{part:0.06,assis:true,hauts:[1,7]},tshirt:{part:0.14,assis:true},
-  short:{part:0.07,assis:true},ancien:{part:0.07,hauts:[5,6,7,2],bas:[3,4,5],lent:0.72,assis:true},tailleur:{part:0.09,hauts:[0,1,2,7,10]},hiver:{part:0.11,assis:true}};
+// couleurs linéaires des tenues : blancs et gris techniques, bleus glacier et pétrole, quelques teintes franches
+const HAUTS=[[0.60,0.61,0.61],[0.42,0.44,0.46],[0.20,0.22,0.24],[0.045,0.048,0.055],[0.34,0.46,0.52],[0.018,0.085,0.110],[0.05,0.07,0.16],[0.52,0.45,0.35],[0.46,0.17,0.035],[0.40,0.055,0.045],[0.17,0.24,0.19],[0.16,0.10,0.24]];
+const BAS=[[0.018,0.020,0.024],[0.050,0.054,0.062],[0.150,0.158,0.168],[0.012,0.045,0.060],[0.40,0.41,0.41],[0.028,0.030,0.065]];
+const TYPES={tunique:{part:0.13,hauts:[0,1,2,3,5,6],bas:[0,1,3],assis:true},manteau:{part:0.10,hauts:[0,1,3,4,5,7,11]},robe:{part:0.09,hauts:[0,1,4,7,8,11]},capuche:{part:0.14,assis:true},technicien:{part:0.06,assis:true},combinaison:{part:0.14,assis:true},
+  sport:{part:0.07,assis:true},ancien:{part:0.07,hauts:[1,2,5,7,10],bas:[1,2,3],lent:0.72},cape:{part:0.09,hauts:[0,1,4,5,7,9,11],bas:[0,1,3]},parka:{part:0.11,assis:true}};
+const ENFANTS=new Set(['combinaison','capuche','sport','parka']);
 
 async function charger(){
   const [{GLTFLoader},{DRACOLoader}]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('three/addons/loaders/DRACOLoader.js')]);
@@ -79,7 +79,7 @@ async function reseau({RU,world,souffle}){
 // aP : pied (x, y, z du repère de l'anneau), lacet · aA : couleur du haut, phase (partie décimale) + 8·peau + cheveux
 // aB : couleur du bas, allure (0…1 marche, −1 assis, −2 debout qui parle) ; taille dans la partie entière du rouge
 const GL_ANIM=`
-attribute vec3 aCoul;attribute vec4 aMat,aP,aA,aB;varying vec3 vCoul;varying float vRug;
+attribute vec3 aCoul;attribute vec4 aMat,aP,aA,aB;varying vec3 vCoul;varying float vRug,vLis;
 vec2 tour(vec2 p,vec2 c,float a){float s=sin(a),k=cos(a);p-=c;return c+vec2(p.x*k-p.y*s,p.x*s+p.y*k);}
 void corps(out vec3 P,out vec3 Nn){float w=aB.w,A=clamp(w,0.,1.),S=step(-1.5,w)*step(w,-.5),Q=step(w,-1.5),ph=fract(aA.w)*6.2831853,j=aMat.y,b=aMat.w,L=abs(j),R=abs(b),sj=sign(j),sb=sign(b),sn=sin(ph),cs=cos(ph);
   float th=.44*A*sj*sn+S*1.5,kn=A*(.10+.90*max(0.,sj*cs))+S*1.5,ta=-.40*A*sb*sn+S*.55+Q*.12,el=.16+.22*A+S*.75+Q*(.75+.55*sin(ph*2.+sb*1.3))*step(0.,sb+sin(ph)*.8);
@@ -91,13 +91,13 @@ void corps(out vec3 P,out vec3 Nn){float w=aB.w,A=clamp(w,0.,1.),S=step(-1.5,w)*
   vec3 fx=tg*c+vec3(0.,s,0.),fz=tg*s-vec3(0.,c,0.);P=aP.xyz+fx*q.x+up*q.y+fz*q.z;Nn=fx*n.x+up*n.y+fz*normal.z;}
 vec3 teinteCorps(){float t=aMat.z,i=floor(aA.w),pe=floor(i/8.)/7.,ch=i-floor(i/8.)*8.;
   vec3 pk=mix(vec3(.075,.036,.022),vec3(.60,.36,.255),pe),hr=mix(mix(vec3(.010,.008,.007),vec3(.13,.062,.026),min(ch/4.,1.)),mix(vec3(.40,.25,.10),vec3(.42,.42,.43),step(6.5,ch)),step(4.5,ch));
-  vec3 c=vec3(1.);c=mix(c,aA.rgb,step(.12,t));c=mix(c,vec3(fract(aB.x),aB.yz),step(.37,t));c=mix(c,pk,step(.62,t));c=mix(c,hr,step(.87,t));return c;}
+  vec3 c=vec3(1.);c=mix(c,aA.rgb,step(.12,t));c=mix(c,vec3(fract(aB.x),aB.yz),step(.37,t));c=mix(c,pk,step(.62,t));c=mix(c,hr,step(.87,t));c=mix(c,mix(mix(vec3(.45,.86,1.),vec3(1.,.74,.42),step(2.5,ch)),vec3(.50,1.,.72),step(5.5,ch)),step(1.12,t));return c;}
 `;
-function matiere(addFill){
+function matiere(addFill,lisere){
   const m=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.85,metalness:0,envMapIntensity:0.9});
-  if(!NOEUDS){addFill(m,'passant',sh=>{
-      sh.vertexShader=GL_ANIM+sh.vertexShader.replace('#include <beginnormal_vertex>','vec3 pasP,objectNormal;corps(pasP,objectNormal);').replace('#include <begin_vertex>','vec3 transformed=pasP;vCoul=aCoul*teinteCorps();vRug=aMat.x;');
-      sh.fragmentShader='varying vec3 vCoul;varying float vRug;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vCoul;').replace('#include <roughnessmap_fragment>','float roughnessFactor=vRug;');});return m;}
+  if(!NOEUDS){addFill(m,'passant',sh=>{sh.uniforms.uLisere=lisere;
+      sh.vertexShader=GL_ANIM+sh.vertexShader.replace('#include <beginnormal_vertex>','vec3 pasP,objectNormal;corps(pasP,objectNormal);').replace('#include <begin_vertex>','vec3 transformed=pasP;vCoul=aCoul*teinteCorps();vRug=aMat.x;vLis=step(1.12,aMat.z);');
+      sh.fragmentShader='uniform float uLisere;varying vec3 vCoul;varying float vRug,vLis;\n'+sh.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=vCoul;').replace('#include <roughnessmap_fragment>','float roughnessFactor=vRug;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vCoul*vLis*uLisere;');});return m;}
   const {attribute,vec2,vec3,float,sin,cos,step,smoothstep,mix,max,min,fract,floor,sign,abs,clamp,normalize,varying,positionGeometry:G,normalGeometry:H,transformNormalToView}=TSL;addFill(m);
   const co=attribute('aCoul','vec3'),ma=attribute('aMat','vec4'),aP=attribute('aP','vec4'),aA=attribute('aA','vec4'),aB=attribute('aB','vec4');
   const w=aB.w,A=clamp(w,0,1),S=step(-1.5,w).mul(step(w,-0.5)),Q=step(w,-1.5),ph=fract(aA.w).mul(6.2831853).toVar(),j=ma.y,b=ma.w,L=abs(j),R=abs(b),sj=sign(j),sb=sign(b),sn=sin(ph),cs=cos(ph);
@@ -113,7 +113,9 @@ function matiere(addFill){
   const t=ma.z,i=floor(aA.w),pe=floor(i.div(8)).div(7),ch=i.sub(floor(i.div(8)).mul(8));
   const pk=mix(vec3(0.075,0.036,0.022),vec3(0.60,0.36,0.255),pe),hr=mix(mix(vec3(0.010,0.008,0.007),vec3(0.13,0.062,0.026),min(ch.div(4),1)),mix(vec3(0.40,0.25,0.10),vec3(0.42,0.42,0.43),step(6.5,ch)),step(4.5,ch));
   let q=mix(vec3(1),aA.rgb,step(0.12,t));q=mix(q,vec3(fract(aB.x),aB.y,aB.z),step(0.37,t));q=mix(q,pk,step(0.62,t));q=mix(q,hr,step(0.87,t));
-  m.colorNode=varying(co.mul(q));m.roughnessNode=ma.x;return cleUnique(m,'passant');}
+  // liserés lumineux des tenues : trois teintes, tirées avec les cheveux
+  q=mix(q,mix(mix(vec3(0.45,0.86,1),vec3(1,0.74,0.42),step(2.5,ch)),vec3(0.50,1,0.72),step(5.5,ch)),step(1.12,t));
+  const cv=varying(co.mul(q));m.colorNode=cv;m.emissiveNode=(m.emissiveNode||vec3(0)).add(cv.mul(varying(step(1.12,t))).mul(partage(lisere)));m.roughnessNode=ma.x;return cleUnique(m,'passant');}
 
 // -------------------------------------------------------------------------------------------------------------- habitants
 export async function creerPassants({root,RU,mobilier=[],places=[],world,circulation,addFill,canvasTex}){
@@ -122,7 +124,7 @@ export async function creerPassants({root,RU,mobilier=[],places=[],world,circula
   const habiller=(assis=false)=>{let nom;do{let k=R()*total;for(nom of noms){k-=TYPES[nom].part;if(k<=0)break;}}while(assis&&!TYPES[nom].assis);const t=TYPES[nom];
     let h=HAUTS[t.hauts?pick(t.hauts):Math.floor(R()*HAUTS.length)],b=BAS[t.bas?pick(t.bas):Math.floor(R()*BAS.length)];const v=0.8+R()*0.45;
     // taille : 0,80 + 0,05 × rang ; quelques enfants
-    const enfant=(nom==='tshirt'||nom==='sweat'||nom==='short')&&R()<0.16,taille=enfant?-2-Math.floor(R()*3):3+Math.floor(R()*4);
+    const enfant=ENFANTS.has(nom)&&R()<0.14,taille=enfant?-2-Math.floor(R()*3):3+Math.floor(R()*4);
     return {nom,h:h.map(c=>Math.min(0.9,c*v)),b,taille,tete:8*Math.floor(R()*8)+(nom==='ancien'?7:Math.min(7,Math.floor(Math.pow(R(),1.3)*8))),ph:R(),vm:(1.12+R()*0.42)*(t.lent||1)*(enfant?0.9:1),v:0,rot:0,s:0,y:0,h0:HK,allure:0,off:0,ex:0,ey:0,cote:0.2+R()*0.5,att:0};};
   // promeneurs : d'autant plus nombreux que le trottoir est au cœur de la ville
   for(const e of Q.trottoirs){if(e.L<14)continue;const pas=e.a.ceint?46:e.a.mono?17:e.bas?17:25;for(let x=R()*pas;x<e.L;x+=pas*(0.4+R()*1.2)){const d=R()<0.5?1:-1,duo=R()<0.2,v=habiller();Object.assign(v,{e,x,d});V.push(v);
@@ -141,7 +143,7 @@ export async function creerPassants({root,RU,mobilier=[],places=[],world,circula
   for(const p of places)for(let i=0;i<p.n;i++)for(let k=0;k<6;k++)if(duo(p.s0+1+R()*(p.s1-p.s0-2),p.y0+0.8+R()*(p.y1-p.y0-1.6),p.h))break;
 
   // ---- maillages
-  const grp=new THREE.Group();grp.name='passants';root.add(grp);const mat=matiere(addFill),compte=n=>Math.max(1,V.reduce((a,v)=>a+(v.nom===n),0));
+  const grp=new THREE.Group();grp.name='passants';root.add(grp);const lisere={value:0.45},mat=matiere(addFill,lisere),compte=n=>Math.max(1,V.reduce((a,v)=>a+(v.nom===n),0));
   const lot=(nom,n)=>{const g=G.get(nom),l={n:0,max:n,g};for(const k of['aP','aA','aB']){l[k]=new THREE.InstancedBufferAttribute(new Float32Array(n*4),4);l[k].setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,l[k]);}g.instanceCount=0;
     const m=new THREE.Mesh(g,mat);m.name='passant:'+nom;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.visible=false;m.userData.noAO=true;grp.add(m);l.m=m;return l;};
   const L1={},L2={};for(const n of noms){L1[n]=lot(n,Math.min(40,compte(n)));L2[n]=lot(n+'_loin',Math.min(260,compte(n)));}
@@ -205,5 +207,5 @@ export async function creerPassants({root,RU,mobilier=[],places=[],world,circula
   // le promeneur ne passe pas à travers les gens ; déjà au contact, il peut toujours s'éloigner
   const avant=world.mobile;let joueur=null;world.mobile=(s,y,h,rad)=>{if(avant?.(s,y,h,rad))return true;if(!joueur)return false;for(const v of pres){if(Math.abs(h-v.h0)>1.8)continue;const d=Math.hypot(dS(s,v.s),y-v.y);if(d<0.42&&d<Math.hypot(dS(joueur.s,v.s),joueur.y-v.y)-0.002)return true;}return false;};
   const stats={habitants:V.length,marcheurs,trottoirs:Q.trottoirs.length,km:Math.round(Q.longueur/100)/10,liens:Q.liens.length,traversees:Q.traversees};console.info('Passants',stats);
-  return {update:(dt,p)=>{joueur=p;update(dt,p);},gens:V,reseau:Q,stats,groupe:grp,traversent,activer(b){actif=b;}};
+  return {update:(dt,p)=>{joueur=p;update(dt,p);},gens:V,reseau:Q,stats,groupe:grp,traversent,setNight(k){lisere.value=0.45+0.75*k;},activer(b){actif=b;}};
 }

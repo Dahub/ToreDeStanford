@@ -28,8 +28,8 @@
 //    arrive(alt?, speed?)    rejoue l'arrivée en cabine depuis alt mètres
 //    arriveFrom(ctx)         idem depuis le ctx de enterSurface(ctx) de la station :
 //                            { altitude m, speed m/s, sunElevation °, sunAzimuth ° (du nord vers l'est), solarTime h sur 24 }
-//    skipArrival()           termine l'arrivée tout de suite (vue de la tour en orbite)
-//    setMode('orbit'|'walk') ; goTo(id) avec id dans POIS ; LIEUX = [{id, nom, sous:[{id, nom}]}] pour un menu :
+//    skipArrival()           termine l'arrivée tout de suite (vue de la tour, en vol libre)
+//    setMode('orbit'|'walk'|'fly') : orbite, à pied, vol libre (commandes de l'anneau, controles.js) ; goTo(id) avec id dans POIS ; LIEUX = [{id, nom, sous:[{id, nom}]}] pour un menu :
 //      Ascenseur spatial : tour, plateforme, tension, cable, baies, baie-nord, baie-est, quai
 //      Ville : ville, dome-forum, dome-jardins, dome-ouest, serres, quartiers, habitats, antennes
 //      Mine du cratère : mine, fosse, usine, convoyeur · Astroport : astroport, aires, piste, terminal
@@ -37,7 +37,7 @@
 //  Pied de l'ascenseur (ancrage.js) : 4 rubans de 5 m en carré de 20 m, entretoises tous les 50 m, rails et conduites ;
 //  grimpeurs de fret de 140 m (12 conteneurs) et passagers de 40 m (anneau vitré, celui de l'arrivée).
 //    setView(pos, cible) : place la caméra en orbite (Vector3) ; setHour(h), setTimeScale(k), setStorm(bool), setActive(bool : écoute du clavier et de la souris)
-//    state                   { mode, alt, speed (m/s réels), hour, timeScale, storm, arrival:{left,total,warp}|null, calls, tris }
+//    state                   { mode, fly (vol libre), flying (trajet animé vers un lieu), locked (souris capturée), alt, speed (m/s réels), hour, timeScale, storm, arrival:{left,total,warp}|null, calls, tris }
 //  Branchement prêt à l'emploi sur la station : voir brancher.js (surfaceHandler) ; interface : interface.js (createSurfaceUI)
 //    composer, POIS, stats
 //  Rendu : l'appelant fixe renderer.shadowMap.enabled = true AVANT le premier rendu (le module le fait aussi).
@@ -47,15 +47,18 @@ import { NOEUDS } from '../rendu.js';
 const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders et chaîne de rendu de la surface en TSL
 import { heightAt, roadDist, ROADS, SITE, DAY, TILT, PLANET_R } from './site.js';
 import { makeAtmo, buildSky, skyState } from './ciel.js';
-import { buildSiteMaps, buildTerrain, buildRocks, solDessine } from './terrain.js';
-import { loadTextures, makeMaterials } from './materiaux.js';
+import { buildSiteMaps, buildTerrain, buildRocks, solDessine, ROCHES } from './terrain.js';
+import { loadTextures, makeMaterials, fichiersTextures } from './materiaux.js';
 import { buildColony } from './colonie.js';
-import { chargerKitColonie } from './kit-colonie.js';
+import { chargerKitColonie, fichiersCartes } from './kit-colonie.js';
 // modèles Blender de la colonie (modeles/colonie/, un par lot, docs/colonie-realiste.md), chargés ensemble ; un lot pas
 // encore modélisé n'a pas de fichier : il est sauté et sa section garde ses formes simples
 const KIT_COLONIE = ['habitats.glb', 'domes.glb', 'voutes.glb', 'urbain.glb', 'industrie.glb', 'astroport.glb', 'engins.glb'];
 import { buildAnchor, ANCH, PAX_R, BAYS, PAX_BAY } from './ancrage.js';
 import { createControls } from './controles.js';
+// modèles et textures de la colonie, que la page précharge derrière son écran de chargement (le reste est commun avec la station)
+export const fichiersColonie = () => [...KIT_COLONIE.map(f => new URL('../modeles/colonie/' + f, import.meta.url).href), ROCHES,
+  ...fichiersCartes(), ...fichiersTextures(new URL('../', import.meta.url).href)];
 
 export async function buildSurface({ THREE, renderer, ANISO = 8, container = null, startAlt = 20000, arrivalDuration = 70, autoArrival = true, arrival: fromCtx = null,
   hour = 1.45, timeScale = 60, lowEnd = null, onProgress = () => { } } = {}) {
@@ -268,7 +271,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
 
   // ---------------------------------------------------------------- temps, tempête
   let simT = ((hour % 4) + 4) % 4 * 3600, scale = timeScale, stormTarget = 0, storm = 0, lastSun = null;
-  const sunDir = V3(), sk = {}, camAlt = { v: 0 };
+  const sunDir = V3(), focusV = V3(), sk = {}, camAlt = { v: 0 };
   let exposure = 1;
   function sunAt(s) { const a = 2 * Math.PI * (s / DAY - 0.5); sunDir.set(-Math.sin(a), Math.cos(a) * Math.cos(TILT), Math.cos(a) * Math.sin(TILT)).normalize(); return sunDir; }
   const starRot = new THREE.Matrix3(), m4 = new THREE.Matrix4(), axisV = V3(0, -Math.sin(TILT), Math.cos(TILT)).normalize();
@@ -323,16 +326,18 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     sky.uni.uCableTop.value = elevState.top;
     for (let i = 0; i < 8; i++) sky.uni.uCabs.value[i] = elevState.sky[i] ?? 0;
     // ombres : cadre qui suit la zone regardée
-    const focus = ctl.mode === 'orbit' ? ctl.orbit.target : camera.position;
+    // en vol libre, le cadre grandit avec la hauteur, par paliers (sinon les ombres fourmillent), et se place devant la caméra
+    const libre = ctl.mode === 'walk', Sv = camAlt.v < 60 ? 160 : camAlt.v < 160 ? 320 : camAlt.v < 400 ? 650 : 1300;
+    const focus = ctl.mode === 'orbit' ? ctl.orbit.target : libre && Sv > 160 ? camera.getWorldDirection(focusV).setY(0).normalize().multiplyScalar(Sv * 0.6).add(camera.position) : camera.position;
     const camD = ctl.mode === 'orbit' ? camera.position.distanceTo(ctl.orbit.target) : 0;
-    const S = ctl.mode === 'walk' ? 160 : arrival ? 420 : THREE.MathUtils.clamp(camD * 0.9, 150, 1300);
+    const S = libre ? Sv : arrival ? 420 : THREE.MathUtils.clamp(camD * 0.9, 150, 1300);
     const sc = sun.shadow.camera; if (sc.right !== S) { sc.left = -S; sc.right = S; sc.top = S; sc.bottom = -S; sc.updateProjectionMatrix(); }
     const tex = 2 * S / SM, fx = Math.round(focus.x / tex) * tex, fz = Math.round(focus.z / tex) * tex, fy = sol(fx, fz);
     // biais d'ombre à la mesure du pixel d'ombre : fixe (2,4 m), il effaçait l'ombre des petits objets
     sun.shadow.normalBias = THREE.MathUtils.clamp(tex * 1.4, 0.1, 0.7); sun.shadow.bias = -THREE.MathUtils.clamp(tex * 2.5, 0.12, 2.2) / 5990;
     sun.target.position.set(fx, fy, fz); sun.position.set(fx, fy, fz).addScaledVector(s, 3000); sun.target.updateMatrixWorld();
     sun.castShadow = s.y > -0.02 && storm < 0.9;
-    headlamp.intensity = ctl.mode === 'walk' ? 180 * Math.max(night, storm * 0.9) : 0;
+    headlamp.intensity = libre && !ctl.vole ? 180 * Math.max(night, storm * 0.9) : 0;
     // poussière
     dmat.uniforms.uT.value = t; dmat.uniforms.uCam.value.copy(camera.position); dmat.uniforms.uCol.value.copy(sk.fog).multiplyScalar(1.4).addScalar(0.02);
     dmat.uniforms.uA.value = 0.1 + 0.75 * storm; dmat.uniforms.uWind.value.set(6 + 30 * storm, 0.3, 2 + 10 * storm);
@@ -372,18 +377,19 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   if (fromCtx) arriveFrom(fromCtx); else if (autoArrival) arrive(startAlt); else { camera.position.set(900, 520, 1100); ctl.setMode('orbit', { force: true }); ctl.orbit.target.set(0, 120, 0); ctl.orbit.update(); }
   update(0, 0);
   try { if (PP.compile) await PP.compile(); else await renderer.compileAsync(scene, camera); } catch (_) { }
+  ctl.setActive(true);
   prog(1, 'Prêt');
 
   return {
     scene, camera, update, render, resize, dispose, composer, POIS, stats, anc,
     anchor: V3(0, ANCH.deck, 0), ground: V3(0, 0, 0), heightAt: sol, LIEUX,
     arrive, arriveFrom, skipArrival, goTo,
-    setMode: m => { endArrival(); ctl.setMode(m); },
+    setMode: m => { endArrival(); if (m === 'orbit') ctl.setMode(m); else if (m === 'walk' && ctl.mode !== 'walk') ctl.setMode('walk'); else ctl.voler(m === 'fly'); },
     setHour: h => { simT = ((h % 4) + 4) % 4 * 3600; }, setTimeScale: k => { scale = k; }, setStorm: on => { stormTarget = on ? 1 : 0; },
     setActive: a => ctl.setActive(a),
     setView: (pos, target) => { endArrival(); ctl.setMode('orbit'); ctl.orbit.target.copy(target); camera.position.copy(pos); ctl.orbit.update(); },
     get state() {
-      return { mode: arrival ? 'arrival' : ctl.mode, alt: camAlt.v, speed: arrival ? arrival.speed : ctl.mode === 'walk' ? ctl.speed() : 0, hour: simT / 3600, timeScale: scale,
+      return { mode: arrival ? 'arrival' : ctl.mode, fly: ctl.vole, flying: ctl.flying, locked: ctl.locked, alt: camAlt.v, speed: arrival ? arrival.speed : ctl.mode === 'walk' ? ctl.speed() : 0, hour: simT / 3600, timeScale: scale,
         storm: stormTarget > 0, arrival: arrival ? { left: Math.max(0, arrival.dur - arrival.t), total: arrival.dur, warp: arrival.warp } : null, calls: stats.calls, tris: stats.tris };
     },
   };

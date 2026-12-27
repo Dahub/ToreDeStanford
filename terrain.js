@@ -255,5 +255,7 @@ export function buildTerrain({parent,ANISO,fillU,hook}){
     put(U.tAlb,await loadLayerArray('diff',true,ANISO,onStep));
     put(U.tNor,await loadLayerArray('nor_gl',false,ANISO,onStep));
   }
-  return {meshes,water,WY,grass,update,loadTextures,dataTex,darken,waterU:wU,waterMat};
+  // herbe coupée sous une dalle (stations de recharge) : L(x, v) → point de l'anneau, x dans [0, prof], v dans ± larg/2
+  function tondre(L,prof,larg){for(let x=-0.4;x<=prof+0.4;x+=0.5)for(let v=-larg/2-0.4;v<=larg/2+0.4;v+=0.5){const [s,y]=L(x,v),i=((Math.round(s/ds)%NS)+NS)%NS,j=Math.round(y+HALF);if(j<0||j>=NY)continue;const d=(j*NS+i)*4;data[d+1]=0;data[d+3]=0;}dataTex.needsUpdate=true;}
+  return {meshes,water,WY,grass,update,tondre,loadTextures,dataTex,darken,waterU:wU,waterMat};
 }
