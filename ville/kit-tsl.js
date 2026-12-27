@@ -18,6 +18,7 @@
 // ============================================================================
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
+import { lueurNoeud } from '../lueur.js';
 const {
   Fn, uv, texture, textureLoad, uniform, materialEmissive, materialRoughness,
   vec2, vec3, vec4, float, int, ivec2, floor, fract, sin, dot, clamp, mix, smoothstep, step, pow, abs,
@@ -95,7 +96,7 @@ export function creerMateriauTSL(nom, def, K) {
 
   // uniformes : réglages partagés du kit ({ value } lus à chaque objet) et constantes du matériau
   const r = partage;
-  const uNuit = r(K.nuit), uFill = r(K.fill), uSale = r(K.reglages.sale);
+  const uNuit = r(K.nuit), uFill = r(K.fill), uSale = r(K.reglages.sale).mul(def.sale ?? 1);
   const uNeonJour = r(K.reglages.neonJour), uNeonNuit = r(K.reglages.neonNuit), uFenJour = r(K.reglages.fenJour), uFenNuit = r(K.reglages.fenNuit);
   const uTeinte = uniform(def.teinte ?? 0), uIntens = uniform(def.intensite ?? 1), uAllumees = uniform(def.allumees ?? 0.55);
   const uRangs = uniform(new THREE.Vector2(...(def.rangs || [0, 4])));
@@ -115,8 +116,19 @@ export function creerMateriauTSL(nom, def, K) {
     const vig = smoothstep(0.0, 0.1, luv.x).mul(smoothstep(1.0, 0.9, luv.x)).mul(smoothstep(0.0, 0.16, luv.y)).mul(smoothstep(1.0, 0.86, luv.y)).toVar('kitVig');
     m.colorNode = vec4(room.rgb.mul(0.16).mul(mix(0.45, 1.0, vig)), 1.0);   // color_fragment retiré : pas de teinte
     const fenE = room.rgb.mul(room.a.mul(1.6).add(0.3)).mul(mix(0.25, 1.0, lit)).mul(mix(0.0, 1.0, lit.add(0.12))).mul(mix(0.4, 1.0, vig));
-    m.emissiveNode = fenE.mul(mix(uFenJour, uFenNuit, uNuit));
-    return fini(m, { fen, neon, vitre, cut: !!cut, trans });
+    if (def.reflet) {
+      // mur-rideau (verre à couche, materiaux.json reflet) : le reflet domine le jour (couleur = teinte de la couche, métal
+      // élevé), la pièce derrière se devine et s'allume la nuit ; chaque vitre a sa teinte et une inclinaison de quelques
+      // milliradians : les vitrages d'un vrai mur-rideau ne sont jamais coplanaires, les reflets se brisent d'une vitre à l'autre
+      const hp = kitH(vec2(wid.mul(2.31).add(0.7), sd.add(3.3))), hq = kitH(vec2(wid.mul(0.73).add(9.1), sd.mul(1.3).add(1.1)));
+      m.colorNode = vec4(couleur.mul(mix(0.8, 1.12, hp)).add(room.rgb.mul(0.05).mul(vig)), 1.0);
+      m.roughnessNode = clamp(materialRoughness.add(hp.mul(0.05)), 0.02, 1.0);
+      m.normalNode = TSL.normalView.add(vec3(hq.sub(0.5), hp.sub(0.5), 0.0).mul(def.reflet * 0.04)).normalize();
+      m.emissiveNode = fenE.mul(mix(uFenJour.mul(0.4), uFenNuit, uNuit));
+      return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
+    }
+    m.emissiveNode = fenE.mul(mix(uFenJour.mul(def.jour ?? 1), uFenNuit, uNuit));
+    return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false });
   }
 
   const sale = !neon && !vitre, pous = sale && K.poussiere != null;
@@ -151,8 +163,8 @@ export function creerMateriauTSL(nom, def, K) {
   })();
   m.roughnessNode = clamp(materialRoughness.mul(rA), 0.04, 1.0);
   m.emissiveNode = neon ? materialEmissive.mul(mix(uNeonJour, uNeonNuit, uNuit).mul(uIntens))
-    : materialEmissive.add(kitBase.mul(uFill));   // même lumière d'appoint que addFill (index.html)
-  return fini(m, { fen, neon, vitre, cut: !!cut, trans });
+    : materialEmissive.add(kitBase.mul(lueurNoeud().add(uFill)));   // même lumière d'appoint que addFill (index.html), et lueur des enseignes
+  return fini(m, { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false, intens: def.intensite ?? 1 });
 }
 
 // un programme par matériau : uTeinte, uIntens, uAllumees, uRangs… lui sont propres (WebGPURenderer partagerait sinon

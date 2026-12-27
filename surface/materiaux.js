@@ -24,6 +24,9 @@ export function loadTextures(THREE, ANISO, base, own) {
     corrN: ld('corrug_nor'), corrR: ld('corrug_arl'), ribN: ld('ribbed_nor'), ribR: ld('ribbed_arl'),
     wall: ld('concrete_wall_008', true), facade: ld('rectangular_facade_tiles', true), pav: ld('concrete_pavers_02_diff', true), pavN: ld('concrete_pavers_02_nor_gl'),
   };
+  // géologie à grande échelle et relief fin du sol (blender/colonie_sol.py)
+  for (const [k, n] of [['geo', 'sol_geo'], ['relief', 'sol_relief'], ['pierre', 'sol_roche_c'], ['pierreN', 'sol_roche_n']]) { const t = T[k] = L.load(base + 'modeles/colonie/materiaux/' + n + '.webp', undefined, undefined, e => console.warn('surface : texture manquante', n, e)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; own.tex.add(t); }
+  T.pierre.colorSpace = THREE.SRGBColorSpace;
   T.rockC = T.rock; T.ready = Promise.all(ps);
   return T;
 }
@@ -80,7 +83,7 @@ export function makeMaterials(THREE, ANISO, atmo, T, own) {
   std('jaune', { color: 0xc9951a, roughness: 0.55, metalness: 0.2, normalMap: T.wornN, roughnessMap: T.wornR });
   std('beton', { color: 0xb49c86, map: T.conc, normalMap: T.concN, roughness: 0.92 });
   std('tole', { color: 0xa39d92, roughness: 0.5, metalness: 0.5, normalMap: T.corrN, roughnessMap: T.corrR });
-  std('regolithe', { color: new THREE.Color(1.1, 0.72, 0.5), map: T.sand, normalMap: T.sandN, roughness: 1.0 });
+  std('regolithe', { color: new THREE.Color(1.05, 0.78, 0.62), map: T.sand, normalMap: T.sandN, roughness: 1.0 });
   std('radiateur', { color: 0x3a3e44, roughness: 0.35, metalness: 0.8, normalMap: T.ribN });
   std('cable', { color: 0x4a4744, roughness: 0.45, metalness: 0.7 });
   std('fenetres', { color: 0xffffff, map: win.map, emissive: 0xffffff, emissiveMap: win.emis, emissiveIntensity: 1, roughness: 0.45, metalness: 0.2 });

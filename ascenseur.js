@@ -133,8 +133,8 @@ export function buildElevator(o) {
     paint: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.35, normalMap: photo('hull_nor'), normalScale: new THREE.Vector2(0.7, 0.7) }),
     metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.75, normalMap: photo('ribbed_nor'), normalScale: new THREE.Vector2(0.5, 0.5) }),
     cont: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.3, normalMap: photo('corrug_nor'), normalScale: new THREE.Vector2(1.1, 1.1) }),
-    rock: (() => { const ld = (f, srgb) => { const t = loader.load(new URL('./tex/g/' + f, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
-      return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.06, map: ld('aerial_rocks_02_diff.jpg', true), normalMap: ld('aerial_rocks_02_nor_gl.jpg'), normalScale: new THREE.Vector2(1.6, 1.6) }); })(),
+    rock: (() => { const ld = (f, srgb) => { const t = loader.load(new URL('./modeles/colonie/materiaux/' + f, import.meta.url).href); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = ANISO; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; return t; };
+      return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0.06, map: ld('sol_roche_c.webp', true), normalMap: ld('sol_roche_n.webp'), normalScale: new THREE.Vector2(1.6, 1.6) }); })(),
     lamp: new THREE.MeshBasicMaterial({ vertexColors: true }),
     flash: new THREE.MeshBasicMaterial({ color: new THREE.Color(8, 8, 8.5) }),
     win: winMat,
@@ -143,7 +143,7 @@ export function buildElevator(o) {
     metal: cutPatch(M.metal.clone(), 'met'), lamp: cutPatch(new THREE.MeshBasicMaterial({ vertexColors: true }), 'lamp') };
 
   // ------------------------------------------------ petit atelier de géométrie (couleurs par sommet, UV à l'échelle du monde)
-  const COL = { white: 0xd9dcdf, offw: 0xc4c9ce, grey: 0x7d848b, dark: 0x2b3036, black: 0x141618, orange: 0xd9601c, rust: 0x7a3a1c, rust2: 0x5d2f1c, cgrey: 0x6e747b, blue: 0x1c2740, ribbon: 0x3a3f46, rail: 0xa7adb3, pipe: 0x5a5f66, yellow: 0xc9a21c };
+  const COL = { white: 0xbdc0c2, offw: 0x8b9095, grey: 0x7d848b, dark: 0x2b3036, black: 0x141618, orange: 0xd9601c, rust: 0x7a3a1c, rust2: 0x5d2f1c, cgrey: 0x6e747b, blue: 0x1c2740, ribbon: 0x3a3f46, rail: 0xa7adb3, pipe: 0x5a5f66, yellow: 0xc9a21c };
   const _c = new THREE.Color();
   function kit() {
     const parts = [];
@@ -482,6 +482,12 @@ export function buildElevator(o) {
     const dk = [[-150, 150, -175, -30], [-150, 150, 30, 70], [-150, -30, -30, 30], [30, 150, -30, 30]];
     for (const [x0, x1, z0, z1] of dk) { P.box(x1 - x0, 4, z1 - z0, [(x0 + x1) / 2, DECK_Y, (z0 + z1) / 2], COL.offw); termBoxes.push([(x0 + x1) / 2, DECK_Y, (z0 + z1) / 2, (x1 - x0) / 2, 3, (z1 - z0) / 2]); }
     for (let x = -150; x <= 150; x += 30) Mt.box(2, 6, 245, [x, DECK_Y - 5, -52], COL.grey);
+    // sous-face : plaques de tons variés, coffrets et conduites entre les poutres (elle fait face à la planète et au soleil)
+    { const h = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+      for (const [x0, x1, z0, z1] of dk) for (let x = -135; x <= 135; x += 30) for (let z = -165; z <= 65; z += 18) { const a = Math.max(x - 13.5, x0 + 1), b = Math.min(x + 13.5, x1 - 1), c = Math.max(z - 8.5, z0 + 1), d = Math.min(z + 8.5, z1 - 1); if (b - a < 4 || d - c < 4) continue;
+        const q = h(x, z), col = q < 0.18 ? COL.dark : q < 0.42 ? COL.grey : q < 0.47 ? COL.rust : q < 0.62 ? COL.offw : COL.cgrey; P.box(b - a, 0.5, d - c, [(a + b) / 2, DECK_Y - 2.2, (c + d) / 2], col);
+        if (h(z, x) < 0.35 && b - a > 20) { P.box(9, 3, 7, [(a + b) / 2 - 5, DECK_Y - 4, (c + d) / 2], COL.grey); P.box(5, 2, 5, [(a + b) / 2 + 6, DECK_Y - 3.4, (c + d) / 2], COL.dark); } }
+      for (const x of [-105, -45, 45, 105]) for (const e of [-3, 0, 3]) Mt.box(1.3, 1.3, 230, [x + e, DECK_Y - 3.4, -52], e ? COL.pipe : COL.yellow); }
     for (const z of [-175, 70]) P.box(300, 1, 1.5, [0, DECK_Y + 2.5, z], COL.yellow);
     P.box(18, 34, 18, [-128, DECK_Y + 19, 52], COL.white); P.box(18.2, 2, 18.2, [-128, DECK_Y + 28, 52], COL.orange); W.box(18.4, 3, 18.4, [-128, DECK_Y + 32, 52], 0xffffff);
     termBoxes.push([-128, DECK_Y + 19, 52, 10, 17, 10]);
@@ -541,14 +547,19 @@ export function buildElevator(o) {
   // ------------------------------------------------ contrepoids : astéroïde capturé aménagé, station de lest, radiateurs géants
   {
     const g = new THREE.Group(); g.name = 'contrepoids'; g.position.copy(CW); root.add(g);
-    const ico = new THREE.IcosahedronGeometry(1, 5); ico.deleteAttribute('normal'); ico.deleteAttribute('uv');
+    const ico = new THREE.IcosahedronGeometry(1, 44); ico.deleteAttribute('normal'); ico.deleteAttribute('uv');
     const geo = mergeVertices(ico), pa = geo.attributes.position, col = new Float32Array(pa.count * 3), uv = new Float32Array(pa.count * 2), d = V3(), pitC = V3(0.6, -0.5, 0.62).normalize();
-    for (let i = 0; i < pa.count; i++) { d.fromBufferAttribute(pa, i).normalize(); const R0 = rockR(d);
+    // bruit de valeur 3D : relief fin (±7 m) et grandes taches, pour que la texture répétée ne se voie pas de loin
+    const hs = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+    const vn = (x, y, z) => { const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = t => t * t * (3 - 2 * t), u = f(x - X), v = f(y - Y), w = f(z - Z), l = (a, b, t) => a + (b - a) * t;
+      const pl = k => l(l(hs(X, Y, Z + k), hs(X + 1, Y, Z + k), u), l(hs(X, Y + 1, Z + k), hs(X + 1, Y + 1, Z + k), u), v); return l(pl(0), pl(1), w); };
+    const fbm = (q, k) => { let s = 0, a = 0.5; for (let o = 0; o < 5; o++) { s += a * vn(q.x * k + 9, q.y * k + 4, q.z * k + 7); k *= 2.07; a *= 0.5; } return s / 0.97; };
+    for (let i = 0; i < pa.count; i++) { d.fromBufferAttribute(pa, i).normalize(); const fin = fbm(d, 9), R0 = rockR(d) + (fin - 0.5) * 34;
       pa.setXYZ(i, d.x * R0, d.y * R0, d.z * R0);
-      const n = 0.5 + 0.5 * Math.sin(d.x * 23 + d.y * 17) * Math.sin(d.z * 19 - d.x * 7);
+      const n = THREE.MathUtils.smoothstep(fbm(d, 2.6) * 0.75 + fin * 0.25, 0.34, 0.66);
       const pit = Math.exp(-((Math.acos(Math.max(-1, Math.min(1, d.dot(pitC)))) / 0.32) ** 2)), terr = pit * (0.5 + 0.5 * Math.sign(Math.sin(R0 * 0.25)));
-      col[i * 3] = 0.62 + 0.2 * n - 0.2 * pit + 0.15 * terr; col[i * 3 + 1] = 0.56 + 0.15 * n - 0.17 * pit + 0.08 * terr; col[i * 3 + 2] = 0.54 + 0.1 * n - 0.15 * pit;
-      uv[i * 2] = (Math.atan2(d.z, d.x) / Math.PI + 1) * 9; uv[i * 2 + 1] = d.y * R0 / 110; }
+      const g0 = (0.75 + 1.15 * n) * (0.55 + 0.9 * fin) * (1 - 0.3 * pit) + 0.25 * terr; col[i * 3] = g0; col[i * 3 + 1] = g0 * (1.02 - 0.05 * n); col[i * 3 + 2] = g0 * (1.06 - 0.12 * n);
+      uv[i * 2] = (Math.atan2(d.z, d.x) / Math.PI + 1) * 5; uv[i * 2 + 1] = d.y * R0 / 190; }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.computeVertexNormals();
     const rock = new THREE.Mesh(geo, M.rock); rock.castShadow = rock.receiveShadow = true; rock.userData.noAO = true; g.add(rock);
     const P = kit(), Mt = kit(), W = kit(), Lp = kit(), by = CW_BASE_Y - E.CW_Y;

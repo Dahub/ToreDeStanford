@@ -8,9 +8,10 @@ import {
   Fn, uniform, attribute, varying, vec2, vec3, vec4, float, floor, fract, sin, cos, dot, mix, smoothstep, clamp, max, abs, pow,
   length, normalize, cross, select, texture, dFdx, dFdy, If, uv, normalMap, positionGeometry, positionLocal, positionWorld,
   positionView, normalLocal, normalView, modelWorldMatrix, materialEmissive, diffuseColor, instancedBufferAttribute, atan, mod,
-  textureLevel, positionViewDirection, property, varyingProperty,
+  textureLevel, normalViewGeometry, positionViewDirection, property, varyingProperty,
 } from 'three/tsl';
 import { partage } from './rendu.js';
+import { lueurNoeud } from './lueur.js';
 
 const un = float(1.0);
 
@@ -23,7 +24,7 @@ const tn = Fn(([p, P]) => {
   return mix(mix(thp(i, P), thp(i.add(vec2(1.0, 0.0)), P), f.x), mix(thp(i.add(vec2(0.0, 1.0)), P), thp(i.add(vec2(1.0, 1.0)), P), f.x), f.y);
 }).setLayout({ name: 'terrainTn', type: 'float', inputs: [{ name: 'p', type: 'vec2' }, { name: 'P', type: 'float' }] });
 const RG = [0.93, 0.95, 0.8, 0.9, 0.96, 0.72, 0.45, 0.94, 0.68, 0.74];
-const TN = [[0.84, 1.1, 0.72], [0.92, 1.0, 0.84], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0.95, 0.95, 0.95], [0.86, 1.08, 0.7], [1.12, 1.12, 1.12], [1, 1, 1]];
+const TN = [[0.52, 0.88, 0.56], [0.52, 0.56, 0.48], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [0.95, 0.95, 0.95], [0.80, 1.42, 0.92], [1.12, 1.12, 1.12], [1, 1, 1]];
 
 const terrainN = property('vec3', 'terrainN');   // normale de détail mélangée, posée par le calcul de la couleur
 export function terrainNoeuds(mat, U, fillU, o) {
@@ -34,7 +35,7 @@ export function terrainNoeuds(mat, U, fillU, o) {
   const calc = Fn(() => {
     const wt = [vW.x, vW.y, vW.z, vW.w, vW2.x, vW2.y, vW2.z, vW2.w, vW3.x, vW3.y];
     const gx = dFdx(vM).toVar(), gy = dFdy(vM).toVar();
-    const mac = tn(vM.div(o.M1), o.P1).toVar(), mac2 = tn(vM.div(o.M2).add(vec2(0.0, 5.3)), o.P2);
+    const mac = tn(vM.div(o.M1), o.P1).toVar(), mac2 = tn(vM.div(o.M2).add(vec2(0.0, 5.3)), o.P2).toVar();
     const albAcc = vec3(0.0).toVar(), norAcc = vec3(0.0).toVar(), tot = float(0.0).toVar(), rAcc = float(0.0).toVar();
     for (let i = 0; i < 10; i++) {
       const w = wt[i];
@@ -54,14 +55,18 @@ export function terrainNoeuds(mat, U, fillU, o) {
     const alb = albAcc.div(tot).toVar(), trough = rAcc.div(tot).toVar();
     terrainN.assign(normalize(norAcc.div(tot).add(vec3(0.0, 0.0, 0.001))));
     alb.mulAssign(mac2.mul(0.24).add(0.88));
+    // herbe : grandes nuances, de l'herbe sèche au trèfle
+    alb.mulAssign(mix(vec3(1.0), mix(vec3(1.34, 1.08, 0.92), vec3(0.80, 0.90, 0.68), smoothstep(0.22, 0.78, mac.mul(0.6).add(mac2.mul(0.4)))), clamp(vW.x.add(vW2.w).mul(1.2), 0.0, 1.0)));
     const wet = un.sub(smoothstep(o.W1, o.W2, vCrop.z));
     alb.mulAssign(mix(1.0, 0.56, wet)); trough.assign(mix(trough, 0.28, wet.mul(0.85)));
     If(vCrop.y.greaterThan(0.01), () => {
       const ct = floor(vCrop.x.add(0.5)), cs = o.CS;
       const det = tAlb.sample(vM.div(cs)).depth(7).grad(gx.div(cs), gy.div(cs)).rgb, dl = dot(det, vec3(0.33)).mul(2.3);
-      const c4 = floor(vM.mul(3.1)), f4 = select(th(c4).greaterThanEqual(0.95), 1.0, 0.0);   // step(0.95, th(c))
+      const q4 = vM.mul(7.0), c4 = floor(q4), d4 = length(fract(q4).sub(0.5).sub(vec2(th(c4.add(7.0)).sub(0.5), th(c4.add(13.0)).sub(0.5)).mul(0.5)));
+      // fleurs des prés : pastilles d'une dizaine de centimètres, effacées avant de passer sous le pixel
+      const f4 = select(th(c4).greaterThanEqual(0.86), 1.0, 0.0).mul(un.sub(smoothstep(0.1, 0.24, d4))).mul(un.sub(smoothstep(0.02, 0.09, length(gx).add(length(gy)))));
       const cc = select(ct.equal(1), vec3(0.80, 0.62, 0.30).mul(dl), select(ct.equal(2), vec3(0.15, 0.29, 0.09).mul(dl), select(ct.equal(3), vec3(0.88, 0.78, 0.16).mul(dl),
-        select(ct.equal(4), mix(alb, mix(vec3(0.9, 0.78, 0.3), vec3(0.78, 0.42, 0.62), th(c4.add(3.0))), f4.mul(0.45)), alb))));
+        select(ct.equal(4), mix(alb, select(th(c4.add(3.0)).greaterThanEqual(0.6), vec3(0.62, 0.33, 0.5), vec3(0.75, 0.63, 0.22)), f4.mul(0.8)), alb))));
       const pat = select(ct.equal(2), smoothstep(0.12, 0.3, abs(fract(vM.y.div(0.9)).sub(0.5))), 1.0);
       alb.assign(mix(alb, cc, vCrop.y.mul(pat)));
     });
@@ -72,7 +77,7 @@ export function terrainNoeuds(mat, U, fillU, o) {
   mat.roughnessNode = res.a;
   // normale mélangée (calculée avec la couleur, voir terrainN) : repère tangent d'après les dérivées des UV, comme getTangentFrame
   mat.normalNode = normalMap(terrainN.mul(0.5).add(0.5));
-  mat.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(partage(fillU)));
+  mat.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(lueurNoeud().add(partage(fillU))));
   return mat;
 }
 
@@ -113,45 +118,62 @@ export function eauNoeuds(mat, wU, o) {
 }
 
 // ---------- herbe et cultures : brins posés au sommet d'après la texture du terrain ----------
-// GU : { uData, uCenter, uTime, uC, uFloor, uP, uNS } ({ value }) ; o : { HALF, NY, eauHerbe, eauJonc } (seuils d'eau)
+// Une instance est une touffe de six brins (aB : pied du brin dans la touffe, direction, hasard) ; mêmes formules que le GLSL
+// de terrain.js. GU : { uData, uCenter, uTime, uC, uFloor, uP, uNS } ({ value }) ; o : { HALF, NY, eauHerbe, eauJonc (seuils
+// d'eau), wd0 (largeur d'un brin, m), wdD (élargissement par mètre de distance) }
 export function herbeNoeuds(mat, GU, o) {
   const uData = GU.uData.value, uCenter = uniform(GU.uCenter.value), uTime = partage(GU.uTime);
   const uC = GU.uC.value, uFloor = GU.uFloor.value, uP = GU.uP.value, uNS = GU.uNS.value;
-  const aOff = attribute('aOff', 'vec2'), aRnd = attribute('aRnd', 'vec4');
+  const aOff = attribute('aOff', 'vec2'), aRnd = attribute('aRnd', 'vec4'), aB = attribute('aB', 'vec4');
   const vGCol = varyingProperty('vec3', 'vGCol');
   mat.positionNode = Fn(() => {
     const gS = aOff.x.add(floor(uCenter.x.sub(aOff.x).div(uP).add(0.5)).mul(uP)).toVar();
     const gY = aOff.y.add(floor(uCenter.y.sub(aOff.y).div(uP).add(0.5)).mul(uP)).toVar();
-    const dat = textureLevel(uData, vec2(gS.div(uC).mul(uNS).div(uNS).add(0.5 / uNS), gY.add(o.HALF + 0.5).div(o.NY)), 0).toVar();
-    const gh = dat.x, dens = dat.y, ct = dat.z, cov = dat.w;
-    const dist = length(vec2(gS, gY).sub(uCenter)), fade = un.sub(smoothstep(uP * 0.32, uP * 0.5, dist));
-    const ht = float(0.0).toVar(), wd = float(0.07).toVar(), keep = dens.toVar();
-    const cB = vec3(0.07, 0.14, 0.035).toVar(), cT = vec3(0.42, 0.56, 0.2).toVar();
-    If(ct.greaterThan(0.5).and(ct.lessThan(1.5)), () => { keep.assign(cov); ht.assign(0.95); wd.assign(0.018); cB.assign(vec3(0.36, 0.30, 0.12)); cT.assign(vec3(0.95, 0.80, 0.44)); })
-      .ElseIf(ct.greaterThan(1.5).and(ct.lessThan(2.5)), () => { keep.assign(cov.mul(select(abs(fract(gY.div(0.9)).sub(0.5)).mul(2.0).greaterThanEqual(0.42), 1.0, 0.0))); ht.assign(0.34); wd.assign(0.13); cB.assign(vec3(0.05, 0.14, 0.04)); cT.assign(vec3(0.22, 0.42, 0.14)); })
-      .ElseIf(ct.greaterThan(2.5).and(ct.lessThan(3.5)), () => { keep.assign(cov); ht.assign(1.05); wd.assign(0.03); cB.assign(vec3(0.12, 0.24, 0.06)); cT.assign(vec3(0.98, 0.85, 0.12)); })
-      .ElseIf(ct.greaterThan(4.5).and(ct.lessThan(5.5)), () => { keep.assign(cov); ht.assign(1.75); wd.assign(0.03); cB.assign(vec3(0.14, 0.19, 0.07)); cT.assign(vec3(0.56, 0.53, 0.32)); })
+    const dat = textureLevel(uData, vec2(gS.div(uC).add(0.5 / uNS), gY.add(o.HALF + 0.5).div(o.NY)), 0).toVar();
+    const gh = dat.x, dens = dat.y, cov = dat.w;
+    // le type de culture se lit au point le plus proche : 5 (joncs) à côté de 1 (blé) ne doit pas donner 3 (colza)
+    const ct = textureLevel(uData, floor(vec2(gS.div(uC).mul(uNS).add(0.5), gY.add(o.HALF + 0.5))).add(0.5).div(vec2(uNS, o.NY)), 0).z.toVar();
+    const dist = length(vec2(gS, gY).sub(uCenter)).toVar(), fade = un.sub(smoothstep(uP * 0.3, uP * 0.48, dist)).toVar();
+    const tache = sin(gS.mul(0.21).add(gY.mul(0.13))).mul(0.25).add(sin(gY.mul(0.29).sub(gS.mul(0.09)).add(1.7)).mul(0.25)).add(0.5).toVar();
+    const ht = float(0.0).toVar(), wd = float(o.wd0).toVar(), keep = dens.toVar(), pli = float(0.55).toVar();
+    const cB = vec3(0.05, 0.075, 0.02).toVar(), cT = mix(vec3(0.115, 0.225, 0.052), vec3(0.215, 0.29, 0.085), tache.mul(0.7).add(aB.w.mul(0.3))).toVar();
+    const pose = (k, h, w, p, b, t) => { keep.assign(k); ht.assign(h); wd.mulAssign(w); pli.assign(p); cB.assign(vec3(...b)); cT.assign(Array.isArray(t) ? vec3(...t) : t); };
+    If(ct.greaterThan(0.5).and(ct.lessThan(1.5)), () => pose(cov.mul(0.55), 0.95, 0.75, 0.16, [0.16, 0.12, 0.04], mix(vec3(0.42, 0.32, 0.13), vec3(0.62, 0.48, 0.22), aRnd.y)))
+      .ElseIf(ct.greaterThan(1.5).and(ct.lessThan(2.5)), () => pose(cov.mul(select(abs(fract(gY.div(0.9)).sub(0.5)).mul(2.0).greaterThanEqual(0.42), 1.0, 0.0)), 0.30, 4.5, 0.8, [0.04, 0.09, 0.025], [0.17, 0.30, 0.09]))
+      .ElseIf(ct.greaterThan(2.5).and(ct.lessThan(3.5)), () => pose(cov.mul(0.7), 1.05, 1.5, 0.2, [0.05, 0.10, 0.025], mix(vec3(0.17, 0.27, 0.07), vec3(0.66, 0.55, 0.08), smoothstep(0.3, 0.65, aB.w))))
+      .ElseIf(ct.greaterThan(4.5).and(ct.lessThan(5.5)), () => pose(cov.mul(0.5), 1.75, 1.6, 0.25, [0.12, 0.15, 0.055], [0.46, 0.42, 0.24]))
       .Else(() => {
-        ht.assign(aRnd.y.mul(0.22).add(0.2));
-        If(ct.greaterThan(3.5).and(aRnd.x.greaterThan(0.92)), () => { cT.assign(mix(vec3(0.98, 0.9, 0.4), vec3(0.9, 0.45, 0.75), aRnd.z)); ht.addAssign(0.12); });
+        ht.assign(mix(0.16, 0.4, aRnd.y.mul(0.6).add(tache.mul(0.4))));
+        If(ct.greaterThan(3.5).and(aRnd.x.greaterThan(0.95)).and(aB.w.greaterThan(0.7)), () => {
+          cT.assign(select(aRnd.z.greaterThanEqual(0.5), vec3(0.75, 0.36, 0.6), vec3(0.9, 0.78, 0.25))); ht.addAssign(0.08); wd.mulAssign(1.6);
+        });
       });
     const seuil = select(ct.greaterThan(4.5).and(ct.lessThan(5.5)), o.eauJonc, o.eauHerbe);
-    const alive = select(aRnd.w.lessThanEqual(keep.mul(fade)), 1.0, 0.0).mul(select(gh.greaterThanEqual(seuil), 1.0, 0.0));
-    ht.mulAssign(aRnd.y.mul(0.56).add(0.72).mul(alive));
-    const phi = gS.div(uFloor), radial = vec3(cos(phi), 0.0, sin(phi)), Uu = radial.negate(), Tt = vec3(sin(phi).negate(), 0.0, cos(phi)), Aa = vec3(0.0, 1.0, 0.0);
-    const ang = aRnd.x.mul(6.2831), side = Tt.mul(cos(ang)).add(Aa.mul(sin(ang))), face = normalize(cross(side, Uu));
+    const alive = select(aRnd.w.lessThanEqual(keep.mul(fade)), 1.0, 0.0).mul(select(gh.greaterThanEqual(seuil), 1.0, 0.0)).toVar();
+    ht.mulAssign(aB.w.mul(0.6).add(0.6).mul(alive).mul(fade.mul(0.45).add(0.55)));
+    wd.mulAssign(dist.mul(o.wdD).add(1.0).mul(alive));
+    const phi = gS.div(uFloor), radial = vec3(cos(phi), 0.0, sin(phi)).toVar(), Uu = radial.negate(), Tt = vec3(sin(phi).negate(), 0.0, cos(phi)).toVar(), Aa = vec3(0.0, 1.0, 0.0);
+    const ang = aRnd.x.mul(6.2831).add(aB.z).toVar(), side = Tt.mul(cos(ang)).add(Aa.mul(sin(ang))), face = Aa.mul(cos(ang)).sub(Tt.mul(sin(ang))).toVar();
     const t = positionGeometry.y;
-    const wind = vec2(sin(uTime.mul(1.7).add(gS.mul(0.33)).add(gY.mul(0.21))), cos(uTime.mul(1.3).add(gS.mul(0.19)).sub(gY.mul(0.27)))).mul(0.16).add(aRnd.zw.sub(0.5).mul(0.35));
-    const gpos = radial.mul(float(uFloor).sub(gh)).add(Aa.mul(gY)).add(side.mul(positionGeometry.x).mul(wd)).add(Uu.mul(t.mul(ht))).add(Tt.mul(wind.x).add(Aa.mul(wind.y)).mul(t).mul(t).mul(ht));
-    normalLocal.assign(normalize(Uu.mul(0.92).add(face.mul(0.2))));   // la normale du brin, pour l'éclairage et le biais des ombres
-    vGCol.assign(mix(cB, cT, smoothstep(0.0, 0.9, t)).mul(aRnd.z.mul(0.44).add(0.78)));
+    const wind = vec2(sin(uTime.mul(1.7).add(gS.mul(0.33)).add(gY.mul(0.21))), cos(uTime.mul(1.3).add(gS.mul(0.19)).sub(gY.mul(0.27)))).mul(0.13).toVar();
+    const az = aRnd.z.mul(6.2831), ca = cos(az).toVar(), sa = sin(az).toVar(), px = ca.mul(aB.x).sub(sa.mul(aB.y)), py = sa.mul(aB.x).add(ca.mul(aB.y));
+    const gpos = radial.mul(float(uFloor).sub(gh)).add(Aa.mul(gY.add(py))).add(Tt.mul(px)).add(side.mul(positionGeometry.x).mul(wd))
+      .add(Uu.mul(t.mul(ht).mul(un.sub(pli.mul(t).mul(0.3)))))
+      .add(face.mul(pli).mul(aB.w.add(0.5)).mul(0.8).add(Tt.mul(wind.x)).add(Aa.mul(wind.y)).mul(t).mul(t).mul(ht));
+    normalLocal.assign(normalize(Uu.add(face.mul(0.25))));   // la normale du brin, pour l'éclairage et le biais des ombres
+    const c = mix(cB, cT, smoothstep(0.0, 0.85, t)).mul(aB.w.mul(0.5).add(0.75));
+    // au loin, la couleur du sol : le bord de l'herbe ne se voit pas
+    const loin = smoothstep(uP * 0.12, uP * 0.4, dist).mul(uP > 50 ? 0.75 : 0).mul(select(ct.lessThan(0.5).or(ct.greaterThan(3.5).and(ct.lessThan(4.5))), 1.0, 0.0));
+    vGCol.assign(mix(c, vec3(0.135, 0.2, 0.058), loin));
     return gpos;
   })();
   mat.colorNode = vec4(vGCol, 1.0);   // couleur blanche × couleur du brin (color_fragment puis *= vGCol)
+  mat.normalNode = normalViewGeometry;   // les deux faces d'un brin s'éclairent pareil (normalView se retourne au dos)
+  mat.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(lueurNoeud()));
   return mat;
 }
 
-// ---------- feuillage : balancement au vent, lumière propre (émission += diffuse × 0,08) ----------
+// ---------- feuillage : balancement au vent, lumière propre (émission += diffuse × (0,08 + lueur des enseignes)) ----------
 // En GLSL le balancement se calcule dans le repère du modèle (transformed) avec la position de l'instance comme phase.
 // En WebGPU, positionNode s'applique après l'instanciation et la matrice d'instance n'est pas exposée : lue par objet,
 // elle se mélange entre InstancedMesh qui partagent un matériau (tampon du premier objet, erreur de validation). On prend
@@ -165,6 +187,7 @@ export function feuilleNoeuds(mat, uT) {
   // expression simple, sans Fn : un positionNode Fn(...)() garde la position instanciée du premier InstancedMesh qui partage
   // le matériau (tampon de matrices d'un autre maillage, erreur de validation WebGPU)
   mat.positionNode = positionLocal.add(vec3(sway.mul(k), 0.0, sway.mul(0.7).mul(k)));
-  mat.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(0.08));
+  mat.normalNode = normalViewGeometry;   // normales de la couronne, sans retournement au dos des cartes (sinon taches claires et sombres)
+  mat.emissiveNode = materialEmissive.add(diffuseColor.rgb.mul(lueurNoeud().add(0.08)));
   return mat;
 }

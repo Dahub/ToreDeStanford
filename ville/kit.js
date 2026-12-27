@@ -64,6 +64,10 @@
 //    `etages_max_repere` (catalogue) a ce budget de triangles (au lieu de l'option budget s'il est plus grand) et ce nombre
 //    d'étages au plus, et son toit est le module toit_repere de l'emprise (flèche, épi, pylône) ; il se retire toujours
 //    (au lieu d'une fois sur deux) mais seulement vers une emprise qui a aussi un toit_repere ; v.batiments[i].repere = true dans ce cas. catalogue.budget_triangles_repere documente ce budget.
+//
+//  Tronçons à la demande : option construire(…, { differe: true }) : la version proche n'est pas bâtie. Chaque tronçon
+//  porte t.taches = [{ materiau, liste: [{ part, L: [{ m, c }] }], fabriquer() → [BatchedMesh] }], une par matériau ;
+//  L'appelant ajoute lui-même les objets à la scène.
 // ============================================================================
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -103,7 +107,7 @@ function creerMateriau(nom, def, K) {
   if (fen) m.emissive.set(0xffffff);
   if (trans) Object.assign(m, { transparent: true, opacity: def.transparence, depthWrite: false, side: THREE.DoubleSide });
   const U = {
-    uNuit: K.nuit, uFill: K.fill, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale,
+    uNuit: K.nuit, uFill: K.fill, tCoul: { value: K.coulures }, uTeinte: { value: def.teinte ?? 0 }, uSale: K.reglages.sale, uSaleMat: { value: def.sale ?? 1 },
     uUsure: { value: new THREE.Color(def.usure ?? (def.metal > 0.2 ? 0x6a3a1e : 0xb8b2a6)) },
     uPous: { value: new THREE.Color(K.poussiere ?? 0) },
     uNeonJour: K.reglages.neonJour, uNeonNuit: K.reglages.neonNuit, uFenJour: K.reglages.fenJour, uFenNuit: K.reglages.fenNuit,
@@ -124,7 +128,7 @@ function creerMateriau(nom, def, K) {
           vSeed = floor(fract(dot(batchingMatrix[3].xyz, vec3(0.01031, 0.01137, 0.00973))) * 997.0);
         #endif`);
     let frag = sh.fragmentShader.replace('#include <common>', `#include <common>
-        uniform float uNuit, uFill, uTeinte, uSale, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
+        uniform float uNuit, uFill, uTeinte, uSale, uSaleMat, uNeonJour, uNeonNuit, uFenJour, uFenNuit, uAllumees, uIntens;
         uniform vec3 uUsure, uPous; uniform vec2 uRangs; uniform sampler2D tCoul;
         varying vec3 vUs; varying vec2 vUvM; flat varying float vSeed;
         ${GLSL_HASH}`);
@@ -140,10 +144,12 @@ function creerMateriau(nom, def, K) {
         // profondeur de la baie (vague 2) : bords et pied de la vitre assombris, comme l'ombre du tableau sur la pièce ;
         // les grandes vitrines ne se lisent plus comme des aplats de couleur
         float vig = smoothstep(0.0, 0.1, luv.x) * smoothstep(1.0, 0.9, luv.x) * smoothstep(0.0, 0.16, luv.y) * smoothstep(1.0, 0.86, luv.y);
-        diffuseColor.rgb = room.rgb * 0.16 * mix(0.45, 1.0, vig);
-        vec3 fenE = room.rgb * (0.3 + 1.6 * room.a) * mix(0.25, 1.0, lit) * mix(0.0, 1.0, lit + 0.12) * mix(0.4, 1.0, vig);`)
+        ${def.reflet ? `float hp = kitH(vec2(wid * 2.31 + 0.7, sd + 3.3));
+        diffuseColor.rgb = diffuseColor.rgb * mix(0.8, 1.12, hp) + room.rgb * 0.05 * vig;   // mur-rideau (reflet), voir kit-tsl.js`
+        : `diffuseColor.rgb = room.rgb * 0.16 * mix(0.45, 1.0, vig);`}
+        vec3 fenE = room.rgb * (0.3 + 1.6 * room.a) * mix(0.25, 1.0, lit) * mix(0.0, 1.0, lit + 0.12) * mix(0.4, 1.0, vig)${def.reflet ? ' * mix(0.4, 1.0, uNuit)' : ''};`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        totalEmissiveRadiance = fenE * mix(uFenJour, uFenNuit, uNuit);`)
+        totalEmissiveRadiance = fenE * mix(uFenJour * ${(def.jour ?? 1).toFixed(2)}, uFenNuit, uNuit);`)
         .replace('#include <color_fragment>', '');
     } else {
       const sale = !neon && !vitre, pous = sale && K.poussiere != null;
@@ -157,9 +163,9 @@ function creerMateriau(nom, def, K) {
         ${sale ? `{
           vec3 cl = texture2D(tCoul, vUvM * vec2(0.21, 0.13)).rgb;
           float ao = mix(1.0, vUs.r, 0.82);
-          float sl = clamp(vUs.g * (0.3 + 1.2 * cl.r) + 0.18 * cl.g, 0.0, 1.0) * uSale;
+          float sl = clamp(vUs.g * (0.3 + 1.2 * cl.r) + 0.18 * cl.g, 0.0, 1.0) * uSale * uSaleMat;
           diffuseColor.rgb *= ao;
-          ${pous ? `kitCl = cl; kitPou = clamp(vUs.g * (0.5 + 0.7 * cl.g) + 0.06 * cl.b, 0.0, 1.0) * uSale * 0.85;`
+          ${pous ? `kitCl = cl; kitPou = clamp(vUs.g * (0.5 + 0.7 * cl.g) + 0.06 * cl.b, 0.0, 1.0) * uSale * uSaleMat * 0.85;`
             : `diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.36, 0.32, 0.27), sl);`}
           float w = vUs.b * smoothstep(0.35, 0.75, cl.b);
           diffuseColor.rgb = mix(diffuseColor.rgb, uUsure, w * 0.5);
@@ -185,8 +191,8 @@ function creerMateriau(nom, def, K) {
     }
     sh.fragmentShader = frag;
   };
-  m.customProgramCacheKey = () => 'villekit:' + (fen ? 'f' : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
-  m.userData.kit = { fen, neon, vitre, cut: !!cut, trans };
+  m.customProgramCacheKey = () => 'villekit:' + (fen ? (def.reflet ? 'fr' : 'f' + (def.jour ?? 1)) : neon ? 'n' : trans ? 't' : vitre ? 'v' : cut ? 'c' : 's') + (K.poussiere != null ? 'p' : '');
+  m.userData.kit = { fen, neon, vitre, cut: !!cut, trans, sansOmbre: def.ombre === false };
   return m;
 }
 
@@ -293,7 +299,7 @@ function choisirEmprise(sd, ls, ly) {
   return best;
 }
 
-function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, proche = true, batch = true, budget: budgetOpt = 60000, empiler = false } = {}) {
+function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombres = true, loin = true, proche = true, batch = true, budget: budgetOpt = 60000, empiler = false, differe = false } = {}) {
   const dalleToit = new Map();   // indice dans bats → hauteur absolue de la dalle de toit (empilements)
   const groupe = new THREE.Group(); groupe.name = 'ville-kit';
   const raj = kit.catalogue.rajouts?.modeles?.filter(r => kit.geometries.has(r.nom)) || [];
@@ -369,6 +375,9 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
         const ok = cands.filter(r => (!pr.l || !r.l || r.l <= pr.l + 0.01) && (!pr.h || !r.h || r.h <= pr.h + 0.01) && (!pr.r || !r.r || r.r <= pr.r + 0.01));
         if (!ok.length) continue;
         const r = R.choix(ok);
+        if (pr.type === 'bq_scooters') {   // dessinés par vehicules.js (vrai modèle) : on ne garde que leurs places
+          R.choix(r.teintes || [0]); (info.scooters ||= []).push({ m: M.clone().multiply(local(pr)), n: Math.max(1, Math.round((r.l - 0.1) / 0.78)) }); continue;
+        }
         const c = col.set(R.choix(r.teintes || ['#d8d4cc', '#a8b0b4', '#c8bca8', '#8a9098', '#e0dcd4'])).clone();
         if (info.tris.proche + kit.tris(r.nom) > budget) continue;
         ajoute(r.nom, M.clone().multiply(local(pr)), c, !!r.loin);
@@ -397,6 +406,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
     }
     if (sd.couronne && mods('trans').length && R() < sd.couronne) { poser(choisir('trans'), 'trans'); z += mods('trans')[0].h; }   // surélévation
     const toit = choisir(rep && mods('toit_repere').length ? 'toit_repere' : 'toit'); info.toit = z; dalleToit.set(ib, base + z); poser(toit, 'toit'); info.hauteur = z + (toit.haut ?? toit.h);
+    info.prisesToit = (toit.prises || []).filter(p => p.type === 'toit').map(p => [p.p[0], p.p[2], p.r || 1.5]);   // équipements : toitures.js s'installe autour
     // rajouts dosés pour tenir le budget de triangles (modules d'abord, puis rajouts au prorata, plafond strict)
     let est = 0;
     for (const [mod] of poses) for (const pr of (mod.prises || [])) {
@@ -413,7 +423,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
   const troncons = [];
   let appelsP = 0, appelsL = 0, triP = 0, triL = 0, inst = 0;
   for (const [ch, C] of [...chunks.entries()].sort((a, b) => a[0] - b[0])) {
-    const t = { s: (ch + 0.5) * troncon, demi: troncon / 2, proche: [], loin: [] };
+    const t = { s: (ch + 0.5) * troncon, demi: troncon / 2, proche: [], loin: [], taches: [] };
     for (const niv of [...(proche ? ['proche'] : []), ...(loin ? ['loin'] : [])]) {
       const parMat = new Map();   // matériau → [{ part, L }]
       for (const [nom, L] of C[niv]) for (const part of kit.geometries.get(nom)) {
@@ -422,6 +432,7 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
       }
       for (const [mat, liste] of parMat) {
         const k = mat.userData.kit || {};
+        const fabriquer = () => {
         let objs = [];
         if (batch) {
           let nv = 0, ni = 0, nInst = 0;
@@ -442,10 +453,13 @@ function construire(kit, liste, bats, { place = placeDefaut, troncon = 250, ombr
           }
         }
         for (const o of objs) {
-          o.castShadow = ombres && !k.cut && !k.fen && !k.neon && !k.trans && niv === 'proche'; o.receiveShadow = ombres;
+          o.castShadow = ombres && !k.sansOmbre && !k.cut && !k.fen && !k.neon && !k.trans && niv === 'proche'; o.receiveShadow = ombres;
           o.visible = niv === 'proche' || !proche;   // proche: false → la version lointaine est visible d'emblée
-          t[niv].push(o); groupe.add(o);
         }
+        return objs; };
+        const tard = differe && niv === 'proche', objs = tard ? { length: batch ? 1 : liste.length } : fabriquer();
+        if (tard) t.taches.push({ materiau: mat, liste, fabriquer });
+        else for (const o of objs) { t[niv].push(o); groupe.add(o); }
         const tri = liste.reduce((a, { part, L }) => a + part.tris * L.length, 0), n = liste.reduce((a, { L }) => a + L.length, 0);
         if (niv === 'proche') { appelsP += objs.length; triP += tri; inst += n; } else { appelsL += objs.length; triL += tri; }
       }

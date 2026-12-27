@@ -47,7 +47,7 @@ import { NOEUDS } from '../rendu.js';
 const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders et chaîne de rendu de la surface en TSL
 import { heightAt, roadDist, ROADS, SITE, DAY, TILT, PLANET_R } from './site.js';
 import { makeAtmo, buildSky, skyState } from './ciel.js';
-import { buildSiteMaps, buildTerrain, buildRocks } from './terrain.js';
+import { buildSiteMaps, buildTerrain, buildRocks, solDessine } from './terrain.js';
 import { loadTextures, makeMaterials } from './materiaux.js';
 import { buildColony } from './colonie.js';
 import { chargerKitColonie } from './kit-colonie.js';
@@ -85,23 +85,24 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   const colony = buildColony(THREE, M, own, lowEnd, plan, await kitP); scene.add(colony.group);
   await tick();
   prog(0.35, 'Carte du site');
-  const maps = buildSiteMaps(THREE, colony.plan, ANISO, lowEnd); own.tex.add(maps.site); own.tex.add(maps.glow);
+  const maps = buildSiteMaps(THREE, colony.plan, ANISO, lowEnd); own.tex.add(maps.site); own.tex.add(maps.glow); own.tex.add(maps.marques);
   await tick();
   prog(0.45, 'Relief');
   const terrain = buildTerrain(THREE, atmo, T, maps, lowEnd); scene.add(terrain.group);
   terrain.meshes.forEach(m => { own.geo.add(m.geometry); own.mat.add(m.material); });
   await tick();
   prog(0.75, 'Rochers');
-  const pads = colony.plan.pads;
+  const pads = colony.plan.pads, sol = solDessine(lowEnd);   // sol : hauteur du maillage dessiné
   const avoid = (x, z, s) => {
     for (const r of ROADS) if (roadDist(x, z, r.pts) < r.w + s + 4) return true;
+    for (const t of colony.plan.tracks) if (roadDist(x, z, t.pts) < t.w / 2 + s + 2) return true;
     for (const p of pads) { if (p.r) { if (Math.hypot(x - p.x, z - p.z) < p.r + s + 6) return true; } else if (Math.hypot(x - p.x, z - p.z) < Math.hypot(p.w, p.d) / 2 + s) return true; }
     for (const o of colony.plan.obst) { const dx = o.bx - o.ax, dz = o.bz - o.az, l2 = dx * dx + dz * dz; let t = l2 ? ((x - o.ax) * dx + (z - o.az) * dz) / l2 : 0; t = Math.max(0, Math.min(1, t));
       if (Math.hypot(x - o.ax - dx * t, z - o.az - dz * t) < o.r + s + 3) return true; }
     if (Math.hypot(x - SITE.pit.x, z - SITE.pit.z) < SITE.pit.R + 20) return true;
     return false;
   };
-  const rocks = buildRocks(THREE, atmo, T, lowEnd, avoid); scene.add(rocks); rocks.children.forEach(m => { own.geo.add(m.geometry); own.mat.add(m.material); });
+  const rocks = await buildRocks(THREE, atmo, T, lowEnd, avoid).catch(e => { console.warn('surface : roches indisponibles', e); return new THREE.Group(); }); scene.add(rocks); colony.plan.obst.push(...(rocks.userData.obst || [])); rocks.children.forEach(m => { own.geo.add(m.geometry); own.mat.add(m.material); });
   const sky = buildSky(THREE, atmo); scene.add(sky.mesh); own.geo.add(sky.mesh.geometry); own.mat.add(sky.mat);
   await tick();
 
@@ -188,7 +189,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
   }
 
   // ---------------------------------------------------------------- contrôles
-  const ctl = createControls({ THREE, camera, dom, container: container || dom.parentElement, heightAt, obst: colony.plan.obst });
+  const ctl = createControls({ THREE, camera, dom, container: container || dom.parentElement, heightAt: sol, obst: colony.plan.obst });
   // lieux et sous-lieux (id → point de vue) ; LIEUX donne l'arborescence pour un menu
   const G0 = (x, z, dy = 0) => V3(x, heightAt(x, z) + dy, z);
   const P = (nom, t, d, e, a) => ({ nom, t, d, e, a });
@@ -281,7 +282,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     skyState(THREE, s.y, storm, sk);
     sky.uni.uZen.value.copy(sk.zen); sky.uni.uHor.value.copy(sk.hor); atmo.uFogCol.value.copy(sk.fog); atmo.uFogSun.value.copy(sk.fogSun);
     const night = 1 - sk.day; atmo.uNight.value = night;
-    atmo.uFogA.value = THREE.MathUtils.lerp(1 / 21000, 1 / 380, storm); atmo.uFogB.value = THREE.MathUtils.lerp(1 / 8000, 1 / 1400, storm);
+    atmo.uFogA.value = THREE.MathUtils.lerp(1 / 29000, 1 / 380, storm); atmo.uFogB.value = THREE.MathUtils.lerp(1 / 8000, 1 / 1400, storm);
     m4.makeRotationAxis(axisV, 2 * Math.PI * simT / DAY); starRot.setFromMatrix4(m4);
     sky.uni.uStarRot.value.copy(starRot); sky.uni.uSunI.value = 45 * THREE.MathUtils.smoothstep(s.y, -0.03, 0.02);
     // soleil : atténué près de l'horizon et dans la tempête
@@ -314,7 +315,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     const elevState = anc.update(t, dt, { camY: camera.position.y, arrivalY: arrival ? arrY : null, night });
     ctl.update(dt);
     // profondeur : plan proche et lointain selon l'altitude
-    const gC = heightAt(camera.position.x, camera.position.z); camAlt.v = camera.position.y - gC;
+    const gC = sol(camera.position.x, camera.position.z); camAlt.v = camera.position.y - gC;
     const alt = Math.max(1, camAlt.v), horizon = Math.sqrt(2 * PLANET_R * alt + alt * alt);
     camera.near = arrival ? (alt > 2000 ? 0.6 : 0.3) : alt > 3000 ? 2 : alt > 400 ? 0.8 : alt > 30 ? 0.4 : 0.2;
     camera.far = Math.min(500000, Math.max(70000, horizon + 90000)); camera.updateProjectionMatrix();
@@ -326,7 +327,9 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
     const camD = ctl.mode === 'orbit' ? camera.position.distanceTo(ctl.orbit.target) : 0;
     const S = ctl.mode === 'walk' ? 160 : arrival ? 420 : THREE.MathUtils.clamp(camD * 0.9, 150, 1300);
     const sc = sun.shadow.camera; if (sc.right !== S) { sc.left = -S; sc.right = S; sc.top = S; sc.bottom = -S; sc.updateProjectionMatrix(); }
-    const tex = 2 * S / SM, fx = Math.round(focus.x / tex) * tex, fz = Math.round(focus.z / tex) * tex, fy = heightAt(fx, fz);
+    const tex = 2 * S / SM, fx = Math.round(focus.x / tex) * tex, fz = Math.round(focus.z / tex) * tex, fy = sol(fx, fz);
+    // biais d'ombre à la mesure du pixel d'ombre : fixe (2,4 m), il effaçait l'ombre des petits objets
+    sun.shadow.normalBias = THREE.MathUtils.clamp(tex * 1.4, 0.1, 0.7); sun.shadow.bias = -THREE.MathUtils.clamp(tex * 2.5, 0.12, 2.2) / 5990;
     sun.target.position.set(fx, fy, fz); sun.position.set(fx, fy, fz).addScaledVector(s, 3000); sun.target.updateMatrixWorld();
     sun.castShadow = s.y > -0.02 && storm < 0.9;
     headlamp.intensity = ctl.mode === 'walk' ? 180 * Math.max(night, storm * 0.9) : 0;
@@ -373,7 +376,7 @@ export async function buildSurface({ THREE, renderer, ANISO = 8, container = nul
 
   return {
     scene, camera, update, render, resize, dispose, composer, POIS, stats, anc,
-    anchor: V3(0, ANCH.deck, 0), ground: V3(0, 0, 0), heightAt, LIEUX,
+    anchor: V3(0, ANCH.deck, 0), ground: V3(0, 0, 0), heightAt: sol, LIEUX,
     arrive, arriveFrom, skipArrival, goTo,
     setMode: m => { endArrival(); ctl.setMode(m); },
     setHour: h => { simT = ((h % 4) + 4) % 4 * 3600; }, setTimeScale: k => { scale = k; }, setStorm: on => { stormTarget = on ? 1 : 0; },

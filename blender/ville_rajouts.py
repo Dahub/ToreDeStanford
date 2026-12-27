@@ -551,6 +551,183 @@ def enseigne_v_fleche(k, hz):
                 m.tube([V3((sgn * 0.065, a[0], a[1])), V3((sgn * 0.065, b[0], b[1]))], 0.03, n1, n=4)
     ajout(m, 'enseigne_v', h=hz)
 
+# ================================================================ Bas-Quartiers (photo de référence de David)
+#  Rajouts des styles bq_* (blender/ville_batiments.py), sur des prises qu'eux seuls posent : les autres styles gardent
+#  leurs tirages. Les types qui commencent par « enseigne » sont dosés par la méta `enseignes` du style (ville/kit.js).
+#    enseigne_caisson (caissons lumineux verticaux en drapeau : rose, blanc, rouge) · enseigne_doree (enseignes noires à
+#    lettres dorées, textes inventés) · enseigne_lanterne (lanternes rouges sous les auvents) · bq_cables (câbles en
+#    grappes) · bq_scooters (scooters garés serrés) · bq_plantes (pots dans les cages) · bq_linge (linge dans les cages)
+#  Hasard propre (RB) : les tirages de R (4242), qui fixent les enseignes de toute la ville, ne bougent pas.
+RB = random.Random(5150)
+MOTS_OR = ['MAISON YAN', 'THÉ DES NUAGES', 'SOIERIES LIN', 'RAVIOLIS DU PONT', 'HERBES ET RACINES', 'SOIE BRODÉE', 'LAQUES',
+           'NOUILLES FINES', 'ORFÈVRE WEN', 'PÂTISSERIE LUNE', 'ACUPUNCTURE', 'THÉ FUMÉ', 'BOUILLON MEI', 'PAPETERIE',
+           'GRAINES & ÉPICES', 'HORLOGER']
+
+def caisson(k, hz, face, lettres):
+    """Caisson lumineux vertical en drapeau : coffre d'aluminium, deux faces éclairées (rose, blanc ou rouge), colonne de
+    caractères inventés de chaque côté, bras de fixation, projecteur sur le dessus. Pend de l'origine vers le bas."""
+    m = Maillage(f'raj_bq_caisson_{k}')
+    r = random.Random(k * 19 + 7)
+    ex, y0, y1 = 0.2, -0.22, -0.22 - r.choice([0.55, 0.65, 0.75])
+    m.box(-ex / 2, y1, -hz, ex / 2, y0, 0, 'ville_alu', skip=('+x', '-x'))
+    for sg in (-1, 1):   # faces éclairées, en léger retrait du cadre
+        x = sg * (ex / 2 - 0.015)
+        pts = [V3((x, y0 - 0.04, -hz + 0.04)), V3((x, y1 + 0.04, -hz + 0.04)), V3((x, y1 + 0.04, -0.04)), V3((x, y0 - 0.04, -0.04))]
+        m.face(pts if sg < 0 else list(reversed(pts)), face)
+        for (ya, yb, za, zb) in ((y0, y1, -hz, -hz + 0.04), (y0, y1, -0.04, 0), (y0, y0 - 0.04, -hz, 0), (y1 + 0.04, y1, -hz, 0)):   # cadre
+            q = [V3((sg * ex / 2, ya, za)), V3((sg * ex / 2, yb, za)), V3((sg * ex / 2, yb, zb)), V3((sg * ex / 2, ya, zb))]
+            m.face(q if sg < 0 else list(reversed(q)), 'ville_alu')
+        nl = max(3, int(hz / 0.62)); pas = (hz - 0.2) / nl
+        rg = random.Random(k * 3 + 1)   # mêmes caractères des deux côtés
+        for i in range(nl):
+            zc = -0.1 - pas * (i + 0.5)
+            Mt = Matrix.Translation((sg * (ex / 2 - 0.01), (y0 + y1) / 2, zc)) @ face_x(sg)
+            glyphe(m, Mt, min(pas * 0.85, abs(y1 - y0) * 0.85), rg, lettres, e=0.012)
+    for z in (-0.25, -hz + 0.25):   # bras
+        m.box(-0.03, y0, z - 0.03, 0.03, 0, z + 0.03, 'ville_metal_sombre')
+    m.box(-0.06, (y0 + y1) / 2 - 0.08, 0.0, 0.06, (y0 + y1) / 2 + 0.08, 0.06, 'ville_metal_sombre')   # projecteur
+    m.box(-0.05, (y0 + y1) / 2 - 0.07, 0.06, 0.05, (y0 + y1) / 2 + 0.07, 0.14, 'ville_neon_blanc')
+    ajout(m, 'enseigne_caisson', h=hz)
+
+def enseigne_doree(k, mot, l, h):
+    """Enseigne noire laquée à lettres dorées en relief : filet d'or, une ligne de texte inventé, parfois une ligne de
+    caractères inventés au-dessus ; bras de fixation qui reviennent au mur (0,68 m)."""
+    m = Maillage(f'raj_bq_doree_{k}')
+    r = random.Random(k * 29 + 11)
+    yF, yB = -0.1, -0.03
+    m.box(-l / 2, yF, -h / 2, l / 2, yB, h / 2, 'ville_laque_noire')
+    for (a, b) in (((-l / 2 + 0.05, -h / 2 + 0.05), (l / 2 - 0.05, -h / 2 + 0.07)), ((-l / 2 + 0.05, h / 2 - 0.07), (l / 2 - 0.05, h / 2 - 0.05))):
+        m.box(a[0], yF - 0.008, a[1], b[0], yF, b[1], 'ville_or')
+    for x in (-l / 2 + 0.05, l / 2 - 0.07):
+        m.box(x, yF - 0.008, -h / 2 + 0.05, x + 0.02, yF, h / 2 - 0.05, 'ville_or')
+    deux = h >= 0.75 and r.random() < 0.6
+    zt = -h * 0.14 if deux else 0.0
+    texte(m, mot, Matrix.Translation((0, yF - 0.004, zt)) @ FACE_AV, 1.0, 0.0, 'ville_or', larg_max=l * 0.84, haut_max=h * (0.36 if deux else 0.5))
+    if deux:
+        ng = max(2, min(6, int(l / 0.5)))
+        for i in range(ng):
+            glyphe(m, Matrix.Translation(((i - (ng - 1) / 2) * l * 0.7 / ng, yF - 0.006, h * 0.24)) @ FACE_AV, h * 0.3, r, 'ville_or', e=0.008)
+    for x in (-l / 2 + 0.3, l / 2 - 0.3):
+        m.box(x - 0.025, yB, -0.03, x + 0.025, 0.68, 0.03, 'ville_metal_sombre')
+    ajout(m, 'enseigne_doree', l=l, h=h)
+
+def lanterne(k):
+    """Lanterne de papier rouge (tendue sur fil : émission rouge), coiffes dorées, glands ; pend de l'origine."""
+    m = Maillage(f'raj_bq_lanterne_{k}')
+    r = random.Random(k + 61)
+    R0, Hh = r.choice([(0.16, 0.36), (0.2, 0.42), (0.13, 0.5)])
+    z0 = -0.2
+    m.tube([(0, 0, 0), (0, 0, z0)], 0.006, 'ville_caoutchouc', n=3)
+    m.cyl((0, 0, z0 - 0.04), R0 * 0.45, 0.04, 'ville_or', n=6, caps=False)
+    prof = [(0.0, 0.62), (0.3, 0.97), (0.7, 0.97), (1.0, 0.62)]
+    for (ta, ra), (tb, rb) in zip(prof[:-1], prof[1:]):
+        m.cyl((0, 0, z0 - 0.04 - Hh * tb), R0 * rb, Hh * (tb - ta), 'ville_neon_rouge', n=7, caps=False, r2=R0 * ra)
+    zb = z0 - 0.04 - Hh
+    m.cyl((0, 0, zb - 0.04), R0 * 0.45, 0.04, 'ville_or', n=6)
+    m.cyl((0, 0, zb - 0.28), 0.02, 0.24, 'ville_neon_jaune', n=4, r2=0.035)
+    ajout(m, 'enseigne_lanterne')
+
+def cables_bq(k, L):
+    """Câbles en grappes : 4 à 8 câbles de sections variées qui pendent le long de la façade sur L m, colliers,
+    boîtier de raccordement, et une descente verticale jusqu'au sol à un bout."""
+    m = Maillage(f'raj_bq_cables_{k}')
+    r = random.Random(k * 13 + 5)
+    nc = r.randint(3, 6); xs = sorted(r.uniform(-L / 2 + 0.5, L / 2 - 0.5) for _ in range(max(2, int(L / 3))))
+    pts_fix = [-L / 2] + xs + [L / 2]
+    for c in range(nc):
+        y = -0.06 - c * 0.035; rr = r.choice([0.008, 0.012, 0.018, 0.025]); z0 = r.uniform(-0.15, 0.1)
+        for a, b in zip(pts_fix[:-1], pts_fix[1:]):
+            sag = (b - a) * r.uniform(0.04, 0.12); ns = 4
+            pts = [V3((a + (b - a) * t / ns, y, z0 - sag * 4 * (t / ns) * (1 - t / ns))) for t in range(ns + 1)]
+            m.tube(pts, rr, 'ville_caoutchouc', n=3)
+    for x in pts_fix[1:-1]:
+        m.box(x - 0.03, -0.06 - nc * 0.035 - 0.02, -0.04, x + 0.03, 0, 0.04, 'ville_metal_rouille')
+    xb = r.choice([-L / 2 + 0.4, L / 2 - 0.4])
+    m.box(xb - 0.18, -0.14, -0.6, xb + 0.18, 0, -0.15, 'ville_metal_peint')
+    for c in range(r.randint(2, 4)):
+        xx = xb + (c - 1.5) * 0.05
+        m.tube([V3((xx, -0.06 - c * 0.03, -0.6)), V3((xx, -0.06 - c * 0.03, -3.9))], 0.012 + 0.006 * c, 'ville_caoutchouc', n=3)
+    ajout(m, 'bq_cables', l=L)
+
+def scooter(m, x, rot, r):
+    """Un scooter (≈ 1,8 m), avant vers −Y ; rot : léger braquage du garage en épi."""
+    sub = Maillage('t')
+    corps = r.choice(['ville_metal_peint', 'ville_plastique'])
+    for yw in (-0.62, 0.6):   # roues
+        sub.cyl((-0.05, yw, 0.25), 0.25, 0.1, 'ville_caoutchouc', n=8, axis='x')
+        sub.cyl((-0.06, yw, 0.25), 0.11, 0.12, 'ville_metal_sombre', n=6, axis='x')
+    sub.box(-0.17, -0.2, 0.3, 0.17, 0.75, 0.62, corps)                       # carrosserie arrière
+    sub.box(-0.15, -0.05, 0.62, 0.15, 0.7, 0.75, 'ville_caoutchouc')         # selle
+    sub.box(-0.14, -0.42, 0.22, 0.14, -0.05, 0.3, 'ville_metal_sombre')      # plancher
+    sub.quad(V3((-0.2, -0.5, 0.3)), V3((0.2, -0.5, 0.3)), V3((0.17, -0.6, 1.0)), V3((-0.17, -0.6, 1.0)), corps)   # tablier
+    sub.quad(V3((0.2, -0.42, 0.3)), V3((-0.2, -0.42, 0.3)), V3((-0.17, -0.5, 1.0)), V3((0.17, -0.5, 1.0)), corps)
+    sub.box(-0.2, -0.6, 0.95, 0.2, -0.48, 1.05, corps)
+    sub.tube([(-0.36, -0.55, 1.08), (0.36, -0.55, 1.08)], 0.016, 'ville_metal_sombre', n=4)   # guidon
+    for sx in (-1, 1): sub.box(sx * 0.3 - 0.04, -0.57, 1.25, sx * 0.3 + 0.04, -0.55, 1.31, 'ville_metal_sombre')   # rétroviseurs
+    for sx in (-1, 1): sub.tube([(sx * 0.27, -0.55, 1.08), (sx * 0.3, -0.56, 1.25)], 0.008, 'ville_metal_sombre', n=3)
+    sub.box(-0.08, -0.62, 0.88, 0.08, -0.6, 0.96, 'ville_alu')              # phare (éteint)
+    sub.box(-0.1, 0.76, 0.5, 0.1, 0.78, 0.56, 'ville_caoutchouc')           # feu arrière (éteint)
+    sub.box(-0.09, 0.78, 0.3, 0.09, 0.8, 0.42, 'ville_alu')                  # plaque
+    m.extend(sub, Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(rot, 4, 'Z'))
+
+def scooters(k, n):
+    m = Maillage(f'raj_bq_scooters_{k}')
+    r = random.Random(k * 7 + 3)
+    L = n * 0.78
+    for i in range(n):
+        scooter(m, -L / 2 + 0.39 + i * 0.78 + r.uniform(-0.05, 0.05), math.pi + r.uniform(-0.25, 0.25), r)   # garés l'avant vers la façade
+    ajout(m, 'bq_scooters', l=round(L + 0.1, 2), teintes=['#c8c4bc', '#a03028', '#2a4a78', '#e0ddd4', '#3a3c40', '#6a8a9a', '#c0a040'])
+
+def plantes(k, l):
+    """Pots et plantes dans une cage : pots de plastique, feuillages en touffes (octaèdres irréguliers)."""
+    m = Maillage(f'raj_bq_plantes_{k}')
+    r = random.Random(k * 37 + 2)
+    n = max(1, int(l / 0.4)); x = -l / 2 + 0.2
+    for i in range(n):
+        rp = r.uniform(0.1, 0.17); hp = r.uniform(0.18, 0.35)
+        m.cyl((x, 0, 0), rp * 0.8, hp, 'ville_plastique', n=7, r2=rp, caps=False)
+        for j in range(r.randint(2, 4)):   # touffes
+            c = V3((x + r.uniform(-0.12, 0.12), r.uniform(-0.1, 0.1), hp + r.uniform(0.05, 0.45)))
+            s = r.uniform(0.14, 0.28)
+            P = [c + V3((s * r.uniform(0.8, 1.2), 0, 0)), c + V3((0, s * r.uniform(0.8, 1.2), 0)), c + V3((-s * r.uniform(0.8, 1.2), 0, 0)),
+                 c + V3((0, -s * r.uniform(0.8, 1.2), 0)), c + V3((0, 0, s * r.uniform(0.9, 1.5))), c + V3((0, 0, -s * 0.6))]
+            for a, b in ((0, 1), (1, 2), (2, 3), (3, 0)):
+                m.face([P[a], P[b], P[4]], 'ville_feuille'); m.face([P[b], P[a], P[5]], 'ville_feuille')
+        x += l / n
+    ajout(m, 'bq_plantes', l=l, teintes=['#b0583a', '#4a6a8a', '#d8d4c8', '#6a8a4a', '#3a3a3a'])
+
+def linge_cage(k, l):
+    """Linge sur une tringle sous l'auvent d'une cage (à 0,3 m du mur) : pièces de tailles variées, des deux faces."""
+    m = Maillage(f'raj_bq_linge_{k}')
+    r = random.Random(k * 43 + 9)
+    w = l / 2; y = -0.32
+    m.tube([(-w, y, 0), (w, y, 0)], 0.01, 'ville_inox', n=3)
+    for x in (-w, w): m.box(x - 0.01, y, -0.01, x + 0.01, 0, 0.01, 'ville_inox')
+    x = -w + 0.08
+    while x < w - 0.25:
+        cw = r.uniform(0.22, 0.55); ch = r.uniform(0.3, 0.75)
+        if x + cw > w - 0.05: break
+        yy = y + r.uniform(-0.03, 0.03)
+        q = [V3((x, yy, -ch)), V3((x + cw, yy, -ch)), V3((x + cw, yy, 0)), V3((x, yy, 0))]
+        m.face(q, 'ville_bache'); m.face(list(reversed(q)), 'ville_bache')
+        x += cw + r.uniform(0.04, 0.2)
+    ajout(m, 'bq_linge', l=l, teintes=['#d84a4a', '#4a7ad8', '#e8e0d0', '#d8b040', '#5aa060', '#a050c0', '#303030', '#f0ece4'])
+
+def rajouts_bas_quartiers():
+    for k, (hz, face) in enumerate([(1.8, 'ville_caisson_rose'), (2.4, 'ville_neon_panneau'), (2.8, 'ville_caisson_rouge'),
+                                    (2.4, 'ville_caisson_rose'), (3.6, 'ville_caisson_rose'), (4.4, 'ville_neon_panneau'),
+                                    (3.6, 'ville_caisson_rouge'), (4.4, 'ville_caisson_rose')]):
+        lettres = {'ville_caisson_rose': 'ville_laque_noire', 'ville_neon_panneau': 'ville_neon_rouge', 'ville_caisson_rouge': 'ville_neon_jaune'}[face]
+        caisson(k, hz, face, lettres)
+    mots = MOTS_OR[:]; RB.shuffle(mots)
+    for k, mot in enumerate(mots):
+        enseigne_doree(k, mot, RB.choice([2.2, 2.6, 2.9, 3.2]), RB.choice([0.6, 0.8, 0.95]))
+    for k in range(3): lanterne(k)
+    for k, L in enumerate([6.0, 8.0, 11.0, 15.0, 7.0]): cables_bq(k, L)
+    for k, n in enumerate([2, 3, 4, 4, 3]): scooters(k, n)
+    for k, l in enumerate([0.5, 0.8, 1.1]): plantes(k, l)
+    for k, l in enumerate([1.0, 1.4, 1.8, 2.2]): linge_cage(k, l)
+
 # ================================================================ génération
 if __name__ == '__main__':
     t0 = time.time()
@@ -591,6 +768,7 @@ if __name__ == '__main__':
     for v in range(4): relais(v)
     for v in range(6): trottoir(v)
     clim_d(); cage(3.6, var=0); cage(3.6, var=1)
+    rajouts_bas_quartiers()   # Bas-Quartiers (photo de référence), hasard propre
     objs = []; meta = []
     for m, me in RAJ:
         o = m.build(); objs.append(o); meta.append(dict(nom=o.name, tris=m.tris(), **me))

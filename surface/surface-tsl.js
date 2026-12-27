@@ -130,21 +130,34 @@ export function solNoeuds(m, U, atmo) {
   m.maskNode = garde.greaterThan(0.5);
   const wp = vWP.xz.toVar('solWp');
   const suv = wp.div(2.0 * uMapHalf).add(0.5), inMap = step(abs(suv.x.sub(0.5)), 0.499).mul(step(abs(suv.y.sub(0.5)), 0.499));
-  const siteK = texture(T('tSite'), suv).mul(inMap).toVar('solSite'), glowK = texture(T('tGlow'), suv).mul(inMap).toVar('solGlow');
+  const sd = texture(T('tSite'), suv).mul(inMap).toVar('solSd'), glowK = texture(T('tGlow'), suv).mul(inMap).toVar('solGlow');
   const slope = un.sub(vWN.y);
-  const macro = texture(T('tRock'), wp.div(1700.0)).r, macro2 = texture(T('tSand'), wp.div(530.0).add(0.3)).g;
+  const macro = texture(T('tRock'), wp.div(1700.0)).r, macro2 = texture(T('tSand'), wp.div(530.0).add(0.3)).g.toVar('solMacro2');
   const sand = texture(T('tSand'), wp.div(7.0)).rgb.mul(0.55).add(texture(T('tSand'), wp.div(41.0)).rgb.mul(0.45)).toVar('solSand');
   const rock = texture(T('tRock'), wp.div(11.0)).rgb.mul(0.6).add(texture(T('tRock'), wp.div(67.0)).rgb.mul(0.4)).toVar('solRock');
   const cliff = texture(T('tCliff'), vec2(wp.x.add(wp.y), vWP.y.mul(1.4)).div(38.0)).rgb;
-  const ocre = sat(sand, 1.6).mul(vec3(1.30, 0.86, 0.58)).mul(1.05).toVar('solOcre');
-  const rust = sat(rock, 1.4).mul(vec3(1.15, 0.70, 0.50));
-  let c = mix(ocre, rust, smoothstep(0.3, 0.7, macro).mul(0.85));
-  c = c.mul(macro2.mul(0.75).add(0.62));
-  const gv = texture(T('tRock'), wp.div(240.0).add(0.37)).g, fine = texture(T('tSand'), wp.div(90.0).sub(0.21)).r;
-  c = mix(c, sat(rock, 1.1).mul(vec3(0.62, 0.42, 0.32)), smoothstep(0.45, 0.7, gv).mul(0.7));
-  c = mix(c, ocre.mul(1.35), smoothstep(0.55, 0.8, fine).mul(0.45));
+  // routes et aires : bord net tiré de la distance signée, dentelé par le sable
+  const pxm = length(fwidth(wp)).toVar('solPx'), aa = clamp(pxm.mul(0.7), 0.08, 12.0).toVar('solAa'), dent = min(texture(T('tRock'), wp.div(5.3)).g.mul(8.0), 1.2).sub(0.5).mul(1.8).toVar('solDent');
+  const sdR = sd.r.sub(0.5).mul(40.0).toVar('solSdR'), sdP = sd.g.sub(0.5).mul(40.0).toVar('solSdP');
+  const roadK = smoothstep(aa.negate(), aa, sdR.add(dent.mul(0.8))).toVar('solRoad'), padK = smoothstep(aa.negate(), aa, sdP.add(dent.mul(0.15)));
+  const uMarks = uniform(U.uMarks.value), muv = wp.sub(uMarks.xy).mul(uMarks.zw), inMk = step(abs(muv.x.sub(0.5)), 0.5).mul(step(abs(muv.y.sub(0.5)), 0.5));
+  const siteK = vec3(max(roadK, sd.a), padK, texture(T('tMarks'), muv).r.mul(inMk)).toVar('solSite');
+  // géologie : nappes de basalte, traînées de vent, poussière claire (deux échelles, la seconde tournée)
+  const wr = vec2(wp.x.mul(0.857).sub(wp.y.mul(0.515)), wp.x.mul(0.515).add(wp.y.mul(0.857))).toVar('solWr');
+  const g1 = texture(T('tGeo'), wp.div(3600.0).add(0.13)).toVar('solG1'), g2 = texture(T('tGeo'), wr.div(830.0).add(0.4)).toVar('solG2'), g3 = texture(T('tGeo'), wr.div(12700.0).add(0.71)).toVar('solG3');
+  const rel = texture(T('tRelief'), wp.div(190.0)).toVar('solRel'), rel2 = texture(T('tRelief'), wr.div(1370.0)).toVar('solRel2');
+  const rg = min(rock.g.mul(8.0), 1.0).toVar('solRg');   // roche ramenée vers 0..1 (médiane ≈ 0,45)
+  const basK = smoothstep(0.44, 0.72, g1.r.mul(0.72).add(g2.r.mul(0.28)).add(g3.r.sub(0.5).mul(0.55))).toVar('solBas'), vent = g1.g.mul(0.4).add(g2.g.mul(0.6));
+  const duneK = smoothstep(0.50, 0.74, g1.b.mul(0.6).add(g2.b.mul(0.4)).add(g3.b.sub(0.5).mul(0.4))).mul(un.sub(basK.mul(0.8))).toVar('solDune');
+  const ocre = sat(sand, 1.22).mul(vec3(1.06, 0.80, 0.61)), rust = sat(rock, 1.15).mul(vec3(0.98, 0.68, 0.53));
+  let c = mix(ocre, rust, smoothstep(0.3, 0.7, macro).mul(0.8));
+  c = c.mul(macro2.mul(0.55).add(0.70));
+  c = mix(c, sat(rock, 0.45).mul(vec3(0.66, 0.56, 0.51)), basK.mul(0.78));
+  c = mix(c, sat(sand, 0.95).mul(vec3(1.22, 1.00, 0.80)), duneK.mul(0.55));
+  c = c.mul(vent.mul(0.40).add(0.80)).mul(rel.b.mul(0.44).add(0.78));
+  c = c.mul(mix(1.0, texture(T('tSand'), wp.div(1.7)).g.mul(0.85).add(0.62), smoothstep(0.06, 0.012, pxm).mul(0.8)));   // grain de près
   const rockK = smoothstep(0.12, 0.38, slope).toVar('solRockK');
-  c = mix(c, sat(cliff, 1.2).mul(vec3(1.0, 0.74, 0.56)), rockK);
+  c = mix(c, sat(cliff, 0.4).mul(vec3(1.35, 0.98, 0.80)), rockK);
   const dc = length(wp.sub(uCrater.xy)).div(uCrater.z).toVar('solDc');
   c = mix(c, c.mul(vec3(0.62, 0.58, 0.6)), smoothstep(1.6, 0.9, dc).mul(0.65));
   const north = smoothstep(0.08, 0.35, vWN.z.negate()).mul(smoothstep(0.06, 0.25, slope));
@@ -153,16 +166,26 @@ export function solNoeuds(m, U, atmo) {
   const frostK = clamp(north.add(hollow).mul(smoothstep(0.25, 0.6, fn.add(north.mul(0.25)))), 0.0, 1.0).mul(un.sub(siteK.r)).mul(un.sub(siteK.g)).toVar('solFrost');
   c = mix(c, vec3(0.80, 0.82, 0.86), frostK.mul(0.85));
   c = mix(c, c.mul(vec3(0.78, 0.74, 0.72)), glowK.g);
-  c = mix(c, vec3(0.11, 0.075, 0.055).mul(sand.r.mul(0.9).add(0.7)), siteK.r.mul(0.8));
-  const conc = texture(T('tConc'), wp.div(6.0)).rgb.mul(vec3(0.95, 0.68, 0.5)).mul(0.85);
-  c = mix(c, conc, siteK.g.mul(0.85));
-  c = mix(c, vec3(0.7, 0.62, 0.48), siteK.b.mul(0.85));
+  const poudre = sat(sand, 1.05).mul(vec3(1.10, 0.86, 0.68)).toVar('solPoudre');
+  // routes compactées : ornières le long du bord, bourrelet de sable dehors, poussière soufflée dessus
+  c = mix(c, poudre, smoothstep(-4.5, -0.8, sdR).mul(un.sub(roadK)).mul(0.45));
+  let piste = vec3(0.135, 0.108, 0.092).mul(sand.r.mul(0.9).add(0.7)).mul(un.sub(smoothstep(1.0, 0.0, abs(sdR.sub(2.4))).mul(0.35)));
+  piste = mix(piste, poudre, smoothstep(0.45, 0.85, g2.g.mul(0.5).add(rg.mul(0.5))).mul(0.45));
+  c = mix(c, piste, siteK.r.mul(0.85));
+  let conc = sat(texture(T('tConc'), wp.div(6.0)).rgb, 0.6).mul(vec3(1.22, 1.04, 0.88)).mul(macro2.mul(0.9).add(0.85));
+  conc = mix(conc, vec3(0.27, 0.235, 0.20), smoothstep(1.3, 0.9, sdP).mul(smoothstep(0.2, 0.5, sdP)).mul(0.6));   // bordure
+  conc = mix(conc, poudre.mul(0.9), clamp(smoothstep(9.0, 0.5, sdP).mul(0.45).add(smoothstep(0.5, 0.85, g2.g.mul(0.6).add(rel.b.mul(0.4))).mul(0.28)), 0.0, 0.8).mul(smoothstep(0.15, 0.6, rg)));
+  c = mix(c, conc, siteK.g.mul(0.95));
+  c = mix(c, vec3(0.72, 0.68, 0.60).mul(sand.g.mul(0.6).add(0.75)), siteK.b.mul(rg.mul(0.4).add(0.55)));
   m.colorNode = vec4(c, 1.0);   // couleur blanche du matériau × c
   m.roughnessNode = mix(0.97, 0.7, frostK).sub(siteK.g.mul(0.12));
   // normale : détail des cartes de sable et de roche, en espace monde, ramené en espace vue
   const nS = texture(T('tSandN'), wp.div(7.0)).xyz.mul(2.0).sub(1.0), nR = texture(T('tRockN'), wp.div(11.0)).xyz.mul(2.0).sub(1.0);
   const nm = mix(nS, nR, rockK.mul(0.4).add(0.35)), kN = float(0.55).sub(siteK.g.mul(0.4)).mul(un.sub(frostK.mul(0.6)));
-  const pn = normalize(vWN.add(vec3(nm.x, 0.0, nm.y.negate()).mul(kN)));
+  // relief fin (cratères, rides) et ondulations larges : pentes de sol_relief, gommées sous les routes et les aires
+  const r1 = rel.xy.mul(2.0).sub(1.0), r20 = rel2.xy.mul(2.0).sub(1.0), r2 = vec2(r20.x.mul(0.857).add(r20.y.mul(0.515)), r20.y.mul(0.857).sub(r20.x.mul(0.515)));
+  const rr = r1.mul(duneK.mul(0.5).add(0.75)).add(r2.mul(0.55)).mul(un.sub(siteK.g)).mul(un.sub(siteK.r.mul(0.8)));
+  const pn = normalize(vWN.add(vec3(nm.x, 0.0, nm.y.negate()).mul(kN)).add(vec3(rr.x, 0.0, rr.y)));
   m.normalNode = normalize(cameraViewMatrix.mul(vec4(pn, 0.0)).xyz);
   m.emissiveNode = materialEmissive.add(vec3(1.0, 0.72, 0.42).mul(glowK.r.mul(glowK.r)).mul(uNight).mul(0.55)).add(vec3(0.9, 0.95, 1.0).mul(siteK.b).mul(uNight).mul(0.05));
   return cleUnique(m, 'sol');   // deux sols (principal, mine) de même forme : chacun son masque

@@ -331,199 +331,7 @@ def photos():
         save_np(n[..., :3], carte + '_n', 80)
         log(f'{carte} ({asset}) : {time.time() - t:.1f} s')
 
-# ---------------------------------------------------------------- 2. fenêtres de nuit : atlas 4×4 de pièces vues de face
-#  lignes 0-1 : logements (lumière chaude, rideaux, stores) · ligne 2 : bureaux (néons froids) · ligne 3 : divers (télé,
-#  néon rose, aquarium, atelier). RGB = intérieur, alpha = part émise la nuit (la lampe et ses reflets).
-def fenetres():
-    N = 1024; C = N // 4
-    atlas = np.zeros((N, N, 4), np.float32)
-    yy, xx = np.mgrid[0:C, 0:C].astype(np.float32) / C
-    for row in range(4):
-        for col in range(4):
-            r = np.random.default_rng(100 + row * 4 + col)
-            cell = np.zeros((C, C, 4), np.float32)
-            if row < 2:     # logement
-                wall = srgb(int(r.choice([0xb8916a, 0xc9a47a, 0xa86f5a, 0x8f8a6e, 0xc4b59a, 0x9c6b4e, 0xb58a8a, 0x7f8f86])))
-                lamp = srgb(int(r.choice([0xffc77a, 0xffb060, 0xffd9a0, 0xff9c5a])))
-                lx, ly = r.uniform(0.25, 0.75), r.uniform(0.15, 0.45)
-                glow = np.exp(-(((xx - lx) / 0.35) ** 2 + ((yy - ly) / 0.45) ** 2))
-                base = wall[None, None] * (0.35 + 0.65 * glow[..., None])
-                floor = yy > 0.8
-                base[floor] = base[floor] * 0.55
-                cell[..., :3] = base; cell[..., 3] = 0.35 + 0.65 * glow
-                # meubles : silhouettes sombres
-                for _ in range(r.integers(1, 4)):
-                    x0 = r.uniform(0.0, 0.8); w = r.uniform(0.12, 0.35); y0 = r.uniform(0.45, 0.7)
-                    rect(cell, x0, y0, x0 + w, 0.86, (0.06, 0.05, 0.05, 0.1))
-                if r.random() < 0.5:   # plante
-                    cx, cy = r.uniform(0.1, 0.9), r.uniform(0.5, 0.65)
-                    m = ((xx - cx) / 0.09) ** 2 + ((yy - cy) / 0.14) ** 2 < 1
-                    cell[m, :3] = (0.05, 0.09, 0.04); cell[m, 3] = 0.05
-                # rideaux sur les côtés, ou store en haut
-                cc = srgb(int(r.choice([0xd8c8a8, 0x8a3b3b, 0x4a5f7a, 0xe0d6c0, 0x6a7a4a, 0xc07040, 0xe8e0d8])))
-                if r.random() < 0.6:
-                    for side in (0, 1):
-                        w = r.uniform(0.12, 0.42)
-                        m = (xx < w) if side == 0 else (xx > 1 - w)
-                        folds = 0.75 + 0.25 * np.sin(xx * r.uniform(40, 70) + r.uniform(0, 6))
-                        trans = 0.55 + 0.45 * glow
-                        cell[m, :3] = (cc[None, :] * folds[m][:, None] * trans[m][:, None])
-                        cell[m, 3] = 0.45 + 0.4 * glow[m]
-                else:
-                    h = r.uniform(0.2, 0.75)
-                    m = yy < h
-                    slats = 0.7 + 0.3 * (np.sin(yy * 180) > -0.2)
-                    cell[m, :3] = cc[None, :] * (slats[m][:, None]) * (0.6 + 0.4 * glow[m][:, None])
-                    cell[m, 3] = 0.5 + 0.4 * glow[m]
-            elif row == 2:  # bureau
-                wall = srgb(int(r.choice([0xbfc8cc, 0xaab4b8, 0xd0d4cc, 0x9aa8b0])))
-                cell[..., :3] = wall * (0.55 + 0.25 * (1 - yy))[..., None]
-                cell[..., 3] = 0.55
-                # plafond et rampes lumineuses
-                rect(cell, 0, 0, 1, 0.12, (0.75, 0.8, 0.82, 0.6))
-                for k in range(r.integers(1, 3)):
-                    y = 0.03 + k * 0.05
-                    rect(cell, 0.05, y, 0.95, y + 0.018, (1.0, 1.0, 0.98, 1.0))
-                # cloisons et bureaux
-                rect(cell, 0, 0.62, 1, 0.66, (0.2, 0.22, 0.24, 0.3))
-                for k in range(r.integers(2, 5)):
-                    x0 = r.uniform(0, 0.85)
-                    rect(cell, x0, 0.66, x0 + 0.14, 1.0, (0.1, 0.1, 0.11, 0.2))
-                    rect(cell, x0 + 0.02, 0.52, x0 + 0.1, 0.61, (0.35, 0.55, 0.75, 0.9))   # écran
-                if r.random() < 0.4:   # lamelles verticales
-                    m = np.sin(xx * 120) > 0.5
-                    cell[m, :3] *= 0.6
-            else:           # divers : télé bleue, salon rose, aquarium, atelier
-                kind = col
-                if kind == 0:
-                    cell[..., :3] = srgb(0x2a3040) * 0.5; cell[..., 3] = 0.2
-                    g = np.exp(-(((xx - 0.5) / 0.4) ** 2 + ((yy - 0.6) / 0.35) ** 2))
-                    cell[..., :3] += srgb(0x5a8cff)[None, None] * g[..., None] * 0.9; cell[..., 3] += 0.8 * g
-                    rect(cell, 0.35, 0.5, 0.65, 0.7, (0.5, 0.7, 1.0, 1.0))
-                elif kind == 1:
-                    g = np.exp(-(((xx - 0.5) / 0.6) ** 2 + ((yy - 0.3) / 0.5) ** 2))
-                    cell[..., :3] = srgb(0xd04a90)[None, None] * (0.3 + 0.7 * g[..., None]); cell[..., 3] = 0.5 + 0.5 * g
-                    rect(cell, 0.1, 0.6, 0.9, 0.9, (0.08, 0.03, 0.06, 0.1))
-                elif kind == 2:
-                    cell[..., :3] = srgb(0x1a3a38) * 0.6; cell[..., 3] = 0.25
-                    rect(cell, 0.15, 0.4, 0.85, 0.78, (0.2, 0.75, 0.65, 1.0))
-                    rect(cell, 0.15, 0.78, 0.85, 0.82, (0.05, 0.05, 0.05, 0.1))
-                else:
-                    cell[..., :3] = srgb(0x7a6a50) * (0.5 + 0.5 * (1 - yy))[..., None]; cell[..., 3] = 0.6
-                    rect(cell, 0.45, 0.0, 0.55, 0.05, (1.0, 0.95, 0.8, 1.0))
-                    for k in range(4):
-                        x0 = r.uniform(0, 0.8); rect(cell, x0, r.uniform(0.3, 0.6), x0 + r.uniform(0.05, 0.2), 1.0, (0.08, 0.07, 0.06, 0.1))
-            # cadre intérieur sombre, vitre légèrement sale
-            e = np.minimum(np.minimum(xx, 1 - xx), np.minimum(yy, 1 - yy))
-            cell[..., :3] *= np.clip(e / 0.04, 0.35, 1)[..., None]
-            cell[..., :3] *= (0.9 + 0.1 * vnoise(C, 8, 7 + row * 4 + col))[..., None]
-            atlas[row * C:(row + 1) * C, col * C:(col + 1) * C] = cell
-    save_np(atlas, 'fenetres_c', 88)
-
-# ---------------------------------------------------------------- 2 bis. vitrines (vague 2) : intérieurs de boutiques, atlas 4×4 (alpha = lumière)
-#  Remplace l'atlas « divers » des fenêtres derrière les devantures : étagères chargées, comptoirs, lanternes, écrans,
-#  machines à laver, portants de fripes… lisibles à 10 m au lieu d'aplats de couleur.
-def vitrines():
-    N = 1024; C = N // 4
-    atlas = np.zeros((N, N, 4), np.float32)
-    yy, xx = np.mgrid[0:C, 0:C].astype(np.float32) / C
-    KINDS = ['epicerie', 'nouilles', 'electronique', 'pharmacie', 'fripes', 'reparation', 'laverie', 'bar',
-             'epicerie', 'nouilles', 'electronique', 'fripes', 'bar', 'epicerie', 'reparation', 'laverie']
-    for i, kind in enumerate(KINDS):
-        r = np.random.default_rng(900 + i)
-        cell = np.zeros((C, C, 4), np.float32)
-        def fond(col, lum, lx=0.5, ly=0.0, sx=0.7, sy=0.9):
-            g = np.exp(-(((xx - lx) / sx) ** 2 + ((yy - ly) / sy) ** 2))
-            cell[..., :3] = srgb(col)[None, None] * (0.3 + 0.7 * g)[..., None]; cell[..., 3] = lum * (0.35 + 0.65 * g)
-            return g
-        def etageres(n, y0=0.12, y1=0.78, dense=1.0, pal=None):
-            pal = pal or [0xd84a3a, 0xe8c040, 0x3a8ad8, 0x40b060, 0xe8e0d0, 0xd070a0, 0xf09030, 0x8050c0]
-            for k in range(n):
-                y = y0 + (y1 - y0) * (k + 1) / n
-                rect(cell, 0.0, y, 1.0, y + 0.018, (0.12, 0.11, 0.1, 0.1))
-                x = r.uniform(0, 0.03)
-                while x < 0.97:
-                    w = r.uniform(0.025, 0.06); h = r.uniform(0.05, (y1 - y0) / n * 0.85)
-                    if r.random() < 0.85 * dense:
-                        c = srgb(int(r.choice(pal))) * r.uniform(0.6, 1.0)
-                        rect(cell, x, y - h, min(0.99, x + w), y, tuple(c) + (0.55,))
-                    x += w + r.uniform(0.003, 0.012)
-        def plafonnier(y=0.02, col=(1.0, 0.98, 0.92)):
-            for k in range(r.integers(1, 3)):
-                x0 = r.uniform(0.05, 0.4); rect(cell, x0, y, x0 + r.uniform(0.3, 0.5), y + 0.02, col + (1.0,))
-        def comptoir(y=0.8, col=0x3a3430):
-            rect(cell, 0.0, y, 1.0, 1.0, tuple(srgb(col) * 0.6) + (0.1,)); rect(cell, 0.0, y, 1.0, y + 0.02, tuple(srgb(col)) + (0.3,))
-        def silhouette(cx, y1=1.0, h=0.45, w=0.09):
-            m = (np.abs(xx - cx) < w / 2) & (yy > y1 - h) & (yy < y1)
-            m |= ((xx - cx) / (w * 0.45)) ** 2 + ((yy - (y1 - h - w * 0.4)) / (w * 0.5)) ** 2 < 1
-            cell[m, :3] = 0.03; cell[m, 3] = 0.02
-        if kind == 'epicerie':
-            fond(int(r.choice([0xd8d4c8, 0xc8d0c8, 0xe0d4b8])), 0.55); plafonnier(); etageres(int(r.integers(3, 5)))
-            comptoir(0.86, 0x5a5048)
-        elif kind == 'nouilles':
-            fond(int(r.choice([0xb86a3a, 0xa8503a, 0xc8884a])), 0.6, ly=0.3)
-            rect(cell, 0.05, 0.12, 0.95, 0.3, (0.12, 0.08, 0.06, 0.2))
-            for k in range(int(r.integers(3, 6))):   # tableau des plats
-                x0 = 0.08 + k * 0.17; rect(cell, x0, 0.15, x0 + 0.13, 0.27, (0.95, 0.85, 0.6, 0.9))
-                for j in range(3): rect(cell, x0 + 0.02, 0.17 + j * 0.03, x0 + 0.11, 0.18 + j * 0.03, (0.3, 0.15, 0.1, 0.5))
-            for k in range(int(r.integers(2, 5))):   # lanternes
-                cx, cy = r.uniform(0.1, 0.9), r.uniform(0.35, 0.45)
-                m = ((xx - cx) / 0.045) ** 2 + ((yy - cy) / 0.06) ** 2 < 1
-                cell[m, :3] = (1.0, 0.3, 0.15); cell[m, 3] = 1.0
-            comptoir(0.7, 0x6a4a30)
-            for cx in r.uniform(0.1, 0.9, int(r.integers(1, 4))): silhouette(cx, 0.72, 0.3)
-        elif kind == 'electronique':
-            fond(0x1c2228, 0.25)
-            for k in range(int(r.integers(12, 22))):   # mur d'écrans et de pièces détachées
-                x0, y0 = r.uniform(0, 0.9), r.uniform(0.05, 0.7); w, h = r.uniform(0.06, 0.16), r.uniform(0.05, 0.12)
-                c = srgb(int(r.choice([0x50a0ff, 0x60ffc0, 0xffffff, 0xff60a0, 0x80c0ff])))
-                rect(cell, x0, y0, x0 + w, y0 + h, (0.05, 0.05, 0.06, 0.1)); rect(cell, x0 + 0.008, y0 + 0.008, x0 + w - 0.008, y0 + h - 0.008, tuple(c * r.uniform(0.5, 1)) + (1.0,))
-            comptoir(0.8, 0x2a2c30)
-        elif kind == 'pharmacie':
-            fond(0xe8f0ec, 0.5); plafonnier(); etageres(4, dense=0.7, pal=[0xffffff, 0xd0e8e0, 0x40b080, 0xe0e0f0])
-            rect(cell, 0.42, 0.05, 0.58, 0.11, (0.2, 0.9, 0.4, 1.0)); rect(cell, 0.47, 0.02, 0.53, 0.14, (0.2, 0.9, 0.4, 1.0))
-            comptoir(0.84, 0xd8dcd8)
-        elif kind == 'fripes':
-            fond(int(r.choice([0xc8b8a8, 0xb8a8b8])), 0.5); plafonnier()
-            for y in (0.15, 0.5):
-                rect(cell, 0.0, y, 1.0, y + 0.012, (0.2, 0.2, 0.2, 0.2))
-                x = 0.01
-                while x < 0.97:
-                    w = r.uniform(0.02, 0.05); c = srgb(int(r.choice([0xc83a3a, 0x3a5a9a, 0xe8e0d0, 0x303030, 0xd8a838, 0x5a8a4a, 0xa050c0])))
-                    rect(cell, x, y + 0.012, x + w, y + r.uniform(0.18, 0.3), tuple(c * r.uniform(0.6, 1)) + (0.45,)); x += w + 0.004
-        elif kind == 'reparation':
-            g = fond(0x5a4a3a, 0.4, lx=r.uniform(0.3, 0.7), ly=0.35, sx=0.3, sy=0.35)
-            rect(cell, 0.0, 0.62, 1.0, 0.68, (0.35, 0.3, 0.25, 0.3))   # établi
-            for k in range(int(r.integers(6, 12))):   # outils pendus
-                x0 = r.uniform(0.05, 0.92); rect(cell, x0, r.uniform(0.15, 0.3), x0 + 0.012, r.uniform(0.35, 0.5), (0.1, 0.1, 0.1, 0.1))
-            for k in range(int(r.integers(2, 5))):
-                x0 = r.uniform(0, 0.85); rect(cell, x0, r.uniform(0.45, 0.58), x0 + r.uniform(0.06, 0.15), 0.62, (0.15, 0.13, 0.12, 0.2))
-            silhouette(r.uniform(0.3, 0.7), 1.0, 0.5, 0.11)
-        elif kind == 'laverie':
-            fond(0xd0dce8, 0.5); plafonnier()
-            for k in range(5):
-                cx = 0.1 + k * 0.2; rect(cell, cx - 0.09, 0.45, cx + 0.09, 0.85, (0.85, 0.86, 0.88, 0.6))
-                m = ((xx - cx) / 0.065) ** 2 + ((yy - 0.63) / 0.065) ** 2 < 1
-                cell[m, :3] = srgb(int(r.choice([0x304050, 0x5070a0, 0x806070]))); cell[m, 3] = 0.4
-            rect(cell, 0.0, 0.85, 1.0, 1.0, (0.4, 0.42, 0.45, 0.3))
-        else:   # bar
-            fond(int(r.choice([0x3a1a3a, 0x2a1a30, 0x3a2020])), 0.3, ly=0.6)
-            neon = srgb(int(r.choice([0xff40a0, 0x40e0ff, 0xb060ff, 0xff6040])))
-            rect(cell, 0.05, 0.1, 0.95, 0.125, tuple(neon) + (1.0,))
-            for y in (0.3, 0.45):
-                rect(cell, 0.1, y, 0.9, y + 0.012, (0.15, 0.1, 0.12, 0.2))
-                for x in np.arange(0.12, 0.88, 0.03):
-                    c = srgb(int(r.choice([0x60c060, 0xc09040, 0x8080e0, 0xe0e0e0]))); rect(cell, x, y - r.uniform(0.04, 0.08), x + 0.014, y, tuple(c * 0.8) + (0.7,))
-            comptoir(0.74, 0x2a1810)
-            for cx in r.uniform(0.1, 0.9, int(r.integers(2, 4))): silhouette(cx, 0.78, 0.32)
-        # profondeur : bas de la vitrine plus sombre, cadre intérieur, poussière
-        cell[..., :3] *= (1.0 - 0.35 * np.clip((yy - 0.75) / 0.25, 0, 1))[..., None]
-        e = np.minimum(np.minimum(xx, 1 - xx), np.minimum(yy, 1 - yy))
-        cell[..., :3] *= np.clip(e / 0.03, 0.4, 1)[..., None]
-        cell[..., :3] *= (0.88 + 0.12 * vnoise(C, 8, 50 + i))[..., None]
-        row, col = i // 4, i % 4
-        atlas[row * C:(row + 1) * C, col * C:(col + 1) * C] = cell
-    save_np(atlas, 'vitrines_c', 88)
+# ---------------------------------------------------------------- 2. fenêtres et vitrines : pièces modélisées et rendues, voir blender/ville_interieurs.py
 
 # ---------------------------------------------------------------- 3. coulures : R traînées verticales, G taches, B grain (périodique, 1024)
 def coulures():
@@ -669,7 +477,63 @@ def bandes():
 #  couleur : multiplie la carte (sRGB hex) · teinte : part de la teinte par bâtiment (0 aucune, 1 complète)
 #  rugo : facteur de rugosité (multiplie l'alpha de la carte) · metal · normale : intensité du relief
 #  emission : 'neon' (couleur pleine, réglée par la nuit) | 'fenetre' (atlas de pièces, allumées au hasard)
+#  sale : dose de coulures et de crasse, multiplie reglages.sale (1 par défaut ; moins sur les métaux et la pierre de la Ville)
+#  jour : pièces 'fenetre' éclairées de jour, multiplie reglages.fenJour (1 par défaut)
 #  decoupe : seuil alpha (grilles) · rangs : lignes de l'atlas des fenêtres utilisées [début, nombre]
+# ---------------------------------------------------------------- pilote « ville de métal et de verre » : aluminium brossé
+#  Tôle d'aluminium anodisé : brossage horizontal (stries très étirées), légères ondulations de planéité, voile de
+#  crasse en pied ; rugosité plus faible sur les stries polies. Teintable (anodisation champagne, bronze, graphite).
+def r_alu(N, seed=1200):
+    rs = np.random.default_rng(seed)
+    stri = blur(rs.random((N, N)).astype(np.float32), N / 6, 0.6)          # stries de brossage (le long de x)
+    stri = (stri - stri.mean()) / (stri.std() + 1e-6)
+    fines = blur(rs.random((N, N)).astype(np.float32), N / 20, 0.35); fines = (fines - fines.mean()) / (fines.std() + 1e-6)
+    ond = fbm(N, 3, 3, seed + 1)                                            # planéité de la tôle (reflets ondulés)
+    tache = fbm(N, 6, 4, seed + 2)
+    c = _col(0xc6c8ca) * (0.95 + 0.010 * stri[..., None] + 0.008 * fines[..., None] + 0.05 * (tache[..., None] - 0.5))
+    rough = np.clip(0.44 + 0.02 * stri + 0.015 * fines + 0.12 * np.clip(tache - 0.55, 0, 1), 0.2, 0.8)
+    h = 0.012 * stri + 0.006 * fines + 1.2 * ond      # stries à peine creusées : plus fortes, elles hachaient les reflets de noir et de blanc
+    return _rgba(c, rough), normal_from_height(blur(h, 0.6), 1.6)
+
+# Résille d'aluminium déployé (parkings du secteur Ville) : losanges de 25 × 10 cm, brins de 18 mm inclinés (l'expansion
+# les vrille : une face sur deux des brins renvoie plus de lumière), découpée (alpha) ; carreau de 1 m.
+def r_resille(N, seed=1300):
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32) / N
+    a, b = xx * 4 + yy * 10, xx * 4 - yy * 10                    # deux familles de brins : losanges de 0,25 × 0,1 m
+    fa, fb = a - np.round(a), b - np.round(b)
+    da, db = np.abs(fa), np.abs(fb)
+    w = 0.16                                                     # demi-largeur du brin (en fraction de période)
+    brin = np.minimum(da, db) < w
+    tache = fbm(N, 6, 4, seed)
+    pente = np.where(da < db, np.sign(fa), np.sign(fb))          # vrille du brin : clair d'un côté, sombre de l'autre
+    c = _col(0xc8ccd0) * (0.88 + 0.08 * pente[..., None] + 0.06 * (tache[..., None] - 0.5))
+    rough = np.clip(0.38 + 0.1 * tache, 0.2, 0.7)
+    out = _rgba(c, rough); out[..., 3] = brin.astype(np.float32)
+    h = np.clip(1 - np.minimum(da, db) / w, 0, 1) + 0.3 * pente * brin
+    return out, normal_from_height(blur(h.astype(np.float32), 0.8), 4)
+
+# Granit flammé gris anthracite (socles, piles, sols des passerelles) : grain fin de feldspath, quartz et mica, sans motif
+# lisible à 3 m ; carreau de 1 m (grain d'environ 3 mm à 1024 px).
+def r_granit(N, seed=1400):
+    rs = np.random.default_rng(seed)
+    g1 = blur(rs.random((N, N)).astype(np.float32), 0.8); g2 = blur(rs.random((N, N)).astype(np.float32), 2.0)
+    g1 = (g1 - g1.mean()) / (g1.std() + 1e-6); g2 = (g2 - g2.mean()) / (g2.std() + 1e-6)
+    mica = (rs.random((N, N)) > 0.985).astype(np.float32)
+    clair = (g2 > 1.1).astype(np.float32) * 0.5 + (g1 > 1.6).astype(np.float32) * 0.5
+    v = 0.30 + 0.05 * g1 + 0.04 * g2 + 0.22 * clair - 0.1 * (g1 < -1.4)
+    c = np.stack([v * 1.0, v * 1.0, v * 1.04], 2)
+    rough = np.clip(0.55 - 0.25 * mica + 0.05 * g1, 0.2, 0.8)
+    return _rgba(np.clip(c, 0, 1), rough), normal_from_height(blur(0.3 * g1 + 0.2 * g2, 0.6), 1.2)
+
+def verre():
+    N = min(1024, TEXMAX)
+    c, n = r_granit(N); save_np(c, 'granit_c'); save_np(n, 'granit_n')
+    SOURCES['granit'] = 'procédural (ville_materiaux.py, r_granit)'
+    c, n = r_alu(N); save_np(c, 'alu_brosse_c'); save_np(n, 'alu_brosse_n')
+    SOURCES['alu_brosse'] = 'procédural (ville_materiaux.py, r_alu)'
+    c, n = r_resille(min(512, TEXMAX)); save_np(c, 'resille_c', 90); save_np(n, 'resille_n', 85)
+    SOURCES['resille'] = 'procédural (ville_materiaux.py, r_resille)'
+
 def P(carte, echelle, **k): return dict(carte=carte, echelle=echelle, **k)
 DIMS = {'beton_sale': 2.0, 'beton_panneaux': 8.0, 'beton_strie': 2.0, 'tole_rouillee': 2.0, 'tole_ondulee': 2.7, 'tole_nervuree': 2.0,
         'conteneur': 1.94, 'metal_peint': 2.2, 'metal_rouille': 1.0, 'rideau': 1.9, 'carrelage': 2.0, 'brique': 2.5, 'enduit': 1.8,
@@ -684,7 +548,7 @@ MATERIAUX = {
     'ville_tole_nervuree':    P('tole_nervuree', 2.0, rugo=1.0, metal=0.45, teinte=0.9),
     'ville_conteneur':        P('conteneur', 1.94, rugo=1.0, metal=0.4, teinte=1.0),
     'ville_metal_peint':      P('metal_peint', 2.2, rugo=1.0, metal=0.3, teinte=1.0),
-    'ville_metal_sombre':     P('metal_peint', 2.2, rugo=0.9, metal=0.5, teinte=0.15, couleur='#3a3d40'),
+    'ville_metal_sombre':     P('metal_peint', 2.2, rugo=0.9, metal=0.4, teinte=0.15, couleur='#5c6064', sale=0.6),
     'ville_metal_rouille':    P('metal_rouille', 1.0, rugo=1.0, metal=0.4, teinte=0.0),
     'ville_rideau':           P('rideau', 1.9, rugo=1.0, metal=0.4, teinte=0.5),
     'ville_carrelage':        P('carrelage', 2.0, rugo=0.9, teinte=0.6),
@@ -707,7 +571,7 @@ MATERIAUX = {
     'ville_fenetre_bureau':   dict(carte='fenetres', echelle=1.0, rangs=[2, 1], emission='fenetre', rugo=0.1, metal=0.1, allumees=0.75),
     'ville_fenetre_divers':   dict(carte='fenetres', echelle=1.0, rangs=[3, 1], emission='fenetre', rugo=0.12, metal=0.1, allumees=0.6),
     'ville_fenetre_mixte':    dict(carte='fenetres', echelle=1.0, rangs=[0, 4], emission='fenetre', rugo=0.12, metal=0.1, allumees=0.55),
-    'ville_fenetre_boutique': dict(carte='vitrines', echelle=1.0, rangs=[0, 4], emission='fenetre', rugo=0.1, metal=0.1, allumees=0.85),   # vague 2
+    'ville_fenetre_boutique': dict(carte='vitrines', echelle=1.0, rangs=[0, 4], emission='fenetre', rugo=0.1, metal=0.1, allumees=0.92, jour=14.0),   # jour : boutiques éclairées aussi de jour
 }
 for k, c in {'rouge': '#9a3a2a', 'bleu': '#2f5878', 'vert': '#456a42', 'jaune': '#c09a30', 'blanc': '#d0ccc0', 'orange': '#b8602c', 'gris': '#7a7e80'}.items():
     MATERIAUX['ville_conteneur_' + k] = P('conteneur', 1.94, rugo=1.0, metal=0.4, teinte=0.12, couleur=c)
@@ -720,13 +584,99 @@ for k, c in {'rouge': '#8a2420', 'bleu': '#24405e', 'blanc': '#c8c6c0', 'noir': 
 NEONS = {'rose': '#ff2d8a', 'cyan': '#18e0ff', 'ambre': '#ffaa22', 'vert': '#36ff7a', 'violet': '#9a4dff', 'rouge': '#ff2a2a',
          'blanc': '#f4f0ff', 'bleu': '#2a6bff', 'jaune': '#ffe83a'}
 for k, c in NEONS.items(): MATERIAUX['ville_neon_' + k] = dict(couleur=c, emission='neon', rugo=0.4, metal=0.0, teinte=0.0)
+MATERIAUX['ville_neon_blanc']['intensite'] = 0.42   # le blanc éblouit à puissance égale : filets des façades vus de la rue
+# pilote « ville de métal et de verre » (blender/ville_batiments.py, styles verre, exo, lames, podium, halle, resille, temple)
+#  usure : couleur des marques d'usure du kit (rouille par défaut sur le métal, beige clair sinon) : l'aluminium ne rouille
+#  pas et le granit ne blanchit pas, d'où une usure neutre propre à chaque matériau.
+MATERIAUX['ville_alu'] = P('alu_brosse', 2.0, rugo=0.75, metal=1.0, teinte=0.35, couleur='#c4c8cc', usure='#9a9ca0', sale=0.2)          # meneaux, capots, cassettes
+MATERIAUX['ville_alu_sombre'] = P('alu_brosse', 2.0, rugo=0.75, metal=0.7, teinte=0.15, couleur='#60656a', usure='#44474b', sale=0.2)   # graphite : structure, ailettes
+MATERIAUX['ville_allege'] = dict(couleur='#20272d', rugo=0.1, metal=0.7, teinte=0.25, vitre=True)              # verre émaillé des allèges
+MATERIAUX['ville_granit'] = P('granit', 1.0, rugo=1.0, teinte=0.0, couleur='#b4b4b8', usure='#303034', sale=0.3)                      # socles, piles
+MATERIAUX['ville_tole_alu'] = P('tole_nervuree', 2.0, rugo=0.7, metal=0.35, teinte=0.8, usure='#8a8c90', sale=0.3)         # bardage laqué des halles
+MATERIAUX['ville_resille'] = P('resille', 1.0, rugo=0.45, metal=0.8, teinte=0.3, decoupe=0.5, usure='#8a8c90')                  # parkings : métal déployé
+# mur-rideau : verre à couche réfléchissante (ville/kit.js : reflet), pièces derrière l'atlas des fenêtres de bureau
+MATERIAUX['ville_fenetre_rideau'] = dict(carte='fenetres', echelle=1.0, rangs=[2, 1], emission='fenetre', rugo=0.04, metal=0.88,
+                                         allumees=0.4, couleur='#8c9aa6', reflet=1.0)
 MATERIAUX['ville_neon_affiche'] = dict(carte='affiches', echelle=1.0, emission='affiche', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.45)   # réclames (atlas rendu par ville_rajouts.py)
 MATERIAUX['ville_neon_panneau'] = dict(couleur='#f2ece0', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.32)   # caissons lumineux (grandes surfaces)   # réclames (atlas rendu par ville_rajouts.py)
 
+# Bas-Quartiers
+#  Styles bq_* de blender/ville_batiments.py (photo de référence de David) et leurs rajouts. Textures procédurales (numpy) :
+#  · mosaique : carrelage de façade de 5 cm (40 × 40 carreaux sur 2 m), joints creux, carreaux un peu inégaux, quelques
+#    carreaux remplacés ; gris clair neutre, teinté gris ou beige par bâtiment (teinte du style) ;
+#  · inox : acier inoxydable brossé dans le sens des barreaux (vertical), reflets francs ;
+#  · toile : quatre toiles d'auvent dans une carte (bandes horizontales de 256 px : bordeaux, brun-rouge, bleu-vert
+#    passé, rayures rouge et crème), trame tissée, taches et coulures ; l'auvent choisit sa bande par ses UV.
+def r_mosaique(N, seed=1300, carreaux=40):
+    rs = np.random.default_rng(seed)
+    p = N / carreaux; yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    fx, fy = (xx % p) / p, (yy % p) / p; ix, iy = (xx // p).astype(int), (yy // p).astype(int)
+    tv = rs.random((carreaux, carreaux)).astype(np.float32); tv2 = rs.random((carreaux, carreaux)).astype(np.float32)
+    rempl = (rs.random((carreaux, carreaux)) < 0.012).astype(np.float32)
+    v, v2, rp = tv[iy, ix], tv2[iy, ix], rempl[iy, ix]
+    j = 0.032   # demi-largeur du joint (part du pas) : joint de 3 mm
+    ex = np.minimum(fx, 1 - fx); ey = np.minimum(fy, 1 - fy); e = np.minimum(ex, ey)
+    joint = 1 - np.clip((e - j) / 0.018, 0, 1)                      # 1 dans le joint, fondu sur le bord émaillé
+    bomb = np.clip(e / 0.25, 0, 1) ** 0.5                            # carreau légèrement bombé
+    grain = fbm(N, 64, 3, seed + 1); crasse = fbm(N, 6, 5, seed + 2)
+    base = _col(0xe2e0da) * (0.93 + 0.1 * v[..., None]) * (1 + 0.03 * (v2[..., None] - 0.5) * np.array([1.0, 0.6, -0.8], np.float32))
+    base = _mix(base, _col(0xc4c8c8), rp * 0.8)                       # carreaux remplacés, d'un autre lot
+    col = _mix(base, _col(0x96948c) * (0.85 + 0.3 * crasse[..., None]), joint * 0.9)
+    col = col * (0.96 + 0.06 * grain[..., None]) * (1 - 0.12 * np.clip(crasse - 0.55, 0, 1)[..., None])
+    rough = np.clip(0.32 + 0.1 * v2 + 0.55 * joint + 0.2 * np.clip(crasse - 0.5, 0, 1), 0.2, 1.0)
+    h = bomb * 0.6 * (1 - joint) - joint * 0.4 + 0.04 * grain
+    return _rgba(col, rough), normal_from_height(blur(h, 0.7), 4.0)
+
+def r_inox(N, seed=1310):
+    rs = np.random.default_rng(seed)
+    stri = blur(rs.random((N, N)).astype(np.float32), 0.5, N / 5)    # brossage vertical (le long des barreaux)
+    stri = (stri - stri.mean()) / (stri.std() + 1e-6)
+    tache = fbm(N, 4, 4, seed + 1)
+    c = _col(0xc9ccd0) * (0.94 + 0.03 * stri[..., None] + 0.06 * (tache[..., None] - 0.5))
+    rough = np.clip(0.3 + 0.05 * stri + 0.18 * np.clip(tache - 0.5, 0, 1), 0.15, 0.7)
+    return _rgba(c, rough), normal_from_height(blur(0.1 * stri + 0.4 * tache, 0.6), 1.2)
+
+def r_toile(N, seed=1320):
+    yy, xx = np.mgrid[0:N, 0:N].astype(np.float32)
+    trame = 0.5 + 0.5 * np.sin(xx * math.pi / 1.5) * np.sin(yy * math.pi / 1.5)
+    taches = np.clip((fbm(N, 8, 5, seed) - 0.5) * 2.5, 0, 1); passe = fbm(N, 3, 3, seed + 1)
+    coul = _streaks(N, 160, seed + 2, 40, 300, 1.0)
+    bandes = [0x7a1e20, 0x6a3424, 0x2f5654, None]   # bordeaux, brun-rouge, bleu-vert passé, rayures
+    col = np.zeros((N, N, 3), np.float32); bh = N // 4
+    for k, c in enumerate(bandes):
+        sl = slice(k * bh, (k + 1) * bh)
+        if c is None:
+            ray = ((xx[sl] // (N / 8)) % 2).astype(np.float32)   # rayures de 12,5 cm (u en mètres, carte de 1 m)
+            col[sl] = _mix(np.broadcast_to(_col(0xe6dcc4), (bh, N, 3)), np.broadcast_to(_col(0x9a2622), (bh, N, 3)), ray)
+        else:
+            col[sl] = _col(c)
+    col = col * (0.9 + 0.12 * trame[..., None]) * (0.85 + 0.3 * passe[..., None])
+    col = col * (1 - 0.3 * taches[..., None]) * (1 - 0.25 * coul[..., None])
+    col = _mix(col, col * 0.7 + 0.15, 0.25 * np.clip(passe - 0.4, 0, 1))   # toile décolorée par endroits
+    rough = 0.85 + 0.1 * taches
+    return _rgba(col, rough), normal_from_height(0.3 * trame + 3 * fbm(N, 6, 3, seed + 3), 1.5)
+
+def bas_quartiers():
+    c, n = r_mosaique(min(2048, TEXMAX)); save_np(c, 'mosaique_c', 88); save_np(n, 'mosaique_n', 84)
+    c, n = r_inox(512); save_np(c, 'inox_c'); save_np(n, 'inox_n')
+    c, n = r_toile(1024); save_np(c, 'toile_c', 86); save_np(n, 'toile_n', 82)
+    for k in ('mosaique', 'inox', 'toile'): SOURCES[k] = 'procédural (ville_materiaux.py, Bas-Quartiers)'
+
+MATERIAUX['ville_mosaique'] = P('mosaique', 2.0, rugo=1.0, teinte=0.85, normale=1.0)   # façades : mosaïque de 5 cm
+MATERIAUX['ville_inox'] = P('inox', 1.0, rugo=1.0, metal=1.0, teinte=0.0, ombre=False)   # cages de fenêtre (barreaux fins : pas d'ombre portée, coûteuse surtout en WebGL)
+MATERIAUX['ville_toile'] = P('toile', 1.0, rugo=1.0, teinte=0.0)                         # auvents de toile (4 toiles)
+MATERIAUX['ville_or'] = dict(couleur='#c9a04c', rugo=0.32, metal=1.0, teinte=0.0)       # lettres dorées des enseignes noires
+MATERIAUX['ville_laque_noire'] = dict(couleur='#141416', rugo=0.25, metal=0.0, teinte=0.0)   # fonds d'enseignes laqués
+MATERIAUX['ville_feuille'] = dict(couleur='#4a6c34', rugo=0.8, metal=0.0, teinte=0.35)  # plantes en pot des cages
+# caissons lumineux en drapeau (grandes faces éclairées : intensité réduite, comme ville_neon_panneau)
+MATERIAUX['ville_caisson_rose'] = dict(couleur='#ff4aa8', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.4)
+MATERIAUX['ville_caisson_rouge'] = dict(couleur='#ff3a2a', emission='neon', rugo=0.5, metal=0.0, teinte=0.0, intensite=0.4)
+
 if __name__ == '__main__':
     t0 = time.time()
-    only = os.environ.get('VILLE_MAT_SEUL', '')   # ex. « fenetres,bandes » pour ne refaire que celles-là
-    jobs = {'photos': photos, 'fenetres': fenetres, 'vitrines': vitrines, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes}
+    only = os.environ.get('VILLE_MAT_SEUL', '')   # ex. « verre,bandes » pour ne refaire que celles-là
+    jobs = {'photos': photos, 'coulures': coulures, 'grilles': grilles, 'bache': bache, 'bandes': bandes, 'verre': verre,
+            'bas_quartiers': bas_quartiers}
     for k, f in jobs.items():
         if not only or k in only.split(','): f()
     srcf = os.path.join(OUT, 'materiaux.json')

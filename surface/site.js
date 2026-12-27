@@ -82,6 +82,17 @@ const SMALL = [];
 { const r = mulberry32(77); for (let i = 0; i < 70; i++) { const a = r() * 6.283, d = 600 + Math.pow(r(), 0.7) * 11000, R = 15 + Math.pow(r(), 3) * 260;
   const x = Math.cos(a) * d, z = Math.sin(a) * d; if (Math.hypot(x - C.x, z - C.z) < C.R * 1.4) continue; SMALL.push([x, z, R]); } }
 
+// buttes à gradins et crêtes basses autour du site : nulles sur les zones bâties, effacées avant 24 km (le maillage y perd
+// son détail). Formes d'au moins 400 m : le maillage a des mailles de 30 m à 2 km.
+const LIBRES = [[0, 0, 1250], [C.x, C.z, C.R * 1.3], [-1350, -900, 620], [-2700, 1900, 900], [-3900, 2500, 420], [-3000, 2500, 500], [-2000, 2500, 500], [-1500, 2500, 420]];
+function buttes(x, z) {
+  const d = Math.hypot(x, z); if (d < 1250 || d > 24000) return 0;
+  let w = 1 - smooth(15000, 24000, d); for (const [a, b, r] of LIBRES) { w *= smooth(r, r + 1100, Math.hypot(x - a, z - b)); if (w === 0) return 0; }
+  const v = (noise2(x / 1500 + 21, z / 1500 - 8) + 0.35 * noise2(x / 520 - 4, z / 520 + 6)) * 1.9 + 0.7, q = Math.max(0, v), f = q - Math.floor(q);
+  const c = 1 - Math.abs(noise2(x / 700 + 40, z / 700));
+  return w * (30 * (Math.floor(q) + smooth(0.62, 1, f) + 0.12 * f) + 9 * c * c * c);
+}
+
 // relief brut (sans nivellement) : bassins ondulés, buttes, crêtes lointaines
 function baseH(x, z, detail) {
   let h = 38 * noise2(x / 3400, z / 3400) + 16 * noise2(x / 1300 + 7, z / 1300 - 3);
@@ -92,7 +103,7 @@ function baseH(x, z, detail) {
     const rg = 1 - Math.abs(noise2(x / 22000 + 3, z / 22000 - 5)); const rg2 = 1 - Math.abs(noise2(x / 7000 - 1, z / 7000 + 2));
     h += m * (1400 * rg * rg * rg + 380 * rg2 * rg2 * rg) - m * 300;
   }
-  if (detail > 0) h += 5.5 * noise2(x / 420, z / 420) + 2.2 * noise2(x / 150 + 11, z / 150);
+  if (detail > 0) h += buttes(x, z) + 5.5 * noise2(x / 420, z / 420) + 2.2 * noise2(x / 150 + 11, z / 150);
   if (detail > 1) h += 0.9 * noise2(x / 47, z / 47 - 4) + 0.35 * noise2(x / 17, z / 17 + 9);
   return h;
 }
