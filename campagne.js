@@ -14,7 +14,7 @@ import {cleUnique} from './rendu.js';
 import {charger,hasard} from './terrasses.js';
 
 const BASE=new URL('./modeles/campagne/',import.meta.url),R_PRES=120,PAS=18;
-const PORTEE={c_vache:320,c_vache_broute:320,c_mouton:260,c_mouton_broute:260,c_cheval:320,c_tracteur:260,c_remorque:260,c_palissage:230,c_tente:260};   // m ; 150 sinon
+const PORTEE={c_vache:320,c_vache_broute:320,c_mouton:260,c_mouton_broute:260,c_cheval:320,c_tracteur:260,c_remorque:260,c_palissage:230,c_pont_bois:420,c_botte:420,c_tente:260};   // m ; 150 sinon
 // obstacles : rectangles (x0,y0,x1,y1,hauteur) du repère de la pièce, façade vers −y ; un 6e terme : on marche dessus
 const COL={c_longere:[[-9,-3.4,9,3.4,6]],c_maison:[[-5.25,-4,5.25,4,8]],c_maison_bois:[[-6,-3.3,6,3.3,6],[-2.6,-6.5,6,-3.3,0.14,1]],c_grange:[[-11,-5.5,11,5.5,7]],c_hangar:[[-9,4.2,9,4.6,5],[-8.7,0.6,-1,3.6,3],[-9,-4.5,-8.6,-4.1,4],[-3.1,-4.5,-2.8,-4.1,4],[2.8,-4.5,3.1,-4.1,4],[8.6,-4.5,9,-4.1,4]],
   c_silos:[[-6,-2,6.3,2,9]],c_chai:[[-13,-5,13,5,7],[-13,-9.5,13,-5,0.08,1]],c_chalet:[[-4.6,-3.9,4.6,3.9,7]],c_serre:[[-20,-6.3,20,6.3,5]],c_cabane_lac:[[-2.7,-1.7,2.7,2.9,5],[-3.9,-4.6,3.9,3.4,1.22,1],[-0.75,-11,0.75,-4.6,0.44,1]],
@@ -90,7 +90,7 @@ export async function creerCampagne({root,plan,kit,mtx,addFill,T,ANISO}){
     const g=new THREE.BufferGeometry();for(const [n,a,t] of[['position',G.p,3],['normal',G.n,3],['uv',G.uv,2],['color',G.c,3]])g.setAttribute(n,new THREE.Float32BufferAttribute(a,t));g.setIndex(G.i);geos.set('c_palissage',[{geometrie:g,materiau:extra.camp_palette}]);}
 
   const grp=new THREE.Group();grp.name='campagne';root.add(grp);let appels=0;const B=plan.B,mat3=new THREE.Matrix3(),v=new THREE.Vector3();
-  for(const p of [...B,...plan.P])p.m=mtx(p.s,p.y,p.h,p.ech,p.ech,p.ech,p.rot).clone();
+  for(const p of [...B,...plan.P])p.m=mtx(p.s,p.y,p.h,p.ech*(p.lx||1),p.ech,p.ech*(p.lz||1),p.rot).clone();
   // maillage par matière dont le contenu est recomposé ; cap : sommets et indices
   const fondre=(nom,cap,ombre)=>{const g=new THREE.BufferGeometry();for(const [n,t] of[['position',3],['normal',3],['uv',2],['color',3]])g.setAttribute(n,new THREE.BufferAttribute(new Float32Array(cap.v*t),t));g.setIndex(new THREE.BufferAttribute(new Uint32Array(cap.i),1));g.setDrawRange(0,0);
     const o=new THREE.Mesh(g,neuf(nom));o.name='campagne:'+(ombre?'pres:':'loin:')+nom;o.frustumCulled=false;o.castShadow=ombre&&nom!=='camp_film';o.receiveShadow=true;o.userData.noAO=true;o.visible=false;grp.add(o);appels++;return o;};
