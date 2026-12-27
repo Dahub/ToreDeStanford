@@ -143,7 +143,7 @@ export function buildElevator(o) {
     metal: cutPatch(M.metal.clone(), 'met'), lamp: cutPatch(new THREE.MeshBasicMaterial({ vertexColors: true }), 'lamp') };
 
   // ------------------------------------------------ petit atelier de géométrie (couleurs par sommet, UV à l'échelle du monde)
-  const COL = { white: 0xd9dcdf, offw: 0xc4c9ce, grey: 0x7d848b, dark: 0x2b3036, black: 0x141618, orange: 0xd9601c, rust: 0x7a3a1c, rust2: 0x5d2f1c, cgrey: 0x6e747b, blue: 0x1c2740, ribbon: 0x3a3f46, rail: 0xa7adb3, pipe: 0x5a5f66, yellow: 0xc9a21c };
+  const COL = { white: 0xbdc0c2, offw: 0x8b9095, grey: 0x7d848b, dark: 0x2b3036, black: 0x141618, orange: 0xd9601c, rust: 0x7a3a1c, rust2: 0x5d2f1c, cgrey: 0x6e747b, blue: 0x1c2740, ribbon: 0x3a3f46, rail: 0xa7adb3, pipe: 0x5a5f66, yellow: 0xc9a21c };
   const _c = new THREE.Color();
   function kit() {
     const parts = [];
@@ -482,6 +482,12 @@ export function buildElevator(o) {
     const dk = [[-150, 150, -175, -30], [-150, 150, 30, 70], [-150, -30, -30, 30], [30, 150, -30, 30]];
     for (const [x0, x1, z0, z1] of dk) { P.box(x1 - x0, 4, z1 - z0, [(x0 + x1) / 2, DECK_Y, (z0 + z1) / 2], COL.offw); termBoxes.push([(x0 + x1) / 2, DECK_Y, (z0 + z1) / 2, (x1 - x0) / 2, 3, (z1 - z0) / 2]); }
     for (let x = -150; x <= 150; x += 30) Mt.box(2, 6, 245, [x, DECK_Y - 5, -52], COL.grey);
+    // sous-face : plaques de tons variés, coffrets et conduites entre les poutres (elle fait face à la planète et au soleil)
+    { const h = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+      for (const [x0, x1, z0, z1] of dk) for (let x = -135; x <= 135; x += 30) for (let z = -165; z <= 65; z += 18) { const a = Math.max(x - 13.5, x0 + 1), b = Math.min(x + 13.5, x1 - 1), c = Math.max(z - 8.5, z0 + 1), d = Math.min(z + 8.5, z1 - 1); if (b - a < 4 || d - c < 4) continue;
+        const q = h(x, z), col = q < 0.18 ? COL.dark : q < 0.42 ? COL.grey : q < 0.47 ? COL.rust : q < 0.62 ? COL.offw : COL.cgrey; P.box(b - a, 0.5, d - c, [(a + b) / 2, DECK_Y - 2.2, (c + d) / 2], col);
+        if (h(z, x) < 0.35 && b - a > 20) { P.box(9, 3, 7, [(a + b) / 2 - 5, DECK_Y - 4, (c + d) / 2], COL.grey); P.box(5, 2, 5, [(a + b) / 2 + 6, DECK_Y - 3.4, (c + d) / 2], COL.dark); } }
+      for (const x of [-105, -45, 45, 105]) for (const e of [-3, 0, 3]) Mt.box(1.3, 1.3, 230, [x + e, DECK_Y - 3.4, -52], e ? COL.pipe : COL.yellow); }
     for (const z of [-175, 70]) P.box(300, 1, 1.5, [0, DECK_Y + 2.5, z], COL.yellow);
     P.box(18, 34, 18, [-128, DECK_Y + 19, 52], COL.white); P.box(18.2, 2, 18.2, [-128, DECK_Y + 28, 52], COL.orange); W.box(18.4, 3, 18.4, [-128, DECK_Y + 32, 52], 0xffffff);
     termBoxes.push([-128, DECK_Y + 19, 52, 10, 17, 10]);

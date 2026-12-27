@@ -199,6 +199,7 @@ import { createFocus } from './vaisseau/focus.js';
 import { buildFlotte } from './vaisseau/flotte.js';
 import { createNav } from './nav.js';
 import { LIEUX_COLONIE } from './surface/lieux.js';
+import { plaquer, creerCoque } from './coque.js';
 import { buildLife } from './life.js';
 import { createAudio } from './audio.js';
 import { createFlight } from './vol.js';
@@ -654,7 +655,7 @@ const hullEmitT=canvasTex(1024,1024,(g)=>{
 function hullMaterial(rx,ry,extra={}){
   return new THREE.MeshStandardMaterial(Object.assign({
     map:rep(hullMapT,rx,ry),bumpMap:rep(hullBumpT,rx,ry),bumpScale:1.4,roughnessMap:rep(hullRoughT,rx,ry),roughness:1,
-    emissiveMap:rep(hullEmitT,rx,ry),emissive:new THREE.Color(1,0.78,0.5),emissiveIntensity:2.2,metalness:0.3,envMapIntensity:1.2},extra));
+    emissiveMap:rep(hullEmitT,rx,ry),emissive:new THREE.Color(1,0.78,0.5),emissiveIntensity:2.2,metalness:0.3,envMapIntensity:1.2,color:0xc4c6c8},extra));
 }
 // ---------- station ----------
 const station=new THREE.Group(); scene.add(station);
@@ -664,7 +665,9 @@ function arc(a0,a1,n,rad=r,cx=R){const pts=[];for(let i=0;i<=n;i++){const a=deg(
 const shadowed=m=>{m.castShadow=true;m.receiveShadow=true;return m};
 
 // hull (outer 220°) + glass (inner 140°)
-station.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(arc(-110,110,110),960), hullMaterial(147,6,{side:THREE.DoubleSide}))));
+station.add(shadowed(new THREE.Mesh(new THREE.LatheGeometry(arc(-110,110,110),960), plaquer(hullMaterial(147,6,{side:THREE.DoubleSide}),16,1,ANISO))));
+// nervures, conduites, radiateurs, sas… de la coque (coque.js), une fois les modèles chargés
+let coque=null;const coqueP=creerCoque({station,R,r}).catch(e=>console.warn('Coque : équipements indisponibles',e));
 const glassMat=new THREE.MeshStandardMaterial({color:0x7d93a3,metalness:1,roughness:0.04,transparent:true,opacity:0.34,envMapIntensity:2.2,side:THREE.DoubleSide,depthWrite:false});
 const glass=new THREE.Mesh(new THREE.LatheGeometry(arc(110,250,64),960),glassMat); glass.renderOrder=2; station.add(glass);
 // ciel de jour de l'anneau : les vitres diffusent la lumière des miroirs. Nappe lumineuse derrière la verrière et ses montants
@@ -1134,7 +1137,7 @@ function setEnv(kind){
   envKind=kind;const ring=kind==='ring',hb=kind==='hub';
   scene.fog=ring?fog:null;
   poserEnv(ring?envAnneau():hb?envHub:envOut);ciel.visible=ring;if(!ring)lueur.force.value=0;
-  hemi.visible=ring;collarGlow.visible=ring;interior.hullLining.forEach(m=>m.visible=ring);interior.ombres(ring); // just under the hull: from outside it would show through it
+  hemi.visible=ring;collarGlow.visible=ring;if(coque)coque.visible=!ring&&!envOccupe;interior.hullLining.forEach(m=>m.visible=ring);interior.ombres(ring); // just under the hull: from outside it would show through it
   // the ships stay visible from inside too (through the windows of the ring and the hub)
   glassMat.opacity=ring?0.16:0.34;
   fillU.value=ring?0.015:0.4;
@@ -1448,6 +1451,8 @@ function frame(){
   finish.uniforms.uT.value=t;
   sunLight.shadow.needsUpdate=true; // drawn by the first render of this frame that needs it
   renderReflection(dt);
+  // équipements de la coque : pas pendant la prise des reflets de la ville (deux compilations à la fois, programmes refusés)
+  if(coque)coque.visible=envKind!=='ring'&&!envOccupe;
   if(NOEUDS&&(first||(t%1)<dt))masquerNonPortes(scene,farScene); // migration: unported shaders are hidden (rendu.js)
   post.render();
   if(first)firstImage();
@@ -1505,6 +1510,8 @@ window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()
 resize();
 // WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
 // station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)
+// la coque entre dans la scène avant cette compilation : ajoutée pendant, ses programmes pouvaient être refusés (carte d'ombre pas prête)
+coque=await coqueP;
 if(NOEUDS){const t0=performance.now();$('loadMsg').textContent='Compilation des shaders…';
   masquerNonPortes(scene,farScene);try{await post.compile();}catch(e){console.warn('compileAsync',e);}
   console.info('WebGPU : shaders compilés en',Math.round(performance.now()-t0),'ms');}
