@@ -445,10 +445,10 @@ def place_kiosque():
     g = np.random.default_rng(12)
     for z in (.95, 1.39, 1.79, 2.19):
         x = -L + .4
-        while x < L - .5: w = g.uniform(.1, .3); m.box(x, W - .4, z, x + w, W - .2, z + g.uniform(.12, .26), ('ville_caisson_rouge', ALU, BOIS, 'ville_plastique', 'ville_or')[int(g.integers(5))]); x += w + g.uniform(.04, .2)
+        while x < L - .5: w = g.uniform(.1, .3); m.box(x, W - .4, z, x + w, W - .2, z + g.uniform(.12, .26), (ALU, BOIS, BACHE, AMBRE, GRAN)[int(g.choice(5, p=[.3, .25, .3, .05, .1]))]); x += w + g.uniform(.04, .2)
     m.box(-L + .3, -.3, H - .06, L - .3, -.1, H - .01, AMBRE, skip=('haut',)); m.box(-L - .5, -W - 1.1, H, L + .5, W + .3, H + .16, ALUS); m.box(-L - .5, -W - 1.12, H + .03, L + .5, -W - 1.1, H + .09, AMBRE)
     for x in (-1.7, 0, 1.7): m.tube([(x, -W - .55, H), (x, -W - .55, H - .45)], .012, ALUS, 4); m.cyl((x, -W - .55, H - .62), .13, .17, AMBRE, n=10, r2=.05)
-    m.box(-1.5, -W - 1.0, H + .16, 1.5, -W - .92, H + .75, ALUS); m.box(-1.35, -W - 1.02, H + .26, 1.35, -W - 1.0, H + .65, 'ville_caisson_rouge')
+    m.box(-1.5, -W - 1.0, H + .16, 1.5, -W - .92, H + .75, ALUS); m.box(-1.35, -W - 1.02, H + .26, 1.35, -W - 1.0, H + .65, AMBRE)
     for x in (-1.6, -.55, .55, 1.6): m.cyl((x, -W - .8, 0), .19, .03, ALUS, n=12); m.cyl((x, -W - .8, .03), .03, .7, ALUS, n=6); m.cyl((x, -W - .8, .73), .18, .06, BOIS, n=12)
     f = piece(Maillage('place_kiosque_loin'), False); f.box(-L, -W, 0, L, W, H, BOIS, skip=('bas',)); f.box(-L - .5, -W - 1.1, H, L + .5, W + .3, H + .16, ALUS)
 def place_table():
@@ -468,7 +468,7 @@ def place_table():
 def place_maquette():
     """Maquette de l'anneau sur un socle : six arcs, moyeu et rayons."""
     m = piece(Maillage('place_maquette')); m.cyl((0, 0, 0), 1.5, .3, GRAN, n=32, r2=1.42); m.cyl((0, 0, .3), .34, .85, GRAN, n=16, r2=.2); arc(m, 0, 1.3, 1.36, 0, 360, .28, .315, LED, 32)
-    C = (ALU, 'ville_or', 'ville_feuille', 'ville_caisson_rose', 'ville_neon_vert', 'ville_neon_bleu'); t = math.radians(28); f = lambda x, y: (x, y * math.cos(t), 1.95 + y * math.sin(t)); R = 1.15
+    C = (ALU, BACHE, 'ville_feuille'); t = math.radians(28); f = lambda x, y: (x, y * math.cos(t), 1.95 + y * math.sin(t)); R = 1.15
     for k in range(6): m.tube([f(R * math.cos(a), R * math.sin(a)) for a in [math.tau * (k + .03 + .94 * i / 14) / 6 for i in range(15)]], .12, C[k] if k < 3 else ALU, 9); a = math.tau * (k + .5) / 6; m.tube([f(0, 0), f(R * math.cos(a), R * math.sin(a))], .022, ALUS, 5)
     m.tube([(0, 0, 1.1), (0, 0, 1.75)], .05, ALUS, 8); m.cyl((0, 0, 1.78), .16, .34, ALU, n=14)
 def tour_fut():

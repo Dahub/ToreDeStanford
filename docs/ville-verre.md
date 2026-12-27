@@ -243,7 +243,7 @@ Pièces de `blender/ville_rue.py` (dans `modeles/ville/rue/rue.glb`), posées da
 
 - `placesRayons` meuble les places des deux rayons de la ville, en polaire autour du rayon : calepinage (`place_dalle`,
   24 secteurs de 15°), bacs plantés à assise (`place_bac`), mâts, kiosques, tables à parasol, maquette de l'anneau.
-  Les axes ±y (entrées du hall) restent libres, et tout tient à moins de 30 m : les voies passent au-delà.
+  Les axes ±y (entrées du hall) et −s (arrivée par le menu) sont dégagés ; la maquette marque ce dernier. Tout tient à moins de 30 m : les voies passent au-delà.
 - `sieges` d'une pièce : places assises `[dx, dy, rotation]` que `passants.js` occupe en partie.
 - `tour_fut` : travées de 14 m qui habillent le fût des six rayons (`ly` ajuste la hauteur). Le cylindre d'`interior.js`
   reste dessous et sert de version très lointaine.

@@ -419,6 +419,7 @@ export function buildInterior(ctx){
     const clearM=new THREE.MeshStandardMaterial({color:0xcfe3ea,metalness:0.1,roughness:0.04,transparent:true,opacity:0.16,depthWrite:false,side:THREE.DoubleSide});
     const doorGlass=new THREE.MeshStandardMaterial({color:0xd6e6ec,metalness:0.1,roughness:0.03,transparent:true,opacity:0.24,depthWrite:false,side:THREE.DoubleSide});
     const whiteM=addFill(new THREE.MeshStandardMaterial({color:0xc6cacb,roughness:0.38,metalness:0.12}));
+    const futM=RUE_OK?addFill(new THREE.MeshStandardMaterial({color:0x59626a,roughness:0.45,metalness:0.5})):whiteM;   // teinte moyenne des travées « tour_fut », qui s'arrêtent au loin
     const steelM=addFill(new THREE.MeshStandardMaterial({color:0xa9b0b5,roughness:0.3,metalness:0.8}));
     const brushM=addFill(new THREE.MeshStandardMaterial({color:0xc4c9cc,roughness:0.22,metalness:0.9}));
     const darkM=addFill(new THREE.MeshStandardMaterial({color:0x2a2f34,roughness:0.4,metalness:0.6}));
@@ -468,7 +469,7 @@ export function buildInterior(ctx){
       // core: base inside the lobby (stairs / services) and white shaft with fins above
       add(new THREE.CylinderGeometry(3.3,3.3,7,48),coreM,0,3.5,0);
       for(const zs of[1,-1])add(box,screenM,0,1.75,zs*3.31,1.6,0.8,0.02,false);
-      add(coreG,whiteM,0,7+H/2,0);
+      add(coreG,futM,0,7+H/2,0);
       const fins=RUE_OK?null:new THREE.InstancedMesh(finG,whiteM,12);if(fins){for(let i=0;i<12;i++){const a=i/12*Math.PI*2+0.13;const r0=3.8;fins.setMatrixAt(i,new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a)*r0,7+H/2,Math.sin(a)*r0),new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-a,0)),new THREE.Vector3(1,1,1)));}fins.castShadow=true;gT.add(fins);}   // sinon : travées « tour_fut » de rue.glb (city.js, placesRayons)
       // two lift shafts from the lobby floor to the spoke, steel framing, landing doors on both faces
       const bars=[],landings=[];
@@ -499,7 +500,7 @@ export function buildInterior(ctx){
       fusionner(gT);
       towers.push({s,cabs,landings,lobbyDoors,k,ride:false,rideY:CAB_Y0,rideDoor:1,rideCab:0});
       // collisions: core, shafts, glass drum (left open at the two entrances)
-      addCirc(s,0,3.7,999);for(const sx of[-6.4,6.4])addRect(s+sx-1.58,s+sx+1.58,-1.62,1.62,999);
+      addCirc(s,0,3.7,999);if(RUE_OK)addCirc(s,0,4.75,999,8.7);for(const sx of[-6.4,6.4])addRect(s+sx-1.58,s+sx+1.58,-1.62,1.62,999);
       for(let a=0;a<Math.PI*2;a+=0.06){const n=((a%Math.PI)+Math.PI)%Math.PI;if(Math.min(n,Math.PI-n)<DOOR_A)continue;addCirc(s+8*Math.sin(a),-8*Math.cos(a),0.3,6.6);}
     }
   }

@@ -788,10 +788,11 @@ function placesRayons({flora,addCirc,MOB}){
       for(const t of[-8.5,8.5]){const [s,y]=pt(22.1,p+t+(R()-0.5)*2);flora.add(k?(R()<0.5?'olive':'maple'):(R()<0.6?'maple':'birch'),s,y,0.6+R()*0.18,0.9+R()*0.2,R()*6.28,0.42);}
       for(let t=-13;t<=13;t+=2.6){const [s,y]=pt(22.05+(R()-0.5)*1.4,p+t);flora.add(R()<0.45?'shrub':R()<0.5?'lavender':'flowers',s,y,0.45+R()*0.25,0.9+R()*0.2,R()*6.28,0.42);}}
     for(let i=0;i<8;i++){const [s,y]=pose('place_mat',26.8,22.5+45*i);obst(s,y,0.35,9);}
-    for(const p of[0,180]){pose('place_kiosque',25.5,p);for(const x of[-1.7,0,1.7])obst(...pt(Math.hypot(25.5,x),p+Math.atan2(x,25.5)/D),1.55,3);
-      for(const [r,a] of[[18.2,-5],[17.6,7],[18.6,18],[18.4,-17]]){const [s,y]=pose('place_table',r,p+a,new THREE.Color(...(k?[[0.62,0.16,0.1],[0.7,0.45,0.12]]:[[0.75,0.72,0.64],[0.12,0.3,0.36]])[R()<0.5?0:1]),
+    // terrasses de part et d'autre ; un seul kiosque : l'axe −s est celui de l'arrivée des visiteurs (menu, s − 38 m)
+    for(const p of[0,180]){if(!p)pose('place_kiosque',25.5,p);if(!p)for(const x of[-1.7,0,1.7])obst(...pt(Math.hypot(25.5,x),p+Math.atan2(x,25.5)/D),1.55,3);
+      for(const [r,a] of(p?[[18.2,-11],[17.8,11],[18.6,21],[18.4,-21]]:[[18.2,-5],[17.6,7],[18.6,18],[18.4,-17]])){const [s,y]=pose('place_table',r,p+a,new THREE.Color(...(k?[[0.62,0.16,0.1],[0.7,0.45,0.12]]:[[0.75,0.72,0.64],[0.12,0.3,0.36]])[R()<0.5?0:1]),
           [0,1,2,3].map(j=>{const u=j*Math.PI/2+0.5;return [0.8*Math.cos(u),0.8*Math.sin(u),u+1.5*Math.PI];}));obst(s,y,1.05,2.6);}}
-    const [s,y]=pose('place_maquette',24.5,270);obst(s,y,1.55,1.6);}
+    const [s,y]=pose('place_maquette',24.5,180,new THREE.Color(0.75,0.42,0.08));obst(s,y,1.55,1.6);}
 }
 
 function lisiereArbres({plan,flora,free}){
@@ -1126,11 +1127,11 @@ export function buildCity({root,plan,mtx,addFill,flora,free,addCirc,addRect,addP
     const flaques=[];if(RU)lampPts.forEach((p,i)=>{const nom=p[3]||'',bas=nom==='lampadaire_bas'||(!nom&&vil(p[0])>0.5),rot=p[2]??((p[1]-riverY(p[0])>=0)?0:Math.PI),c=bas?[0.62,0.42,0.22]:[0.78,0.86,1.0];
       const bras=nom==='lampadaire_double'?[-2.55,2.55]:[bas?-1.6:-2.0];for(const b of bras)flaques.push({i,s:p[0]+Math.sin(rot)*b*-1,y:p[1]+Math.cos(rot)*b,r:nom==='lampadaire_double'?8:bas?5.5:7,c});});
     // places des rayons : mâts, comptoirs des kiosques et hall vitré
-    for(const m of MOB){if(m.nom==='place_mat')flaques.push({i:-1,s:m.s,y:m.y,r:9,c:[0.58,0.6,0.64]});
-      else if(m.nom==='place_kiosque')flaques.push({i:-1,s:m.s+Math.sin(m.rot)*2.4,y:m.y-Math.cos(m.rot)*2.4,r:6,c:[0.95,0.6,0.28]});
-      else if(m.nom==='place_maquette')flaques.push({i:-1,s:m.s,y:0,r:19,c:[0.62,0.56,0.46]});}
+    for(const m of MOB){if(m.nom==='place_mat')flaques.push({i:-1,h:0.06,s:m.s,y:m.y,r:9,c:[0.58,0.6,0.64]});
+      else if(m.nom==='place_kiosque')flaques.push({i:-1,h:0.06,s:m.s+Math.sin(m.rot)*2.4,y:m.y-Math.cos(m.rot)*2.4,r:6,c:[0.95,0.6,0.28]});}
+    if(MOB.some(m=>m.nom==='place_mat'))for(let k=0;k<12;k++){const a=k*Math.PI/3;flaques.push({i:-1,h:0.06,s:spokeS(k<6?0:1)+11*Math.cos(a),y:11*Math.sin(a),r:8,c:[0.42,0.38,0.31]});}   // petits : un grand disque plat couperait le sol courbe
     const pool=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),poolMat,flaques.length);
-    flaques.forEach((f,k)=>{pool.setMatrixAt(k,mtx(f.s,f.y,RUE.HK+0.02,f.r,1,f.r));pool.setColorAt(k,new THREE.Color(...f.c));});
+    flaques.forEach((f,k)=>{pool.setMatrixAt(k,mtx(f.s,f.y,f.h??RUE.HK+0.02,f.r,1,f.r));pool.setColorAt(k,new THREE.Color(...f.c));});
     pool.computeBoundingSphere();pool.visible=false;pool.renderOrder=2;pool.userData.noAO=true;pool.name='ville-flaques';root.add(pool);
     const stone=M(0x9d978d,{roughness:0.85});const qc=new THREE.InstancedMesh(box,stone,quay.length),qp=new THREE.InstancedMesh(box,metal,quay.length),qr=new THREE.InstancedMesh(box,metal,quay.length);
     // (quais : q = [s, y, côté] ; ponts des rues : + [orientation, longueur, hauteur du trottoir])
