@@ -61,7 +61,7 @@ export function buildInterior(ctx){
     blocked(s,y,h,rad,walk){
       const g=heightAt(s,y);if(g>h+1.1||world.mobile?.(s,y,h,rad))return true;
       if(walk&&g<WATER-0.6&&!each(s,o=>Math.abs(topH(o,s,y)-h)<0.7&&hit(o,s,y,0)))return true;
-      return each(s,o=>h+0.6<topH(o,s,y)&&h>o.b-1.7&&hit(o,s,y,o.t===2||(o.t===3&&!o.mur)?Math.min(rad,0.1):rad));
+      return each(s,o=>h+0.6<topH(o,s,y)&&h>o.b-1.7&&(walk||!o.marche)&&hit(o,s,y,o.t===2||(o.t===3&&!o.mur)?Math.min(rad,0.1):rad));
     },
     // obstacles fixes à la hauteur h, rangés par cases de 4 m : même réponse que blocked, bien plus vite (passants.js)
     indexSol(h){const m=new Map(),K=4,NS=Math.ceil(C/K),cle=(i,j)=>(((i%NS)+NS)%NS)*4096+j+2048;
@@ -573,5 +573,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {gel,get circulation(){return circulation;},get passants(){return passants;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {gel,get circulation(){return circulation;},get passants(){return passants;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,addRect,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }

@@ -57,6 +57,7 @@ body:not(.m-ride) #bSkipRide{display:none}
 body.m-ride #bOut{display:none}
 #bAct[hidden]{display:none}
 body:not(.m-ring) #bNight{display:none}
+body.a-bord #bFly,body:not(.a-bord) #bSeat{display:none}
 body:not(.m-descent) #bDescFast,body:not(.m-descent) #bDescSkip,body:not(.m-descent) #bDescQuit{display:none}
 body.m-descent #bOut,body.m-descent #prompt{display:none}
 body.inside.m-descent #bSnd{top:118px}body.inside #cap{bottom:110px}
@@ -195,7 +196,7 @@ chargement.pas('moteur',0.05);
   <div class="tl"><h1 id="iT">Anneau habité</h1><p id="iS"></p></div>
   <div id="read"><b id="rG">1,00 g</b><br><span id="rA">Au sol</span></div>
   <div id="ihint"></div>
-  <div id="iacts"><button id="bAct" class="pri" type="button" hidden></button><button id="bHome" type="button">Revenir à la station (R)</button><button id="bView" type="button">Vue cockpit (V)</button><button id="bNewt" type="button">Pilotage newtonien (N)</button><button id="bNight" type="button">Nuit (N)</button><button id="bFly" type="button">Voler (F)</button><button id="bSkipRide" type="button">Passer le trajet</button><button id="bDescFast" type="button" aria-pressed="false">Accélérer ×4</button><button id="bDescSkip" type="button">Passer (Espace)</button><button id="bDescQuit" type="button">Revenir à la station (Échap)</button><button id="bOut" type="button">Retour à l'extérieur</button></div>
+  <div id="iacts"><button id="bAct" class="pri" type="button" hidden></button><button id="bHome" type="button">Revenir à la station (R)</button><button id="bView" type="button">Vue cockpit (V)</button><button id="bNewt" type="button">Pilotage newtonien (N)</button><button id="bNight" type="button">Nuit (N)</button><button id="bFly" type="button">Voler (F)</button><button id="bSeat" type="button">S'asseoir (C)</button><button id="bSkipRide" type="button">Passer le trajet</button><button id="bDescFast" type="button" aria-pressed="false">Accélérer ×4</button><button id="bDescSkip" type="button">Passer (Espace)</button><button id="bDescQuit" type="button">Revenir à la station (Échap)</button><button id="bOut" type="button">Retour à l'extérieur</button></div>
   <div id="prompt">Clic pour regarder autour</div>
   <div id="cross"></div>
 </div>
@@ -233,7 +234,8 @@ import { buildFlotte } from './vaisseau/flotte.js';
 import { createNav } from './nav.js';
 import { LIEUX_COLONIE } from './surface/lieux.js';
 import { plaquer, creerCoque } from './coque.js';
-import { buildLife } from './life.js';
+import { buildLife, GARES } from './life.js';
+import { creerBord } from './bord.js';
 import { createAudio } from './audio.js';
 import { createFlight } from './vol.js';
 import { buildElevator, ELEV } from './ascenseur.js';
@@ -958,6 +960,7 @@ const envHub=NOEUDS?await ST.pmremScene(renderer,new THREE.Scene().add(ST.envMoy
 // ---------- life & sound (phase 4) ----------
 const life=buildLife({parent:station,FLOOR,C:interior.C,L:interior.L,rnd,addFill,addCirc:interior.addCirc,heightAt:interior.heightAt,canvasTex});
 interior.clearForecourts(); // obstacles of the old piers and tower on the city station forecourts
+const bord=creerBord({life,walker,addRect:interior.addRect,heightAt:interior.heightAt,gares:GARES,OMEGA}); // riding the monorail
 const audio=createAudio();
 addEventListener('pointerdown',()=>audio.start());addEventListener('keydown',()=>audio.start());
 // ---------- piloting a Taon fighter through the sector (mode 'fly', see vol.js) ----------
@@ -1255,7 +1258,8 @@ function renderReflection(dt){
 }
 function useWalkCam(on){nearPass.camera=on?walkCam:cam;farCam.fov=(on?walkCam:cam).fov;farCam.updateProjectionMatrix();}
 const HINT={
-  ring:"Clic pour piloter la vue · ZQSD ou WASD pour avancer · Maj pour courir · Espace pour sauter · F pour voler · N pour la nuit · E près d'une tour pour monter au moyeu · Échap pour libérer la souris",
+  ring:"Clic pour piloter la vue · ZQSD ou WASD pour avancer · Maj pour courir · Espace pour sauter · F pour voler · N pour la nuit · E près d'une tour pour monter au moyeu, au pied d'une gare pour prendre le monorail · Échap pour libérer la souris",
+  bord:"Clic pour piloter la vue · ZQSD ou WASD pour marcher dans la rame · C pour s'asseoir ou se lever · N pour la nuit · E à l'arrêt pour descendre · Échap pour libérer la souris",
   hub:"Clic pour piloter la vue · ZQSD ou WASD pour vous propulser · Espace et C pour monter, descendre · Maj pour accélérer · E devant un sas pour descendre vers l'anneau",
   ride:"Clic pour regarder autour · Maj pour accélérer le trajet",
   fly:"",
@@ -1266,12 +1270,30 @@ function setHud(m,title,sub){
   $('iT').textContent=title;$('iS').textContent=sub;$('ihint').textContent=HINT[m];$('bAct').hidden=true;act=null;
 }
 let act=null;
-function enterRing(s,y,yw){leaveShip();mode='ring';controls.enabled=false;setEnv('ring');useWalkCam(true);walker.enter(s,y,yw);
-  setHud('ring','Anneau habité',"La station fait un tour en 99 secondes : la force centrifuge fait office de pesanteur");}
+const SUB_RING="La station fait un tour en 99 secondes : la force centrifuge fait office de pesanteur";
+function enterRing(s,y,yw,h=0){quitterRame();leaveShip();mode='ring';controls.enabled=false;setEnv('ring');useWalkCam(true);walker.enter(s,y,yw,h);
+  setHud('ring','Anneau habité',SUB_RING);}
+// the monorail (bord.js): still the ring mode, the walker being carried by a train
+function quitterRame(){bord.quitter();document.body.classList.remove('a-bord');}
+function monterRame(tr,x){bord.embarquer(tr,x);document.body.classList.add('a-bord');$('ihint').textContent=HINT.bord;}
+const poserA=p=>enterRing(p.s,p.y,p.yaw,p.h);
+function monteAuQuai(k){life.ligne.avancer(k,14);poserA(bord.surQuai(k));}
+// straight aboard, the train about to leave station k
+function directRame(k){life.ligne.avancer(k,0);const tr=bord.aQuai(k);poserA(bord.surQuai(k));if(tr){tr.wait=Math.min(tr.wait,9);monterRame(tr,-3.85);}}
+let monoOccupe=false;
+function actionMono(a){if(monoOccupe)return;monoOccupe=true;if(a.mono==='monter'||a.mono==='descendre')audio.door();else audio.chime();
+  // the train waits for whoever is getting on or off
+  const t=a.mono==='monter'?bord.aQuai(a.k):a.mono==='descendre'?bord.rame:null;if(t)t.wait=Math.max(t.wait,6);
+  fadeSwap(()=>{monoOccupe=false;if(mode!=='ring')return;
+    if(a.mono==='quai')monteAuQuai(a.k);
+    else if(a.mono==='sol')poserA(bord.auPied(a.k));
+    else if(a.mono==='monter'){const st=walker.st;let x=st.s-t.s;x-=Math.round(x/interior.C)*interior.C;monterRame(t,x);}
+    else if(bord.rame&&bord.rame.wait>0)poserA(bord.sortie());});}
+function seat(){bord.asseoir();$('bSeat').textContent=bord.veh.assis?'Se lever (C)':"S'asseoir (C)";}
 function enterHub(pos,quat){leaveShip();mode='hub';controls.enabled=false;setEnv('hub');useWalkCam(true);walker.enterFloat(pos,quat);
   setHud('hub','Moyeu central',"Près de l'axe de rotation, presque plus de pesanteur");}
 function toOrbit(){
-  vol.exit();desc.stop();if(ride)endRide();leaveShip();mode='orbit';walker.exit();setEnv('space');useWalkCam(false);
+  vol.exit();desc.stop();if(ride)endRide();quitterRame();leaveShip();mode='orbit';walker.exit();setEnv('space');useWalkCam(false);
   document.body.classList.remove('inside','m-ring','m-hub','m-ride','m-fly','m-descent','cine');document.body.classList.add('free');
   cam.up.set(0,1,0);cam.position.copy(ORBIT0);controls.target.copy(origin);blendT=1;controls.enabled=true;controls.update();
 }
@@ -1347,13 +1369,14 @@ function findAction(){
   if(mode==='hub'&&walker.pos.distanceTo(_gare)<26)return {elev:true,label:"E · Gare de l'ascenseur spatial : descendre sur Ashar IV"};
   if(mode==='hub'){let best=null,bd=17;for(const p of hub.portals){const d=walker.pos.distanceTo(p.pos);if(d<bd){bd=d;best=p;}}
     return best?{dir:'down',k:best.k,label:"E · Descendre vers l'anneau (rayon "+SECTORS[best.k]+')'}:null;}
+  if(mode==='ring'){const a=bord.action(st);if(a||bord.rame)return a;}
   if(mode==='ring'&&!walker.fly&&st.alt<1){const C=interior.C;for(let k=0;k<6;k++){let d=st.s-spokeS(k);d-=Math.round(d/C)*C;if(Math.hypot(d,st.y)>12)continue;
       // stand at a landing door inside the lobby
       for(let i=0;i<2;i++){const sx=interior.towers[k].cabs[i].sx;for(const zf of[2.4,-2.4])if(Math.hypot(d-sx,st.y+zf)<1.9)return {dir:'up',k,cab:i,label:'E · Prendre l’ascenseur vers le moyeu (rayon '+SECTORS[k]+')'};}}}
   return null;
 }
 const _gare=V3(0,-114,0); // docking tunnel, at the bottom of the hub: the elevator's station is just outside, below
-function doAction(){if(!act||ride)return;if(act.elev){audio.chime();fadeSwap(()=>{if(mode==='hub')enterDescent();});return;}startRide(act.dir,act.k,act.cab||0);}
+function doAction(){if(!act||ride)return;if(act.mono){actionMono(act);return;}if(act.elev){audio.chime();fadeSwap(()=>{if(mode==='hub')enterDescent();});return;}startRide(act.dir,act.k,act.cab||0);}
 function enterDescent(){leaveShip();vAnim=null;if(ride)endRide();vol.exit();walker.exit();mode='descent';controls.enabled=false;setEnv('space');nearPass.camera=desc.cam;
   setHud('descent','Ascenseur spatial',"Descente vers la colonie d'Ashar IV");desc.start();prepSurface();}
 $('bDesc').onclick=()=>{$('bDesc').blur();if(mode==='orbit'&&!intro){audio.chime();fadeSwap(()=>{if(mode==='orbit')enterDescent();});}};
@@ -1373,10 +1396,12 @@ $('bHome').onclick=()=>{$('bHome').blur();vol.debug.goHome();};
 $('bView').onclick=()=>{$('bView').blur();vol.debug.toggleView();};
 $('bNewt').onclick=()=>{$('bNewt').blur();vol.debug.toggleNewton();};
 $('bFly').onclick=()=>walker.toggleFly();
+$('bSeat').onclick=()=>{$('bSeat').blur();seat();};
 $('bSkipRide').onclick=()=>{if(ride)ride.t=ride.dur;};
 $('skip').onclick=()=>{if(mode==='dock')finishDock();else endIntro();};
 addEventListener('keydown',e=>{
   if(mode==='dock'&&(e.key==='Escape'||e.key==='Enter')){e.preventDefault();finishDock();}
+  if(e.code==='KeyC'&&bord.rame&&!e.ctrlKey&&!e.metaKey)seat();
   if(e.code==='KeyE'&&(mode==='hub'||mode==='ring'))doAction();});
 const _wp=V3(),_uw=V3(),_ld=V3(),_q=new THREE.Quaternion(),_e=new THREE.Euler();let hudT=0;
 
@@ -1452,8 +1477,9 @@ function frame(){
       if(scene.environment!==envIn)_q.copy(station.quaternion);else _q.setFromUnitVectors(Yax,_uw);_e.setFromQuaternion(_q,'XYZ');scene.environmentRotation.set(_e.x,_e.y,_e.z,'ZYX');
     }
     walkCam.getWorldQuaternion(farCam.quaternion);
-    if((hudT-=dt)<=0){hudT=0.15;const st=walker.st;$('rG').textContent=fmtN(st.g,2)+' g';
-      if(mode==='ring'){const nm='Secteur '+SECTORS[sectorAt(st.s)];if($('iT').textContent!==nm)$('iT').textContent=nm;}
+    if((hudT-=dt)<=0){hudT=0.15;const st=walker.st;$('rG').textContent=fmtN(bord.rame?bord.pesanteur(st.rho):st.g,2)+' g';
+      if(mode==='ring'){const nm=(bord.rame?'Monorail · ':'')+'Secteur '+SECTORS[sectorAt(st.s)],sb=bord.texte(st)||SUB_RING;if($('iT').textContent!==nm)$('iT').textContent=nm;if($('iS').textContent!==sb)$('iS').textContent=sb;
+        if(bord.rame&&!bord.veh.assis&&$('bSeat').textContent[0]!=='S')$('bSeat').textContent="S'asseoir (C)";}
       $('rA').textContent=mode==='ring'?(st.fly?'En vol · ':'')+(st.alt<0.3?'Au sol':'Altitude '+fmtN(st.alt,0)+' m'):"À "+fmtN(st.rho,0)+" m de l'axe";
       if(mode!=='ride'){const a=findAction();act=a;$('bAct').hidden=!a;if(a&&$('bAct').textContent!==a.label)$('bAct').textContent=a.label;}}
   }else if(mode==='fly'){
@@ -1487,7 +1513,7 @@ function frame(){
     if(mode==='ride'){walkCam.getWorldPosition(_wp);rideSpd=dt>0?_wp.distanceTo(_pe)/dt:0;_pe.copy(_wp);}
     if(mode==='dock'&&dk&&dk.t>dk.dur*0.42&&!dk.snd){dk.snd=true;audio.door();}
     audio.update({scene:sc,water:mode==='ring'?Math.max(0,Math.min(1,1-(Math.min(Math.abs(st.y-riverY(st.s))-8,(Math.sqrt(lakeE(st.s,st.y))-1)*40)-3)/25))*(st.alt<20?1:0.4):0,
-      train:mode==='ring'?Math.pow(Math.max(0,1-life.nearestTrain(st.s,st.y,st.alt,t)/170),2):0,rideSpeed:mode==='descent'?desc.speedAudio:Math.min(80,rideSpd),
+      train:mode==='ring'?Math.pow(Math.max(0,1-life.nearestTrain(st.s,st.y,st.alt,t)/170),2)*(bord.rame?0.25+0.75*bord.allure:1):0,rideSpeed:mode==='descent'?desc.speedAudio:Math.min(80,rideSpd),
       steps:st.steps,lands:st.lands,night:nightK>0.5,nightK,engine:vol.engine,boost:vol.boost});}
   finish.uniforms.uT.value=t;
   sunLight.shadow.needsUpdate=true; // drawn by the first render of this frame that needs it
@@ -1552,6 +1578,7 @@ function navPlaces(){
       {nom:'Approche',items:[it('Accostage au moyeu',()=>{navLast='ext';goVia(()=>startDock(),false);})]}]},
     {id:'int',nom:'Station · intérieur',court:'Intérieur',groups:[
       {nom:"Quartiers de l'anneau",items:SECTORS.map((n,k)=>it(n,()=>goVia(()=>enterRing(spokeS(k)-38,0.6,0),true)))},
+      {nom:'Monorail',items:[it('À bord, au départ de '+GARES[1],()=>goVia(()=>directRame(1),true)),it('Quai de '+GARES[0],()=>goVia(()=>monteAuQuai(0),true))]},
       {nom:'Moyeu',items:[it('Moyeu central',()=>goVia(()=>{startDock();finishDock();},true)),
         it("Ascenseur d'un rayon",()=>{if(mode==='orbit'&&!intro&&!window.__surface)startRide('down',0);else goVia(()=>startRide('down',0),true);})]}]},
     {id:'flotte',nom:'Flotte',groups:[
@@ -1569,7 +1596,7 @@ function navCurrent(){
 }
 const nav=createNav({places:navPlaces()});
 
-window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, AMB, ciel, lueur, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
+window.__tore={astreeModel,seek:v=>{introT=v;intro=true;}, cam, controls, end:()=>endIntro(), ring:()=>enterRing(interior.C-38,0.6,0), fleet:FLEET, get warFleet(){return warFleet}, focusOn, F, get fleetK(){return fleetK}, dock:startDock, finishDock, startRide, toOrbit, walker, walkCam, get mode(){return mode}, get ride(){return ride}, dkT:v=>{if(dk)dk.t=v;}, night:v=>{nightT=v;nightK=v;}, audio, life, get t(){return t}, set t(v){t=v;}, set stationAngle(v){stationAngle=v;}, enterRing, vol, enterFly, elev, desc, enterDescent, enterSurface, elevViews, bord, directRame, monteAuQuai, setSurfaceHandler:fn=>{surfaceHandler=fn;}, planet:{P_RAD,P_DIST,P_ALT,P_ANG,P_MU,P_DAY,planetDir,SPIN,SUN0,sunDir}, sky, farCam, refl:()=>({on:reflOn,tex:interior.terrain.waterU.tRefl.value?1:0}), reflRT, renderer, interior, scene, AMB, ciel, lueur, post:{composer,farPass,skyGrade,nearPass,ao,bloom,flarePass,finish}};
 resize();
 // WebGPU compiles its pipelines in the background and an object is not drawn until its pipeline is ready: compile the
 // station, the ships and the sky behind the loading screen (≈20 s otherwise before the hull shows up)

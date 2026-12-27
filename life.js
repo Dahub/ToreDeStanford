@@ -126,8 +126,34 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   const ends=new THREE.InstancedMesh(end.g,carMat,NT*2),mids=new THREE.InstancedMesh(mid.g,carMat,NT*(NC-2)),bel=new THREE.InstancedMesh(bellowG,bellowM,NT*(NC-1));
   for(const m of[ends,mids,bel]){m.frustumCulled=false;m.castShadow=true;m.receiveShadow=true;root.add(m);}
   const headL=new THREE.InstancedMesh(new THREE.SphereGeometry(0.16,10,8),new THREE.MeshBasicMaterial({color:new THREE.Color(6,5.6,5)}),NT*2);headL.frustumCulled=false;root.add(headL);
-  const trains=[];for(let i=0;i<NT;i++)trains.push({s:i*C/NT+40,v:14,wait:0});
-  const VMAX=25,ACC=0.9,DEC=1.0;
+  const trains=[];for(let i=0;i<NT;i++)trains.push({s:i*C/NT+40,v:14,wait:0,gare:-1,vers:0,d:1e9});
+  const VMAX=25,ACC=0.9,DEC=1.0,ARRET=20;
+  // one step of the trains: accelerate, brake for the next station, dwell, leave. The station just served (tr.gare) is
+  // ignored until it is well behind; tr.d: metres to the next stop, tr.vers: its number
+  function rouler(dt){
+    for(const tr of trains){
+      if(tr.wait>0){tr.wait-=dt;tr.v=0;if(tr.wait>0)continue;tr.wait=0;}
+      let d=1e9;stations.forEach((st,k)=>{let x=dS(st,tr.s);if(k===tr.gare){if(x>-60)return;tr.gare=-1;}if(x<-1)x+=C;if(x<d){d=x;tr.vers=k;}});
+      if(d<tr.v*tr.v/(2*DEC)+0.4)tr.v=Math.max(0.4,tr.v-DEC*dt);else tr.v=Math.min(VMAX,tr.v+ACC*dt);
+      tr.d=d;
+      if(d<0.35&&tr.v<1.2){tr.v=0;tr.wait=ARRET;tr.gare=tr.vers;tr.vers=(tr.gare+1)%stations.length;tr.d=wrap(stations[tr.vers]-tr.s);}
+      tr.s=wrap(tr.s+tr.v*dt);}}
+  // seconds before a train reaches its next stop (accelerate, cruise, brake), the present dwell included
+  function duree(tr){const d=Math.max(0,tr.d-0.4),v=tr.v,a=(VMAX*VMAX-v*v)/(2*ACC),b=VMAX*VMAX/(2*DEC);
+    if(v*v/(2*DEC)>=d)return v/DEC;
+    if(a+b<=d)return tr.wait+(VMAX-v)/ACC+(d-a-b)/VMAX+VMAX/DEC;
+    const p=Math.sqrt((d+v*v/(2*ACC))/(1/(2*ACC)+1/(2*DEC)));return tr.wait+(p-v)/ACC+p/DEC;}
+  // the train at the platform of station k, or the next one to come; attente(k): seconds before it stops there
+  const aQuai=k=>trains.find(tr=>tr.wait>0&&tr.gare===k)||null;
+  const prochaine=k=>aQuai(k)||trains.filter(tr=>tr.vers===k).sort((a,b)=>duree(a)-duree(b))[0]||null;
+  const attente=k=>{const tr=prochaine(k);return !tr?Infinity:tr.wait>0&&tr.gare===k?0:duree(tr);};
+  // move the whole line on (behind a fade) until a train is `delai` seconds from station k; one that is there and stays suits
+  function avancer(k,delai,reste=8){
+    const q=aQuai(k);if(q&&q.wait>reste)return;
+    const pas=0.1,avant=trains.map(tr=>({...tr}));let n=0;
+    do{rouler(pas);n++;}while(n<6000&&!(aQuai(k)?.wait>ARRET-pas/2));
+    trains.forEach((tr,i)=>Object.assign(tr,avant[i]));
+    for(let i=Math.round(delai/pas);i<n;i++)rouler(pas);}
 
   // ---------- delivery drones ----------
   const ND=90,drones=[];
@@ -178,7 +204,7 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
     mono_rame_caisse:{phys:true,color:0xf2f3f3,roughness:0.28,metalness:0.2,clearcoat:0.6,clearcoatRoughness:0.15},
     mono_rame_noir:{color:0x1b2025,roughness:0.4,metalness:0.3},mono_rame_accent:{color:0x1aa6c8,roughness:0.3,metalness:0.2},
     mono_rame_interieur:{glow:0.6,color:0xdfe2e3,roughness:0.5},mono_rame_sol:{glow:0.4,color:0x56616b,roughness:0.7},mono_rame_siege:{glow:0.4,color:0x2c5d85,roughness:0.8},
-    mono_caoutchouc:{color:0x2a2e32,roughness:0.9},
+    mono_caoutchouc:{color:0x2a2e32,roughness:0.9,side:THREE.DoubleSide},
     mono_vitre:{glass:true,color:0xbcd6de,opacity:0.22},mono_vitre_rame:{glass:true,color:0x27353d,opacity:0.42},
     mono_vitre_toit:{glow:0.35,glass:true,color:0xe3ecef,opacity:0.4,roughness:0.35},
   };
@@ -186,7 +212,9 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   const LIGHT={ville_neon_blanc:[[1,0.96,0.9],1.5,3.2],ville_neon_cyan:[[0.3,0.85,1],1.4,3.0],ville_neon_rouge:[[1,0.08,0.05],1.6,3.0],
     ville_neon_ambre:[[1,0.55,0.12],1.4,3.0],ville_fenetre_rame:[[1,0.92,0.8],1.15,2.2],ville_fenetre_rame_loin:[[1,0.9,0.75],0.25,1.8],
     ville_fenetre_ascenseur:[[1,0.95,0.88],1.2,2.4],ville_neon_signaletique:[[1,1,1],1.0,1.45]};
-  const lights=[],glows=[];let nightK=0;
+  const lights=[],glows=[];let nightK=0,passager=false;
+  // by night the cabin is lit; for a passenger it is dimmed, so that the landscape stays visible
+  const glowOf=m=>m.userData.glow*(passager&&m.name.startsWith('mono_rame_')?0.12:1);
   const lit=(m,key)=>{const L=LIGHT[key]||[[1,1,1],1.2,2.4];m.userData.light=L;lights.push(m);m.color.setRGB(...L[0]).multiplyScalar(L[1]+(L[2]-L[1])*nightK);return m;};
   const OFF=new THREE.MeshBasicMaterial({color:0x222222});
   const matC=new Map();
@@ -195,10 +223,10 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
     if(name.startsWith('ville_neon_')||name.startsWith('ville_fenetre_'))m=lit(new THREE.MeshBasicMaterial(),name);
     else{const sp=SPEC[name];if(!sp)console.warn('Monorail : matériau inconnu dans le modèle',name);const o=sp||{color:0xcccccc};
       if(o.glass)m=new THREE.MeshStandardMaterial({color:o.color,roughness:o.roughness??0.05,metalness:0.1,transparent:true,opacity:o.opacity,side:THREE.DoubleSide,depthWrite:false});
-      else{const p={color:o.color,roughness:o.roughness,metalness:o.metalness||0,vertexColors:vc};
+      else{const p={color:o.color,roughness:o.roughness,metalness:o.metalness||0,vertexColors:vc,side:o.side??THREE.FrontSide};
         if(o.map)p.map=T(o.map[0],true,o.map[1]);if(o.normalMap)p.normalMap=T(o.normalMap[0],false,o.normalMap[1]);
         m=o.phys?new THREE.MeshPhysicalMaterial({...p,clearcoat:o.clearcoat,clearcoatRoughness:o.clearcoatRoughness}):new THREE.MeshStandardMaterial(p);addFill(m);}}
-    if(SPEC[name]&&SPEC[name].glow){m.userData.glow=SPEC[name].glow;glows.push(m);m.emissive.setRGB(1,0.93,0.82).multiplyScalar(m.userData.glow*nightK);}
+    if(SPEC[name]&&SPEC[name].glow){m.userData.glow=SPEC[name].glow;glows.push(m);m.emissive.setRGB(1,0.93,0.82).multiplyScalar(glowOf(m)*nightK);}
     m.name=name;matC.set(key,m);return m;}
   const isSolid=n=>!(n.startsWith('ville_')||(SPEC[n]&&SPEC[n].glass));
   // signage sheet of one station: 2 × 4 cells of 1024 × 128 (see blender/monorail.py)
@@ -287,25 +315,19 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
     }).catch(e=>{draco.dispose();model.state='echec';console.warn('Monorail : modèles Blender indisponibles, version procédurale conservée',e);});
     return model.ready;}
   function setNight(k){nightK=k;for(const m of lights){const L=m.userData.light;m.color.setRGB(...L[0]).multiplyScalar(L[1]+(L[2]-L[1])*k);}
-    for(const m of glows)m.emissive.setRGB(1,0.93,0.82).multiplyScalar(m.userData.glow*k);}
+    for(const m of glows)m.emissive.setRGB(1,0.93,0.82).multiplyScalar(glowOf(m)*k);}
 
   let lastT=0;
   function update(t){
     const dt=Math.min(0.1,Math.max(0,t-lastT));lastT=t;
     // the models load once the camera is inside the ring's tube
     if(model.state==='attente'&&camSeen){const h=FLOOR-Math.hypot(cam.x,cam.z);if(h>-60&&h<450&&Math.abs(cam.y)<260)loadModels();}
-    // trains: accelerate, brake for the next station, dwell, leave
+    rouler(dt);
     let ie=0,im=0,ib=0;
     const tm=trainM,cnt={near:{f:0,b:0,m:0,s:0},far:{f:0,b:0,m:0,s:0}};
     let cs=0,cy=0,ch=0;if(tm){cs=wrap(Math.atan2(cam.z,cam.x)*FLOOR);cy=cam.y;ch=FLOOR-Math.hypot(cam.x,cam.z);}
     const put=(set,role,m)=>{const L=tm[set][role],i=cnt[set][role]++;for(const x of L)x.setMatrixAt(i,m);};
     for(const tr of trains){
-      if(tr.wait>0){tr.wait-=dt;tr.v=0;if(tr.wait<=0)tr.s=wrap(tr.s+1.2);}
-      else{let d=1e9;for(const st of stations){let x=dS(st,tr.s);if(x<-1)x+=C;if(x>=-1&&x<d)d=x;}
-        const stop=tr.v*tr.v/(2*DEC)+0.4;
-        if(d<stop)tr.v=Math.max(0.4,tr.v-DEC*dt);else tr.v=Math.min(VMAX,tr.v+ACC*dt);
-        if(d<0.35&&tr.v<1.2){tr.v=0;tr.wait=20;}
-        tr.s=wrap(tr.s+tr.v*dt);}
       if(tm){const set=Math.hypot(Math.max(0,Math.abs(dS(cs,tr.s))-carSp*NC/2),cy-yM,ch-top-1.5)<TRAIN_NEAR?'near':'far';
         for(let c=0;c<NC;c++){const s=tr.s-(c-(NC-1)/2)*carSp;const m=mtx(s,yM,top+0.04,1,1,1,c===NC-1?Math.PI:0);
           put(set,c===0?'f':c===NC-1?'b':'m',m);if(c<NC-1&&set==='near')put(set,'s',mtx(s-carSp/2,yM,top+0.04,1,1,1));}
@@ -334,5 +356,9 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   }
   function nearestTrain(s,y,h){let best=1e9;for(const tr of trains){const ds=Math.max(0,Math.abs(dS(s,tr.s))-carSp*NC/2);best=Math.min(best,Math.hypot(ds,y-yM,h-(top+1.5)));}return best;}
   // setNight(k): 0 day → 1 night, for the lights of the models (to call next to interior.setNight)
-  return {root,update,nearestTrain,trains,drones,stations,setNight,loadModels,model};
+  // seen from inside, the tinted panes are cleared so that the landscape keeps its light
+  function aBord(on){passager=on;setNight(nightK);for(const m of matC.values())if(m.name==='mono_vitre_rame')m.opacity=on?0.07:SPEC.mono_vitre_rame.opacity;}
+  // what a passenger needs to know (bord.js); heights above the floor of the ring
+  const ligne={NC,carSp,VMAX,yM,ST,sol:top+0.04+0.25,quai:27.45,aQuai,prochaine,attente,avancer,duree,aBord};
+  return {root,update,nearestTrain,trains,drones,stations,setNight,loadModels,model,ligne};
 }
