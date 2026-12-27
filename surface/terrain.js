@@ -2,7 +2,7 @@
 //  Ashar IV : sol (maillage polaire jusqu'à 150 km + carreau fin sur la mine),
 //  carte du site (routes, aires, éclairages au sol), rochers instanciés.
 // ============================================================================
-import { heightAt, SITE, ROADS, FLATS, roadDist, mulberry32, noise2 } from './site.js';
+import { heightAt, SITE, ROADS, roadDist, mulberry32 } from './site.js';
 import { fogify } from './ciel.js';
 import { NOEUDS, cleUnique } from '../rendu.js';
 const SN = NOEUDS ? await import('./surface-tsl.js') : null;   // WebGPU : shaders de la surface en TSL

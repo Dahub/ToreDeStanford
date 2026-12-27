@@ -10,7 +10,7 @@
 // ============================================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, uniform, vec2, vec3, vec4, float, fract, sin, dot, mix, smoothstep, clamp, select, screenCoordinate, uv, mrt, normalView,
+  Fn, uniform, vec2, vec3, vec4, float, fract, sin, dot, mix, smoothstep, clamp, screenCoordinate, uv, mrt, normalView,
   acesFilmicToneMapping, neutralToneMapping, sRGBTransferOETF, PassNode,
 } from 'three/tsl';
 import { bloomCommeWebGL } from './ville/bloom-webgpu.js';

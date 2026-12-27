@@ -6,9 +6,9 @@
 // ============================================================================
 import * as THREE from 'three/webgpu';
 import {
-  Fn, uniform, uniformArray, attribute, varying, vec2, vec3, vec4, float, int, fract, floor, mod, dot, mix, smoothstep, step, clamp,
+  Fn, uniform, uniformArray, attribute, varying, vec2, vec3, vec4, float, fract, floor, mod, dot, mix, smoothstep, step, clamp,
   min, max, abs, pow, exp, sin, cos, atan, acos, tan, length, normalize, cross, select, If, Loop, Continue, Discard, texture, fwidth,
-  uv, fog, pass, positionGeometry, positionWorld, positionLocal, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, modelWorldMatrix,
+  uv, fog, pass, positionGeometry, positionWorld, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, modelWorldMatrix,
   modelViewMatrix, normalWorld, materialEmissive, materialColor, materialOpacity, screenSize,
 } from 'three/tsl';
 import { PLANET_R, STATION_ALT } from './site.js';

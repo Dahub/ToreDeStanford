@@ -8,14 +8,13 @@
 //  · module de commandement blindé à l'avant, bloc propulsif à l'arrière
 //  · deux perches de ravitaillement déployées avec paniers et feux de guidage ; défense légère (PDC, 2 tourelles)
 // ============================================================================
-import { getAtelier, sec, rosterIndex, vec } from './kit-mil.js';
-const { add, mul } = vec;
+import { getAtelier, sec, rosterIndex } from './kit-mil.js';
 
 export function buildAbondance({ THREE, ANISO = 8, onProgress, texBase, atelier, key = 'abondance', seed = 431 } = {}) {
   const A = atelier ? (atelier.refs++, atelier) : getAtelier({ THREE, ANISO, onProgress, texBase });
   const ri = rosterIndex(key), R = A.ROSTER[ri];
   const F = A.forge({ name: R.name, seed, uvS: 48 });
-  const { rnd, V3, light, turret, decal, engine, rcs, gb, on, body, pdcAlong, put, K, addI, truss } = F;
+  const { rnd, V3, light, turret, decal, engine, rcs, on, body, pdcAlong, put, K, addI, truss } = F;
   const LV = A.LV;
   const INFO = {
     name: R.name.charAt(0) + R.name.slice(1).toLowerCase(), registry: `${R.code} ${R.num}`, operator: A.NAVY.name,
@@ -26,7 +25,7 @@ export function buildAbondance({ THREE, ANISO = 8, onProgress, texBase, atelier,
 
   // ======================== MODULE DE COMMANDEMENT (z 190 – 305) ========================
   const C = [[190, 0.7], [205, 1], [270, 1], [295, 0.8], [305, 0.5]].map(([z, k]) => sec(z, { w: 34 * k, wt: 24 * k, wb: 24 * k, ht: 30 * k, hs: 14 * k, hb: -30 * k, hbs: -14 * k }));
-  for (const [k, s] of [[0, 1], [4, -1]]) {
+  for (const k of [0, 4]) {
     { const f = on(C, k, 238, 0.5); decal(f.P, f.en, [0, 1, 0], 26, 26, LV.num(ri), 1.2, { sink: 1.5 }); }
     { const f = on(C, k === 0 ? 1 : 3, 240, 0.5); decal(f.P, f.en, [0, 1, 0], 64, 8, LV.name(ri), 1.2, { sink: 1.5 }); }
     { const f = on(C, k, 280, 0.75); decal(f.P, f.en, [0, 1, 0], 34, 3, LV.bridge, 1, { sink: 1.5 }); }

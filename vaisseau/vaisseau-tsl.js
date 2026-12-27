@@ -6,13 +6,12 @@
 //  WebGPURenderer recopie dans son matériau en nœuds ; la voie WebGL garde ses onBeforeCompile.
 // ============================================================================
 import {
-  Fn, uniform, vec3, vec4, float, mix, clamp, abs, dot, pow, normalize, cross, sign, dFdx, dFdy, uv, texture,
+  uniform, vec3, vec4, float, mix, clamp, abs, dot, pow, normalize, cross, sign, dFdx, dFdy, uv, texture,
   materialColor, materialRoughness, materialMetalness, materialEmissive, materialNormal, positionView, positionViewDirection,
   normalView, faceDirection, instanceColor, vertexColor,
 } from 'three/tsl';
 import { cleUnique } from '../rendu.js';
 
-const un = float(1.0);
 
 // relief d'une bumpMap posé sur la normale courante (perturbNormalArb + dHdxy_fwd, comme BumpMapNode de r187, mais à
 // partir de la normale déjà perturbée par la carte de normales et non de la normale géométrique)

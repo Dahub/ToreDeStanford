@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { fusionner } from './fusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import {SEC,WATER,LAKE,zoneW,heightAt,riverY,riverHalf,bankSide,towerD,lakeE,wrapS} from './zones.js';
+import {SEC,WATER,LAKE,zoneW,heightAt,riverY,riverHalf,bankSide,towerD,lakeE} from './zones.js';
 
 function rng(seed){let a=seed|0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 
@@ -32,7 +32,7 @@ export function buildShores({root,mtx,T,addFill,addCirc,addRect,addRamp,rnd,canv
   const L={rip:[[],[],[]],boul:[[],[],[]],peb:[],pebC:[],drift:[]};
   const bridges=[0.25,0.65,1.1,1.55].map(o=>2*SEC+o*SEC).concat([0.2,1.27,1.86].map(o=>4*SEC+o*SEC));
   const nearBridge=s=>bridges.some(b=>Math.abs(b-s)<6);
-  const M4=new THREE.Matrix4(),Q=new THREE.Quaternion(),E=new THREE.Euler();
+  const M4=new THREE.Matrix4(),E=new THREE.Euler();
   const place=(s,y,lift,sc,sy,rot)=>{const m=mtx(s,y,lift,sc,sc*sy,sc,rot).clone();return m;};
   // farmland: riprap on the outside of bends, a band of stones down the bank face
   for(let s=2*SEC+70;s<4*SEC-70;s+=0.7){const z=zoneW(s);if(z.a<0.8||nearBridge(s))continue;const yr=riverY(s),hw=riverHalf(z,s);

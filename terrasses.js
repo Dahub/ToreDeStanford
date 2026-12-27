@@ -20,7 +20,7 @@ import {SEC,C,dS,sm} from './zones.js';
 import {NOEUDS} from './rendu.js';
 import {piliersPont} from './city.js';
 
-const PAS=500, R_PROCHE=120, R_LOIN=140, R_OMBRE=60;   // tronçons ; bascule proche ↔ lointaine (m, avec hystérésis) ; ombres portées
+const PAS=500, R_PROCHE=120, R_LOIN=140;   // tronçons ; bascule proche ↔ lointaine (m, avec hystérésis)
 // version lointaine : moins de matériaux (chaque matériau d'un tronçon est un appel de dessin) ; null = pièce omise
 const LOIN={ville_vitre_claire:null,ville_neon_cyan:'ville_neon_blanc',ville_plastique:null,ville_bache:'ville_tole_ondulee',ville_fenetre_boutique:'ville_fenetre_logement',ville_granit:'ville_beton_clair'};
 const BASE=new URL('./modeles/ville/terrasses/',import.meta.url);
@@ -239,7 +239,7 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
     im.userData.noAO=!/^(v_rideau|v_sombre|v_lames|v_loggia|v_hall|b_cages|b_cage_bas|b_simple|b_boutique|v_boutique|j_mur)$/.test(g.nom);
     im.frustumCulled=false;im.castShadow=false;im.receiveShadow=true;im.layers.set(1);im.visible=false;groupe.add(im);g.im=im;stats.proche.maillages++;}
   let cleProches='';
-  function majProches(ombre){const P_=TR.filter(t=>t.etat===1),cle=P_.map(t=>t.side*1000+t.s0).join(',');
+  function majProches(){const P_=TR.filter(t=>t.etat===1),cle=P_.map(t=>t.side*1000+t.s0).join(',');
     if(cle!==cleProches){cleProches=cle;
       for(const [key,g] of PIECES){let o=0;const im=g.im;
         for(const t of P_){const e=t.pieces.get(key);if(!e)continue;im.instanceMatrix.array.set(e.M,o*16);im.instanceColor.array.set(e.C,o*3);o+=e.n;}
@@ -248,15 +248,14 @@ export async function poserTerrasses({root,kit,homes,mobilier,niveaux,mtx,addFil
     // d'instances d'une seule InstancedMesh à toutes (« Instance range … requires a larger buffer », voir city-tsl.js)
   }
   // bascule proche ↔ lointaine : distance au tronçon (le long de l'anneau, en travers vers le mur du côté, en hauteur)
-  function update(player){let ombre=false;
+  function update(player){
     for(const t of TR){let n=0;
       if(player&&player.y!=null){const ds=Math.max(0,Math.abs(dS(player.s,(t.s0+t.s1)/2))-PAS/2);
         const dy=Math.max(0,Math.abs(player.y-t.side*165)-25),dh=Math.max(0,(player.alt||0)-95);
-        const D=Math.hypot(ds,dy,dh);t.D=D;n=t.etat===1?(D<R_LOIN?1:0):(D<R_PROCHE?1:0);}
+        const D=Math.hypot(ds,dy,dh);n=t.etat===1?(D<R_LOIN?1:0):(D<R_PROCHE?1:0);}
       else if(player&&player.s!=null){const D=Math.max(0,Math.abs(dS(player.s,(t.s0+t.s1)/2))-PAS/2);n=D<R_PROCHE?1:0;}
-      if(n!==t.etat){t.etat=n;for(const m of t.loin)m.visible=!n;}
-      if(n&&player&&player.y!=null&&t.D<R_OMBRE)ombre=true;}
-    majProches(ombre);}
+      if(n!==t.etat){t.etat=n;for(const m of t.loin)m.visible=!n;}}
+    majProches();}
   update(null);
   stats.tours=tours.length;stats.ms=Math.round(performance.now()-t0);
   console.info('Terrasses posées',stats);

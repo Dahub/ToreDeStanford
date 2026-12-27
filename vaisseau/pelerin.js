@@ -17,7 +17,7 @@ const LABELS = ['CLL-0031', 'PÈLERIN', 'NE PAS MARCHER', 'ACCÈS EVA', 'ARRIMAG
 
 export function buildShip({ THREE, ANISO = 8, onProgress, texBase } = {}) {
   const K = makeKit({ THREE, ANISO, onProgress, texBase, seed: 31, name: 'Pelerin', labels: LABELS });
-  const { TAU, V3, rnd, pick, put, rev, box, boxRegion, at, torus, sphere, tube, strut, addI, mtx, light, lamp, greebleRing, colOf, METALC, GREY } = K;
+  const { TAU, V3, rnd, pick, put, rev, box, boxRegion, at, torus, sphere, strut, addI, mtx, light, greebleRing, colOf, METALC } = K;
   const INFO = {
     name: 'Pèlerin', registry: 'CLL-0031', operator: 'Compagnie des Lignes Lointaines', length: 1994,
     focus: { center: [0, 0, -7], radius: 1000, minDist: 160 },

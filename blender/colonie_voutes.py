@@ -34,8 +34,8 @@
 import math, os, sys, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import colonie_commun as C
-from colonie_commun import Piece, V3, UP, Matrix, decale, log, noise
-from colonie_commun import PEINT, SOMBRE, ROUILLE, SACS, GRILLE, GARDE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
+from colonie_commun import Piece, V3, UP, Matrix, decale, noise
+from colonie_commun import PEINT, SOMBRE, SACS, GRILLE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
 import numpy as np
 
 REGO, FRIT = 'voute_regolithe', 'voute_fritte'

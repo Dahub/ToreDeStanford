@@ -11,7 +11,7 @@
 #  · cuire_sommets(objets, …)   : occlusion (R), crasse et coulures (G), usure des arêtes (B) dans COLOR_0
 #  · VILLE_Q (0,25 essais → 1 final) : échantillons de cuisson
 # ============================================================================
-import bpy, bmesh, math, os, sys, json, time
+import bpy, bmesh, math, os, sys, time
 import numpy as np
 from mathutils import Vector, Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -67,8 +67,6 @@ class Maillage:
         if '-x' not in skip: s.quad(P(x0, y1, z0), P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), m)
         if 'haut' not in skip: s.quad(P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), mt or m)
         if 'bas' not in skip: s.quad(P(x0, y1, z0), P(x1, y1, z0), P(x1, y0, z0), P(x0, y0, z0), mb or m)
-    def boxc(s, c, d, m, **k):
-        s.box(c[0] - d[0] / 2, c[1] - d[1] / 2, c[2], c[0] + d[0] / 2, c[1] + d[1] / 2, c[2] + d[2], m, **k)
     def cyl(s, c, r, h, m, n=8, caps=True, axis='z', r2=None):
         """Cylindre (ou tronc de cône si r2) de base c, d'axe z (ou 'x', 'y')."""
         r2 = r if r2 is None else r2

@@ -33,7 +33,7 @@ export function buildCanal({plan,root,mtx,addFill,addRect,addRamp,addCirc,canvas
   const steps=[],decks=[],posts=[],bollards=[];
   const LH=WATER+0.32;
   for(const st of canalStairs){const s=st.s,sg=st.side,z=zoneW(s),hw=riverHalf(z,s),yr=riverY(s),yw=yr+sg*(hw-0.32),yc=yw-sg*0.85,n=4,L=1.3;
-    for(let i=0;i<n;i++){const hh=-(i+1)*(-LH)/n,top=0-(i+1)*(0-LH)/n;steps.push(mtx(s-0.65+L*(i+0.5)/n,yc,top-0.2,L/n+0.02,0.4,1.6).clone());}
+    for(let i=0;i<n;i++){const top=0-(i+1)*(0-LH)/n;steps.push(mtx(s-0.65+L*(i+0.5)/n,yc,top-0.2,L/n+0.02,0.4,1.6).clone());}
     addRamp(s-0.65,s+0.65,yc-0.8,yc+0.8,0,LH);
     // stone landing at the head of the stair, bridging the quay edge
     {const ya=Math.min(yw+sg*0.45,yc-sg*0.8),yb=Math.max(yw+sg*0.45,yc-sg*0.8);addRect(s-1.7,s-0.6,ya,yb,0.02,-0.6);steps.push(mtx(s-1.15,(ya+yb)/2,-0.16,1.1,0.36,yb-ya).clone());}

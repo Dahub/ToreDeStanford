@@ -37,7 +37,7 @@ function carProfile(){
   arc(W-rb,-1.15+rb,rb,-Math.PI/2,0,3);arc(W-rt,Ht-rt,rt,0,Math.PI/2,7);arc(-W+rt,Ht-rt,rt,Math.PI/2,Math.PI,7);arc(-W+rb,-1.15+rb,rb,Math.PI,1.5*Math.PI,3);
   return P;
 }
-export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasTex}){
+export function buildLife({parent,FLOOR,C,rnd,addFill,addCirc,heightAt,canvasTex}){
   const TAU=Math.PI*2;
   const B=new THREE.Matrix4(),M=new THREE.Matrix4(),_t=new THREE.Vector3(),_u=new THREE.Vector3(),_a=new THREE.Vector3(0,-1,0),_sc=new THREE.Vector3();
   function frameAt(s,y,lift){const phi=s/FLOOR,c=Math.cos(phi),sn=Math.sin(phi);_t.set(-sn,0,c);_u.set(-c,0,-sn);B.makeBasis(_t,_u,_a);B.setPosition(c*(FLOOR-lift),y,sn*(FLOOR-lift));return B;}

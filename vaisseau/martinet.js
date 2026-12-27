@@ -9,14 +9,14 @@
 //  · panneau de 19 moteurs ioniques à grilles
 //  Nécessite kit.js et tex/ dans le même dossier.
 // ============================================================================
-import { makeKit, mulberry32 } from './kit.js';
+import { makeKit } from './kit.js';
 
 const LABELS = ['IPA-0208', 'MARTINET', 'NE PAS MARCHER', 'ACCÈS EVA', 'ARGON', 'ATTENTION · HAUTE TENSION', 'ANCRAGE', 'CÂBLE 2 kV',
   'POINT DE LEVAGE', 'INSPECTION 2229', 'ÉVENT', '▲ PROUE', 'VANNE 2-A', 'NE PAS PERCER', 'MASSE', 'TRAPPE 3', 'CAPTEUR'];
 
 export function buildShip({ THREE, ANISO = 8, onProgress, texBase } = {}) {
   const K = makeKit({ THREE, ANISO, onProgress, texBase, seed: 208, name: 'Martinet', labels: LABELS });
-  const { TAU, V3, rnd, put, rev, box, boxRegion, at, torus, sphere, strut, addI, mtx, light, lamp, greebleRing, colOf, METALC } = K;
+  const { TAU, V3, rnd, put, rev, box, boxRegion, at, torus, sphere, strut, addI, mtx, light, greebleRing, colOf, METALC } = K;
   const INFO = {
     name: 'Martinet', registry: 'IPA-0208', operator: "Institut de Prospection d'Ashar", length: 500,
     focus: { center: [0, 0, 2], radius: 260, minDist: 45 },

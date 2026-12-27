@@ -13,7 +13,7 @@
 # ============================================================================
 import bpy, bmesh, math, os, sys, tempfile
 import numpy as np
-from mathutils import Vector as V3, Matrix
+from mathutils import Matrix
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import atelier
 from atelier import log

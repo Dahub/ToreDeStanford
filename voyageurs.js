@@ -8,7 +8,7 @@
 // Hasard privé : la suite commune rnd du diorama n'est pas touchée. Rien n'avance sans promeneur dans l'anneau ; au retour,
 // ou après un saut dans le temps (life.ligne.avancer), tout est reposé dans un état cohérent avec les rames.
 // =====================================================================================================================
-import {C,FLOOR,dS,wrapS} from './zones.js';
+import {dS,wrapS} from './zones.js';
 import {PORTES,PLACES,porte} from './rame.js';
 
 const BORD=1.58,SEUIL=1.45;                       // bord du quai, plan des portes (|y|)
@@ -72,7 +72,7 @@ export function creerVoyageurs({life,bord}){
 
   // ---- échange en gare : ceux qui descendent d'abord, un par un à chaque porte, puis ceux qui montent
   function arriver(i,k){
-    const tr=trains[i],o=T[i];o.gare=k;const C_=ligne.cotes(k),file=new Map(),rang=(d,c)=>{const cle=d+'|'+c,n=file.get(cle)||0;file.set(cle,n+1);return n;};
+    const o=T[i];o.gare=k;const C_=ligne.cotes(k),file=new Map(),rang=(d,c)=>{const cle=d+'|'+c,n=file.get(cle)||0;file.set(cle,n+1);return n;};
     let n=o.places.size;const p=params(k).descend+(n>PLEIN-12?0.15:0)-(n<30?0.1:0);
     const D=[...o.places.values()].filter(()=>R()<p).map(v=>({v,d:porte(v.x)})).sort((a,b)=>Math.abs(a.v.x-a.d)-Math.abs(b.v.x-b.d));
     for(const {v,d} of D){const c=C_[C_.length>1&&R()<0.45?1:0],r=rang(d,c);v.etat='descend';v.porte=d;v.cote=c;v.depart=1.0+r*VIF;v.k=k;v.leve=false;n--;}

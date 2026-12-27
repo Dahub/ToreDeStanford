@@ -19,7 +19,7 @@
 #  TEXCOORD_0 suit les conventions d'UV de ship.js (mètres / 64, rectangles de l'atlas de livrée).
 # ============================================================================
 import bpy, bmesh, math, os, sys, time, random
-from mathutils import Vector, Matrix, Quaternion
+from mathutils import Vector, Matrix
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # blender -P ne met pas le dossier du script dans sys.path
 import atelier
@@ -266,15 +266,6 @@ def cbox(b, size, M=ID, mat='paint', bevel=0.0, col=None, uvmode='box', region=N
                 uvs.append((ou + wc[o1] / S, ov + wc[o2] / S))
         b.face([vmap[v] for v in f.verts], mat, uvs, col, False, [(v.co[o1], v.co[o2]) for v in f.verts])
     bm.free()
-
-def hexbolts(b, center, axis, radius, z_off, n, size=0.14, h=0.12, col=(0.3, 0.3, 0.31), mat='gMetal', a0=0.0):
-    """Couronne de boulons sur une bride : n boulons à « radius » de l'axe (axe Z local au repère center/axis)."""
-    Mb = look(V3(center), V3(axis))
-    for i in range(n):
-        a = a0 + i / n * TAU
-        p = Mb @ V3((radius * math.cos(a), radius * math.sin(a), z_off))
-        d = (Mb.to_3x3() @ V3((0, 0, 1))).normalized()
-        tube(b, p, p + d * h, size, mat, 6, col, cap=True)
 
 def radial_bolts(b, cx, cy, R, z, n, size=0.14, h=0.12, col=(0.3, 0.3, 0.31), a0=0.0):
     """Boulons sur une surface cylindrique d'axe Z (tête vers l'extérieur)."""

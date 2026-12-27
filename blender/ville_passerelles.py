@@ -21,8 +21,7 @@
 #  Textures : celles de la bibliothèque partagée (Poly Haven, CC0, voir ville_materiaux.py) ; aucune image ici.
 #  Couleurs de sommets cuites sur le processeur (VILLE_Q : 0,25 essais → 1 final).
 # ============================================================================
-import bpy, math, os, sys, json, time
-from mathutils import Vector
+import bpy, os, sys, json, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ville_commun as VC
 from ville_commun import Maillage, V3, log

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { update as lodUpdate, chunkify, register as lodRegister } from './lod.js';
 import { fusionner } from './fusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,cityPark,field,hash2,wrapS,dS,sm,routeD,ROUTE_HW,sentierD} from './zones.js';
+import {FLOOR,R,TUBE,OFF,C,SEC,WATER,MONO_Y,TER_C,TER_A,FROW,NROW,spokeS,SECTORS,zoneW,heightAt,riverY,riverHalf,towerD,field,hash2,wrapS,dS,sm,routeD,ROUTE_HW,sentierD} from './zones.js';
 import {buildTerrain} from './terrain.js';
 import {createFlora} from './flora.js';
 import {textureFeuillage,SEUIL} from './feuillage.js';
@@ -19,9 +19,8 @@ import {poserTerrasses} from './terrasses.js';
 
 export function buildInterior(ctx){
   const {station,rnd,canvasTex,addFill,ANISO,fillU}=ctx;
-  const TAU=Math.PI*2;
   const root=new THREE.Group();root.name='interior';station.add(root);
-  const nightList=[];let lampMat=null;
+  const nightList=[];
   const B=new THREE.Matrix4(),M=new THREE.Matrix4(),_t=new THREE.Vector3(),_u=new THREE.Vector3(),_a=new THREE.Vector3(0,-1,0),_sc=new THREE.Vector3();
   function frameAt(s,y,lift){const phi=s/FLOOR,c=Math.cos(phi),sn=Math.sin(phi);_t.set(-sn,0,c);_u.set(-c,0,-sn);B.makeBasis(_t,_u,_a);B.setPosition(c*(FLOOR-lift),y,sn*(FLOOR-lift));return B;}
   function mtx(s,y,lift,sx,sy,sz,rot=0){M.makeRotationY(rot);M.scale(_sc.set(sx,sy,sz));return M.premultiply(frameAt(s,y,lift));}
@@ -103,13 +102,9 @@ export function buildInterior(ctx){
     addRect(ge-0.08,ge+0.08,ly0,ly1,h1+1.1,h1);f.rails.push(mtx(ge,lc,h1+1.0,0.05,0.05,lw).clone());
     for(const e of[-1,1])f.posts.push(mtx(ge,lc+e*(lw/2-0.03),h1+0.5,0.045,1.0,0.045).clone());
     flights.push(f);const sa=Math.min(s0,se),sb=Math.max(s0,se);addRamp(sa,sb,yc-w/2,yc+w/2,dir>0?h0:h1,dir>0?h1:h0);return L;}
-  // landing slab at the head of a farm flight, bridging the sloped stone face to the next field
-  const landings=[];
-  function landing(se,dir,side,ya,yb,h){const s0=dir>0?se-0.2:se-1.3,s1=s0+1.5,y0=side>0?ya:-yb,y1=side>0?yb:-ya;addRect(s0,s1,y0,y1,h,h-0.4);landings.push(mtx((s0+s1)/2,(y0+y1)/2,h-0.08,1.5,0.16,y1-y0).clone());}
   function buildFlights(){const mats={city:[addFill(new THREE.MeshStandardMaterial({color:0xd3cfc6,roughness:0.75})),addFill(new THREE.MeshStandardMaterial({color:0x3a3f44,metalness:0.6,roughness:0.4}))],
       farm:[addFill(new THREE.MeshStandardMaterial({color:0x9d9483,roughness:0.9})),addFill(new THREE.MeshStandardMaterial({color:0x6f5a44,roughness:0.85}))]};
     const box=new THREE.BoxGeometry(1,1,1);
-    if(landings.length)flights.push({kind:'farm',treads:landings,side:[],rails:[],posts:[]});
     for(const kind of['city','farm']){const F=flights.filter(f=>f.kind===kind);if(!F.length)continue;const [stone,metal]=mats[kind];
       for(const [key,mat] of[['treads',stone],['side',stone],['rails',metal],['posts',metal]]){const L=F.flatMap(f=>f[key]);const im=new THREE.InstancedMesh(box,mat,L.length);
         L.forEach((m,i)=>im.setMatrixAt(i,m));im.castShadow=true;im.receiveShadow=true;im.computeBoundingSphere();root.add(im);}}}
@@ -541,7 +536,7 @@ export function buildInterior(ctx){
     suivi(0.84);
     if(r?.kit_&&plan.infos)try{toitures=await poserToitures({root,kit:r.kit_,plan,mtx,addFill,T,addPente});}catch(e){console.warn('Toitures indisponibles',e);toitures=null;}
     suivi(0.88);
-    if(r?.kit_)try{campagne=await creerCampagne({root,plan:planC,kit:r.kit_,mtx,addFill,T,ANISO});campagne.setNight(nuitK);}catch(e){console.warn('Campagne indisponible',e);campagne=null;}
+    if(r?.kit_)try{campagne=await creerCampagne({root,plan:planC,kit:r.kit_,mtx,addFill,T});campagne.setNight(nuitK);}catch(e){console.warn('Campagne indisponible',e);campagne=null;}
     suivi(0.91);
     // les véhicules, une fois connus les escaliers, piliers et bâtiments définitifs (obstacles des voies)
     if(city.rues)try{circulation=await creerCirculation({root,RU:city.rues,abris:city.mobilier.filter(m=>m.nom==='abribus').map(m=>[m.s,m.y]),scooters:scootersGares(),world,heightAt,inEsplanade,towerD,surCanal,addPente,addCirc,libreA:(s,y,r,h)=>free0(s,y,r,h),basse:flora.basse,terrain,addFill,canvasTex});circulation.setNight(nuitK);}
@@ -573,5 +568,5 @@ export function buildInterior(ctx){
       // automatic lobby doors
       for(const d of tw.lobbyDoors){const near=player&&player.alt<3?Math.hypot(dS(player.s,d.pos.s),player.y-d.pos.y)<4.5:false;d.o=(d.o||0)+((near?1:0)-(d.o||0))*Math.min(1,dt*3);d.set(d.o);}}
   }
-  return {gel,get circulation(){return circulation;},get passants(){return passants;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,L:C/24,addCirc,addRect,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
+  return {gel,get circulation(){return circulation;},get passants(){return passants;},root,world,update,ombres,hullLining,towers,CAB_Y0,CAB_Y1,C,addCirc,addRect,setNight,stats,heightAt,terrain,plan,assembler,prochesPrets:city.prochesPrets,clearForecourts,loadTextures:async(cb)=>{await terrain.loadTextures(ANISO,cb);await city.loadTextures(ANISO,cb);}};
 }

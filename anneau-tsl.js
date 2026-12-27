@@ -3,11 +3,10 @@
 //  écume, reflet), herbe et cultures (brins posés sur le GPU), feuillage (balancement). Portage des onBeforeCompile de
 //  terrain.js et flora.js, qui restent la voie WebGL. Chargé seulement en WebGPU.
 // ============================================================================
-import * as THREE from 'three/webgpu';
 import {
   Fn, uniform, attribute, varying, vec2, vec3, vec4, float, floor, fract, sin, cos, dot, mix, smoothstep, clamp, max, abs, pow,
-  length, normalize, cross, select, texture, dFdx, dFdy, If, uv, normalMap, positionGeometry, positionLocal, positionWorld,
-  positionView, normalLocal, normalView, modelWorldMatrix, materialEmissive, diffuseColor, instancedBufferAttribute, atan, mod,
+  length, normalize, select, texture, dFdx, dFdy, If, uv, normalMap, positionGeometry, positionLocal,
+  normalLocal, normalView, modelWorldMatrix, materialEmissive, diffuseColor, atan, mod,
   textureLevel, normalViewGeometry, positionViewDirection, property, varyingProperty,
 } from 'three/tsl';
 import { partage } from './rendu.js';

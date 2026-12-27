@@ -297,7 +297,7 @@ const regarder = (p, t) => { cam.position.set(...p); controls.target.set(...t); 
 const echant = [];
 function mesurer(secondes = 5) {
   return new Promise((ok) => {
-    echant.length = 0; const t0 = performance.now(); let n0 = 0;
+    echant.length = 0; const t0 = performance.now();
     const fin = () => {
       const d = performance.now() - t0; if (d < secondes * 1000) return requestAnimationFrame(fin);
       const ms = echant.map(e => e.cpu).sort((a, b) => a - b), moy = ms.reduce((a, b) => a + b, 0) / ms.length, e = echant[echant.length - 1];

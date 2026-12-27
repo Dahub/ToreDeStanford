@@ -101,8 +101,6 @@ GLASS = {'mono_vitre', 'mono_vitre_rame', 'mono_vitre_toit'}
 # ---------------------------------------------------------------- constructeur de maillage
 I4 = Matrix.Identity(4)
 def T(x=0, y=0, z=0): return Matrix.Translation((x, y, z))
-def RZ(a): return Matrix.Rotation(a, 4, 'Z')
-def RX(a): return Matrix.Rotation(a, 4, 'X')
 def RY(a): return Matrix.Rotation(a, 4, 'Y')
 
 class Mesh:

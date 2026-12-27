@@ -32,8 +32,8 @@ import math, os, sys, random
 from contextlib import contextmanager
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import colonie_commun as C
-from colonie_commun import Piece, V3, UP, Matrix, rot_vers, log
-from colonie_commun import PEINT, SOMBRE, ROUILLE, SACS, GRILLE, GARDE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
+from colonie_commun import Piece, V3, UP, Matrix, rot_vers
+from colonie_commun import PEINT, SOMBRE, ROUILLE, GRILLE, BANDES, PLAST, CAOUT, HUBLOT, LAMPE, ROUGE
 import numpy as np
 
 rng = random.Random(1017)

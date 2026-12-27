@@ -24,7 +24,7 @@ export const ANCH = { deck: 30, plat: 155, col: 48, colTop: 330, strut: 50, rib:
 export const RIBBONS = [[ANCH.rib, 0, 'z'], [-ANCH.rib, 0, 'z'], [0, ANCH.rib, 'x'], [0, -ANCH.rib, 'x']];
 export const BAYS = [{ id: 'nord', x: 0, z: -275 }, { id: 'est', x: 275, z: 0 }];
 export const PAX_BAY = { x: 0, z: 275 };
-export const FREIGHT_H = 140, PAX_H = 40, PAX_FLOOR = 8, PAX_R = 23;
+export const PAX_H = 40, PAX_FLOOR = 8, PAX_R = 23;
 // grimpeur passagers détaillé (modeles/grimpeur-passagers.json, le même que côté station) : plancher du pont supérieur
 export const PAX_FLOOR_M = 20.8;
 

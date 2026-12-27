@@ -172,7 +172,7 @@ export function createInterface({ canvas, lieux, son, fiche }) {
     <footer class="ui-bas"><button type="button" class="ui-offre ui-clair" hidden><kbd>E</kbd><span></span></button><div class="ui-msg" role="status" hidden><b></b><span></span></div>
       <div class="ui-bloc ui-barre" role="toolbar" aria-label="Actions"></div><button type="button" class="ui-ouvre">Actions</button></footer>`;
   document.body.append(root);
-  const q = c => root.querySelector(c), bLieu = q('.ui-lieu'), nom = q('.ui-noms b'), sous = q('.ui-noms span'), mes = q('.ui-mes'), offre = q('.ui-offre'), msg = q('.ui-msg'), barre = q('.ui-barre'), bOuvre = q('.ui-ouvre'), alerteEl = q('.ui-alerte'), viseur = q('.ui-viseur'), bas = q('.ui-bas');
+  const q = c => root.querySelector(c), bLieu = q('.ui-lieu'), nom = q('.ui-noms b'), sous = q('.ui-noms span'), mes = q('.ui-mes'), offre = q('.ui-offre'), msg = q('.ui-msg'), barre = q('.ui-barre'), bOuvre = q('.ui-ouvre'), alerteEl = q('.ui-alerte'), viseur = q('.ui-viseur');
   const outil = Object.fromEntries([...root.querySelectorAll('[data-o]')].map(b => [b.dataset.o, b]));
   const colonnes = [0, 1, 2].map(() => { const s = el('span'), v = el('b'), l = el('small'); s.append(v, l); mes.append(s); return { s, v, l }; });
 

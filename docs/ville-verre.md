@@ -18,7 +18,7 @@ des murs qui ne vont pas avec la ville.
   graphite, exosquelettes, verre émaillé, socles de granit. La nuit : filets de LED, enseignes géantes, bureaux
   allumés. Il n'y a plus de béton sale ni de brique.
 - **Bas-Quartiers : la rue d'Asie de l'Est, la nuit.** Photo de référence de David :
-  `C:\Users\David\Documents\sources\repos\ToreDeStanford\blender\_cuisson\references\reference-bas-quartiers.webp`.
+  `blender/_cuisson/references/reference-bas-quartiers.webp`.
   Elle n'est pas dans git : la lire à ce chemin absolu, ne pas la copier dans le dépôt.
   - immeubles de 4 à 8 étages, façades en petit carrelage gris ou beige (mosaïque de 5 cm), dalles en saillie ;
   - devant presque chaque fenêtre, une cage à barreaux d'inox en saillie (« iron window »), avec un auvent de tôle,
