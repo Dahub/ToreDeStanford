@@ -9,6 +9,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import {SEC,MONO_Y,FLOOR_W,spokeS,riverY} from './zones.js';
 import {register as lodRegister} from './lod.js';
+import {PORTES} from './rame.js';
 
 const DRACO=new URL('libs/draco/gltf/', import.meta.resolve('three/addons/')).href;
 const MODELS=new URL('./modeles/ville/monorail/',import.meta.url).href;
@@ -122,24 +123,26 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   uvFix(mid.g);uvFix(end.g);
   const carMat=addFill(new THREE.MeshStandardMaterial({map:tex,emissiveMap:etex,emissive:new THREE.Color(1,0.9,0.75),emissiveIntensity:0.25,roughness:0.28,metalness:0.35}));
   const bellowG=new THREE.BoxGeometry(0.9,2.6,2.2).translate(0,1.3,0);const bellowM=addFill(new THREE.MeshStandardMaterial({color:0x2a2e32,roughness:0.9}));
-  const NT=6,NC=4,carSp=LC+0.9;
+  const NT=6,NC=4,carSp=LC+0.9,QUAI=27.45;
   const ends=new THREE.InstancedMesh(end.g,carMat,NT*2),mids=new THREE.InstancedMesh(mid.g,carMat,NT*(NC-2)),bel=new THREE.InstancedMesh(bellowG,bellowM,NT*(NC-1));
   for(const m of[ends,mids,bel]){m.frustumCulled=false;m.castShadow=true;m.receiveShadow=true;root.add(m);}
   const headL=new THREE.InstancedMesh(new THREE.SphereGeometry(0.16,10,8),new THREE.MeshBasicMaterial({color:new THREE.Color(6,5.6,5)}),NT*2);headL.frustumCulled=false;root.add(headL);
-  const trains=[];for(let i=0;i<NT;i++)trains.push({s:i*C/NT+40,v:14,wait:0,gare:-1,vers:0,d:1e9});
-  const VMAX=25,ACC=0.9,DEC=1.0,ARRET=20;
+  const trains=[];for(let i=0;i<NT;i++)trains.push({s:i*C/NT+40,v:14,wait:0,gare:-1,vers:0,d:1e9,arr:0,ouv:0});
+  const VMAX=25,ACC=0.9,DEC=1.0,ARRET=22,FERME=2.6,T_PORTE=1.3;
   // one step of the trains: accelerate, brake for the next station, dwell, leave. The station just served (tr.gare) is
-  // ignored until it is well behind; tr.d: metres to the next stop, tr.vers: its number
+  // ignored until it is well behind; tr.d: metres to the next stop, tr.vers: its number. Doors: tr.ouv (0 shut, 1 open)
+  // follows the dwell, which others may lengthen (tr.wait): they open 0.6 s after the stop and shut FERME s before leaving
   function rouler(dt){
     for(const tr of trains){
-      if(tr.wait>0){tr.wait-=dt;tr.v=0;if(tr.wait>0)continue;tr.wait=0;}
+      if(tr.wait>0){tr.arr+=dt;tr.wait-=dt;tr.v=0;tr.ouv=Math.max(0,Math.min(1,tr.ouv+(tr.arr>0.6&&tr.wait>FERME?dt:-dt)/T_PORTE));if(tr.wait>0)continue;tr.wait=0;}
+      tr.ouv=0;
       let d=1e9;stations.forEach((st,k)=>{let x=dS(st,tr.s);if(k===tr.gare){if(x>-60)return;tr.gare=-1;}if(x<-1)x+=C;if(x<d){d=x;tr.vers=k;}});
-      if(d<tr.v*tr.v/(2*DEC)+0.4)tr.v=Math.max(0.4,tr.v-DEC*dt);else tr.v=Math.min(VMAX,tr.v+ACC*dt);
+      tr.v=Math.min(VMAX,tr.v+ACC*dt,Math.sqrt(2*DEC*Math.max(0,d-0.02))+0.06);   // stops true to the platform gates
       tr.d=d;
-      if(d<0.35&&tr.v<1.2){tr.v=0;tr.wait=ARRET;tr.gare=tr.vers;tr.vers=(tr.gare+1)%stations.length;tr.d=wrap(stations[tr.vers]-tr.s);}
+      if(d<0.035){tr.v=0;tr.wait=ARRET;tr.arr=0;tr.gare=tr.vers;tr.s=stations[tr.gare];tr.vers=(tr.gare+1)%stations.length;tr.d=wrap(stations[tr.vers]-tr.s);continue;}
       tr.s=wrap(tr.s+tr.v*dt);}}
   // seconds before a train reaches its next stop (accelerate, cruise, brake), the present dwell included
-  function duree(tr){const d=Math.max(0,tr.d-0.4),v=tr.v,a=(VMAX*VMAX-v*v)/(2*ACC),b=VMAX*VMAX/(2*DEC);
+  function duree(tr){const d=Math.max(0,tr.d),v=tr.v,a=(VMAX*VMAX-v*v)/(2*ACC),b=VMAX*VMAX/(2*DEC);
     if(v*v/(2*DEC)>=d)return v/DEC;
     if(a+b<=d)return tr.wait+(VMAX-v)/ACC+(d-a-b)/VMAX+VMAX/DEC;
     const p=Math.sqrt((d+v*v/(2*ACC))/(1/(2*ACC)+1/(2*DEC)));return tr.wait+(p-v)/ACC+p/DEC;}
@@ -148,8 +151,9 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   const prochaine=k=>aQuai(k)||trains.filter(tr=>tr.vers===k).sort((a,b)=>duree(a)-duree(b))[0]||null;
   const attente=k=>{const tr=prochaine(k);return !tr?Infinity:tr.wait>0&&tr.gare===k?0:duree(tr);};
   // move the whole line on (behind a fade) until a train is `delai` seconds from station k; one that is there and stays suits
+  let sauts=0; // tells voyageurs.js that time has jumped
   function avancer(k,delai,reste=8){
-    const q=aQuai(k);if(q&&q.wait>reste)return;
+    const q=aQuai(k);if(q&&q.wait>reste)return;sauts++;
     const pas=0.1,avant=trains.map(tr=>({...tr}));let n=0;
     do{rouler(pas);n++;}while(n<6000&&!(aQuai(k)?.wait>ARRET-pas/2));
     trains.forEach((tr,i)=>Object.assign(tr,avant[i]));
@@ -195,38 +199,44 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   const TEXB=new URL('./',import.meta.url).href,tl=new THREE.TextureLoader(),texC={};
   const T=(f,srgb,tile)=>{const k=f+tile;if(texC[k])return texC[k];const t=tl.load(TEXB+f);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;if(srgb)t.colorSpace=THREE.SRGBColorSpace;t.repeat.set(1/tile,1/tile);return texC[k]=t;};
   const SPEC={
-    mono_beton:{color:0xf0eeea,roughness:0.7,map:['tex/f/white_stucco.jpg',3]},
-    mono_acier_blanc:{glow:0.22,color:0xeceeee,roughness:0.35,metalness:0.3},mono_acier_gris:{color:0x5b6268,roughness:0.4,metalness:0.6},
-    mono_alu:{color:0xc8ccd0,roughness:0.25,metalness:0.85},
-    mono_sol_quai:{glow:0.5,color:0xe4e4e2,roughness:0.45,map:['tex/f/white_stucco.jpg',1.5],normalMap:['tex/g/concrete_tiles_02_nor_gl.jpg',2]},
-    mono_dalle:{glow:0.1,color:0xdedcd8,roughness:0.8,map:['tex/f/white_stucco.jpg',2],normalMap:['tex/g/concrete_pavers_02_nor_gl.jpg',2.4]},
-    mono_podotactile:{glow:0.4,color:0xe2cf7c,roughness:0.6},
-    mono_rame_caisse:{phys:true,color:0xf2f3f3,roughness:0.28,metalness:0.2,clearcoat:0.6,clearcoatRoughness:0.15},
-    mono_rame_noir:{color:0x1b2025,roughness:0.4,metalness:0.3},mono_rame_accent:{color:0x1aa6c8,roughness:0.3,metalness:0.2},
-    mono_rame_interieur:{glow:0.6,color:0xdfe2e3,roughness:0.5},mono_rame_sol:{glow:0.4,color:0x56616b,roughness:0.7},mono_rame_siege:{glow:0.4,color:0x2c5d85,roughness:0.8},
-    mono_caoutchouc:{color:0x2a2e32,roughness:0.9,side:THREE.DoubleSide},
-    mono_vitre:{glass:true,color:0xbcd6de,opacity:0.22},mono_vitre_rame:{glass:true,color:0x27353d,opacity:0.42},
-    mono_vitre_toit:{glow:0.35,glass:true,color:0xe3ecef,opacity:0.4,roughness:0.35},
+    mono_beton:{color:0xb4b2ac,roughness:0.75,map:['tex/f/white_stucco.jpg',3]},
+    mono_acier_blanc:{glow:0.10,color:0xbcc2c5,roughness:0.38,metalness:0.25},mono_acier_gris:{glow:0.03,color:0x4a5157,roughness:0.42,metalness:0.6},
+    mono_alu:{glow:0.04,color:0xa9b0b5,roughness:0.28,metalness:0.85},
+    mono_sol_quai:{glow:0.16,color:0x9c9b97,roughness:0.42,map:['tex/f/white_stucco.jpg',1.5],normalMap:['tex/g/concrete_tiles_02_nor_gl.jpg',2]},
+    mono_dalle:{glow:0.05,color:0x96948f,roughness:0.8,map:['tex/f/white_stucco.jpg',2],normalMap:['tex/g/concrete_pavers_02_nor_gl.jpg',2.4]},
+    mono_podotactile:{glow:0.12,color:0xa98f4c,roughness:0.6},
+    mono_bois:{jour:0.16,glow:0.3,color:0xe0b48a,roughness:0.55,map:['tex/f/hinoki_planks.jpg',1.6]},
+    mono_feuille:{glow:0.06,color:0x55803a,roughness:0.7,side:THREE.DoubleSide},
+    mono_rame_caisse:{phys:true,color:0x98a2a8,roughness:0.34,metalness:0.4,clearcoat:0.4,clearcoatRoughness:0.15},
+    mono_rame_noir:{color:0x14181c,roughness:0.3,metalness:0.3},mono_rame_accent:{phys:true,color:0x1b6675,roughness:0.35,metalness:0.4,clearcoat:0.7,clearcoatRoughness:0.12},
+    mono_rame_interieur:{glow:0.34,color:0xc3c6c4,roughness:0.5},mono_rame_sol:{glow:0.2,color:0x3c434a,roughness:0.65},mono_rame_siege:{glow:0.3,color:0x2b7a8a,roughness:0.85},
+    mono_caoutchouc:{color:0x24282c,roughness:0.9,side:THREE.DoubleSide},
+    mono_vitre:{glass:true,color:0xbcd6de,opacity:0.16},mono_vitre_rame:{glass:true,color:0x1c282f,opacity:0.36},
+    mono_vitre_toit:{glow:0.2,glass:true,color:0xcfdce1,opacity:0.24,roughness:0.3},
   };
   // lights: colour, day level, night level (MeshBasicMaterial above 1 feeds the bloom)
-  const LIGHT={ville_neon_blanc:[[1,0.96,0.9],1.5,3.2],ville_neon_cyan:[[0.3,0.85,1],1.4,3.0],ville_neon_rouge:[[1,0.08,0.05],1.6,3.0],
-    ville_neon_ambre:[[1,0.55,0.12],1.4,3.0],ville_fenetre_rame:[[1,0.92,0.8],1.15,2.2],ville_fenetre_rame_loin:[[1,0.9,0.75],0.25,1.8],
-    ville_fenetre_ascenseur:[[1,0.95,0.88],1.2,2.4],ville_neon_signaletique:[[1,1,1],1.0,1.45]};
+  const LIGHT={ville_neon_blanc:[[1,0.93,0.82],1.05,2.1],ville_neon_cyan:[[0.3,0.85,1],1.15,2.3],ville_neon_rouge:[[1,0.08,0.05],1.6,3.0],
+    ville_neon_ambre:[[1,0.55,0.12],1.4,3.0],ville_fenetre_rame:[[1,0.92,0.8],1.1,1.8],ville_fenetre_rame_loin:[[1,0.9,0.75],0.25,1.8],
+    ville_fenetre_ascenseur:[[1,0.95,0.88],1.2,2.4],ville_neon_signaletique:[[1,1,1],0.9,1.2],ville_neon_ecran:[[1,1,1],0.95,1.25],ville_neon_horaire:[[1,1,1],0.95,1.25]};
   const lights=[],glows=[];let nightK=0,passager=false;
   // by night the cabin is lit; for a passenger it is dimmed, so that the landscape stays visible
-  const glowOf=m=>m.userData.glow*(passager&&m.name.startsWith('mono_rame_')?0.12:1);
+  const glowOf=m=>m.userData.glow*(passager&&m.name.startsWith('mono_rame_')?0.3:1);
+  // the lamps give a surface its own colour and grain back: a plain white glow would wash the paving, wood and seats out
+  const eclairer=(m,k)=>m.emissive.setRGB(1,0.93,0.82).multiply(m.color).multiplyScalar(1.9*(glowOf(m)*k+(m.userData.jour||0)*(1-k)));
   const lit=(m,key)=>{const L=LIGHT[key]||[[1,1,1],1.2,2.4];m.userData.light=L;lights.push(m);m.color.setRGB(...L[0]).multiplyScalar(L[1]+(L[2]-L[1])*nightK);return m;};
   const OFF=new THREE.MeshBasicMaterial({color:0x222222});
   const matC=new Map();
   function matFor(name,vc){
     const key=name+(vc?'|vc':'');if(matC.has(key))return matC.get(key);let m;
-    if(name.startsWith('ville_neon_')||name.startsWith('ville_fenetre_'))m=lit(new THREE.MeshBasicMaterial(),name);
+    if(name==='ville_neon_ecran'||name==='ville_neon_horaire')m=lit(new THREE.MeshBasicMaterial({map:(name==='ville_neon_ecran'?ecran:horaire).t}),name);
+    else if(name.startsWith('ville_neon_')||name.startsWith('ville_fenetre_'))m=lit(new THREE.MeshBasicMaterial(),name);
     else{const sp=SPEC[name];if(!sp)console.warn('Monorail : matériau inconnu dans le modèle',name);const o=sp||{color:0xcccccc};
       if(o.glass)m=new THREE.MeshStandardMaterial({color:o.color,roughness:o.roughness??0.05,metalness:0.1,transparent:true,opacity:o.opacity,side:THREE.DoubleSide,depthWrite:false});
       else{const p={color:o.color,roughness:o.roughness,metalness:o.metalness||0,vertexColors:vc,side:o.side??THREE.FrontSide};
         if(o.map)p.map=T(o.map[0],true,o.map[1]);if(o.normalMap)p.normalMap=T(o.normalMap[0],false,o.normalMap[1]);
         m=o.phys?new THREE.MeshPhysicalMaterial({...p,clearcoat:o.clearcoat,clearcoatRoughness:o.clearcoatRoughness}):new THREE.MeshStandardMaterial(p);addFill(m);}}
-    if(SPEC[name]&&SPEC[name].glow){m.userData.glow=SPEC[name].glow;glows.push(m);m.emissive.setRGB(1,0.93,0.82).multiplyScalar(glowOf(m)*nightK);}
+    if(SPEC[name]&&SPEC[name].glow){m.userData.glow=SPEC[name].glow;glows.push(m);if(SPEC[name].jour)m.userData.jour=SPEC[name].jour;   // undersides that the sky does not reach
+      if(m.map)m.emissiveMap=m.map;eclairer(m,nightK);}
     m.name=name;matC.set(key,m);return m;}
   const isSolid=n=>!(n.startsWith('ville_')||(SPEC[n]&&SPEC[n].glass));
   // signage sheet of one station: 2 × 4 cells of 1024 × 128 (see blender/monorail.py)
@@ -255,6 +265,29 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
     t.flipY=false;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;t.needsUpdate=true;
     return signC[k]=lit(new THREE.MeshBasicMaterial({map:t}),'ville_neon_signaletique');
   }
+  // live screens: on board (the line and the next stop, for the train nearest to the viewer) and on the platforms (the next
+  // train at the nearest station). One sheet of each for the whole line, drawn again when what it says changes.
+  const police=(px,wt=600)=>`${wt} ${px}px Sora, system-ui, sans-serif`;
+  function planche(w,h,dessin){const t=canvasTex(w,h,x=>{x.fillStyle='#0b141c';x.fillRect(0,0,w,h);});t.flipY=false;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;let dit='';
+    return {t,dire(cle,...a){if(cle===dit)return;dit=cle;const x=t.image.getContext('2d');x.save();x.fillStyle='#0b141c';x.fillRect(0,0,w,h);x.textBaseline='middle';dessin(x,w,h,...a);x.restore();t.needsUpdate=true;}};}
+  const ecran=planche(1024,256,(x,w,h,vers,arret)=>{
+    x.strokeStyle='#2bc4e6';x.lineWidth=8;x.beginPath();x.moveTo(70,44);x.lineTo(954,44);x.stroke();
+    GARES.forEach((g,i)=>{const px=90+i*169,ici=i===vers;x.beginPath();x.arc(px,44,ici?19:12,0,TAU);x.fillStyle=ici?'#ffc45e':'#0b141c';x.fill();x.lineWidth=6;x.strokeStyle=ici?'#ffc45e':'#fff';x.stroke();
+      x.textAlign='center';x.font=police(ici?26:22,ici?700:500);x.fillStyle=ici?'#ffc45e':'#cfdae2';x.fillText(g,px,98);});
+    x.textAlign='left';x.fillStyle='#ffc45e';x.font=police(58,650);x.fillText((arret?'●  ':'›  ')+GARES[vers],36,196);x.fillStyle='#8fa4b2';x.textAlign='right';x.font=police(34,500);x.fillText('Ligne circulaire',990,198);});
+  const horaire=planche(1024,256,(x,w,h,k,texte,suite)=>{
+    x.fillStyle='#8fa4b2';x.textAlign='left';x.font=police(38,500);x.fillText('Prochaine rame',36,50);x.textAlign='right';x.fillText('vers '+GARES[(k+1)%6],988,50);
+    x.fillStyle='#ffc45e';x.textAlign='left';x.font=police(92,650);x.fillText(texte,36,142);x.fillStyle='#8fa4b2';x.font=police(34,500);x.fillText(suite,36,222);});
+  const duree1=t=>{t=Math.max(0,Math.ceil(t/5)*5);return t<60?t+' s':Math.floor(t/60)+' min '+String(t%60).padStart(2,'0');};
+  function dire(cs){
+    let a=null,da=1e9;for(const tr of trains){const d=Math.abs(dS(cs,tr.s));if(d<da){da=d;a=tr;}}
+    const q=a.wait>FERME,v=q?a.gare:a.vers;ecran.dire(v+(q?'q':''),v,q);
+    let k=0,dk=1e9;stations.forEach((s0,i)=>{const d=Math.abs(dS(cs,s0));if(d<dk){dk=d;k=i;}});if(dk>400)return;
+    const tr=aQuai(k),x=tr?(tr.wait>FERME?'À quai':'Départ'):duree1(attente(k)),L=trains.filter(o=>o!==tr).map(duree1Vers(k)).sort((p,r)=>p-r),n=duree1(L[tr?0:1]);
+    horaire.dire(k+x+n,k,x,'Suivante dans '+n);}
+  // seconds before any train stops at station k, the stops in between included
+  const TRAJET=()=>C/6/VMAX+VMAX/(2*ACC)+VMAX/(2*DEC)+ARRET;
+  const duree1Vers=k=>tr=>duree(tr)+((k-tr.vers+6)%6)*TRAJET();
   // glTF → { node name: [{name: material, geo}] }, geometries in the node frame, merged per material
   function parts(gltf){
     gltf.scene.updateMatrixWorld(true);const out={};
@@ -268,7 +301,10 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
       m.castShadow=shadow&&isSolid(p.name);m.receiveShadow=isSolid(p.name);m.frustumCulled=cull;root.add(m);return m;});}
   const meshGroup=(list,ovr)=>{const g=new THREE.Group();for(const p of list){const m=new THREE.Mesh(p.geo,(ovr&&ovr[p.name])||matFor(p.name,!!p.geo.attributes.color));
       m.castShadow=m.receiveShadow=isSolid(p.name);g.add(m);}return g;};
-  let trainM=null;
+  let trainM=null,vantaux=null,portillons=null;
+  // which sides of the train open at station k (ring sides): the access side, both in the city
+  const cotes=k=>k<0?[]:ST[k].kind==='ville'?[-1,1]:[ST[k].rot?1:-1];
+  const doux=x=>x*x*(3-2*x);
   function loadModels(){
     if(model.state!=='attente')return model.ready;
     model.state='chargement';const t0=performance.now();
@@ -310,12 +346,14 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
       const fr={ville_neon_rouge:OFF},bk={ville_neon_blanc:OFF},o={cull:false};
       trainM={near:{f:instGroup(P.rame_tete,NT,{...o,ovr:fr}),b:instGroup(P.rame_tete,NT,{...o,ovr:bk}),m:instGroup(P.rame_milieu,NT*(NC-2),o),s:instGroup(P.rame_soufflet,NT*(NC-1),o)},
               far:{f:instGroup(P.rame_tete_loin,NT,{...o,ovr:fr,shadow:false}),b:instGroup(P.rame_tete_loin,NT,{...o,ovr:bk,shadow:false}),m:instGroup(P.rame_milieu_loin,NT*(NC-2),{...o,shadow:false}),s:[]}};
+      vantaux=instGroup(P.rame_porte,NT*PORTES.length*4,{cull:false,shadow:false});
+      portillons={L:instGroup(P.quai_portillon,ST.reduce((a,st)=>a+cotes(st.k).length,0)*PORTES.length*2,{cull:false,shadow:false}),etat:''};
       for(const m of[ends,mids,bel,headL])m.visible=false;
       model.state='pret';stats.ms=Math.round(performance.now()-t0);model.stats=stats;return stats;
     }).catch(e=>{draco.dispose();model.state='echec';console.warn('Monorail : modèles Blender indisponibles, version procédurale conservée',e);});
     return model.ready;}
   function setNight(k){nightK=k;for(const m of lights){const L=m.userData.light;m.color.setRGB(...L[0]).multiplyScalar(L[1]+(L[2]-L[1])*k);}
-    for(const m of glows)m.emissive.setRGB(1,0.93,0.82).multiplyScalar(glowOf(m)*k);}
+    for(const m of glows)eclairer(m,k);}
 
   let lastT=0;
   function update(t){
@@ -336,7 +374,17 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
         if(c===0||c===NC-1){ends.setMatrixAt(ie,m);_o.copy(m).multiply(_tr.makeTranslation(LC/2+0.02,1.55,0));headL.setMatrixAt(ie,_o);ie++;}else mids.setMatrixAt(im++,m);
         if(c<NC-1)bel.setMatrixAt(ib++,mtx(s-carSp/2,yM,top+0.04,1,1,1));}
     }
-    if(tm){for(const set of['near','far'])for(const role in tm[set])for(const x of tm[set][role]){x.count=cnt[set][role];x.visible=x.count>0;if(x.visible)x.instanceMatrix.needsUpdate=true;}}
+    if(tm){dire(cs);
+      // door leaves: they step out of the side, then slide along it
+      let n=0;for(const tr of trains){if(!(Math.abs(dS(cs,tr.s))<TRAIN_NEAR))continue;const C_=cotes(tr.wait>0?tr.gare:-1);
+        for(const sg of[-1,1]){const o=C_.includes(sg)?tr.ouv:0,dehors=Math.min(1,o/0.18),glisse=doux(Math.max(0,(o-0.12)/0.88));
+          for(const d of PORTES)for(const e of[-1,1]){const m=mtx(tr.s+d+e*(0.35+0.69*glisse),yM+sg*0.045*dehors,top+0.04,1,1,1,sg>0?0:Math.PI);for(const x of vantaux)x.setMatrixAt(n,m);n++;}}}
+      for(const x of vantaux){x.count=n;x.visible=n>0;if(n)x.instanceMatrix.needsUpdate=true;}
+      const O=ST.map(st=>aQuai(st.k)?.ouv||0),cle=O.map(o=>o.toFixed(3)).join();
+      if(cle!==portillons.etat){portillons.etat=cle;n=0;for(const st of ST)for(const sg of cotes(st.k))for(const d of PORTES)for(const e of[-1,1]){
+        const m=mtx(st.s0+d+e*(0.55+1.05*doux(O[st.k])),yM+sg*1.755,QUAI,1,1,1);for(const x of portillons.L)x.setMatrixAt(n,m);n++;}
+        for(const x of portillons.L)x.instanceMatrix.needsUpdate=true;}
+      for(const set of['near','far'])for(const role in tm[set])for(const x of tm[set][role]){x.count=cnt[set][role];x.visible=x.count>0;if(x.visible)x.instanceMatrix.needsUpdate=true;}}
     else ends.instanceMatrix.needsUpdate=mids.instanceMatrix.needsUpdate=bel.instanceMatrix.needsUpdate=headL.instanceMatrix.needsUpdate=true;
     // drones: cruise along the ring, weave, tilt into their motion, spin their rotors
     drones.forEach((d,i)=>{
@@ -359,6 +407,6 @@ export function buildLife({parent,FLOOR,C,L,rnd,addFill,addCirc,heightAt,canvasT
   // seen from inside, the tinted panes are cleared so that the landscape keeps its light
   function aBord(on){passager=on;setNight(nightK);for(const m of matC.values())if(m.name==='mono_vitre_rame')m.opacity=on?0.07:SPEC.mono_vitre_rame.opacity;}
   // what a passenger needs to know (bord.js); heights above the floor of the ring
-  const ligne={NC,carSp,VMAX,yM,ST,sol:top+0.04+0.25,quai:27.45,aQuai,prochaine,attente,avancer,duree,aBord};
+  const ligne={NC,carSp,VMAX,yM,ST,sol:top+0.04+0.25,quai:QUAI,ARRET,FERME,aQuai,prochaine,attente,avancer,duree,aBord,cotes,get sauts(){return sauts;}};
   return {root,update,nearestTrain,trains,drones,stations,setNight,loadModels,model,ligne};
 }
