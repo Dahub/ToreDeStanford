@@ -34,8 +34,8 @@ export function createControls({ THREE, camera, dom, container, heightAt, obst }
   st.textContent = `.surf-touch{position:absolute;inset:0;pointer-events:none;display:none;z-index:5}
     .surf-joy{position:absolute;left:24px;bottom:28px;width:120px;height:120px;border-radius:50%;border:1.5px solid rgba(255,235,215,.45);background:rgba(20,14,10,.25)}
     .surf-knob{position:absolute;left:38px;top:38px;width:44px;height:44px;border-radius:50%;background:rgba(255,235,215,.55)}
-    .surf-jump{position:absolute;right:24px;bottom:40px;width:76px;height:76px;border-radius:50%;border:1.5px solid rgba(255,235,215,.5);background:rgba(20,14,10,.35);color:#f3e6d8;font:600 13px system-ui,sans-serif;pointer-events:auto;touch-action:none}
-    .surf-down{bottom:128px;display:none}.surf-touch.vole .surf-down{display:block}`;
+    .surf-jump{position:absolute;right:24px;bottom:40px;width:76px;height:76px;border-radius:50%;border:1.5px solid rgba(255,235,215,.5);background:rgba(20,14,10,.35);color:#f3e6d8;font:600 12px system-ui,sans-serif;padding:0;pointer-events:auto;touch-action:none}
+    .surf-touch.vole .surf-jump{bottom:128px}.surf-touch .surf-down{bottom:40px!important;display:none}.surf-touch.vole .surf-down{display:block}`;
   (container || document.body).append(st, ui);
   const knob = ui.querySelector('.surf-knob'), joyEl = ui.querySelector('.surf-joy'), jumpBtn = ui.querySelector('.surf-jump'), downBtn = ui.querySelector('.surf-down');
   for (const [b, c] of [[jumpBtn, 'Space'], [downBtn, 'KeyC']]) {
@@ -130,6 +130,8 @@ export function createControls({ THREE, camera, dom, container, heightAt, obst }
   function voler(on) {
     if (mode !== 'walk') { setMode('walk', { vole: on }); return; }
     if (fly) { fly = null; poserEnVol(); }
+    // de très haut (les lieux s'ouvrent à des centaines de mètres), on est posé tout de suite : la chute durerait jusqu'à 40 s
+    if (!on && walk.vole && walk.pos.y - heightAt(walk.pos.x, walk.pos.z) > 150) { setMode('walk', { force: true }); look.pitch = -0.05; return; }
     if (on !== walk.vole) { walk.vole = on; walk.ground = false; jumpReq = false; if (on) walk.vy += 2; }
     showTouch();
   }
