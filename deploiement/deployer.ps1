@@ -8,8 +8,8 @@
 param([switch]$Publier)
 $ErrorActionPreference = 'Stop'
 
-# Identifiant du projet Railway (pas un secret), a remplir apres "railway init" : voir le README.
-$ProjetId = ''
+# Identifiant du projet Railway (pas un secret) : voir le README.
+$ProjetId = 'e61ee915-76c5-480d-9279-defc0692765c'
 $Service = 'tore'
 $Environnement = 'production'
 
