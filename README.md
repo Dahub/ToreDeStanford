@@ -36,7 +36,7 @@ se construit à chaque arrivée, depuis le cache du navigateur ; un nouveau fich
 | Fichier ou dossier | Rôle |
 |---|---|
 | `index.html` | Page principale : rendu, modes (orbite, anneau, moyeu, vol, descente), interface |
-| `nav.js` | Menu Lieux : un menu déroulant par lieu, avec ses sous-lieux |
+| `interface.js` | Interface, la même dans tous les modes : lieu et mesures en haut, actions en bas, menus, touches, version téléphone |
 | `interior.js`, `zones.js`, `terrain.js`, `city.js`, `flora.js`, `shores.js`, `canal.js`, `life.js`, `lod.js` | Intérieur de l'anneau : six quartiers (Ville, Bas-Quartiers, Champs, Vignes, Forêt, Lac) |
 | `hub.js`, `walker.js` | Moyeu central et déplacements à pied |
 | `ascenseur.js`, `descente.js` | Ascenseur spatial (câble, terminal de fret, grimpeurs, contrepoids) et descente vers la planète |
